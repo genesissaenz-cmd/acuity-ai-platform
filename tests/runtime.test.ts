@@ -480,3 +480,74 @@ test('environment configuration remains fail-closed and custom endpoints use onl
   assert.throws(() => createProvider({ ...env,ACUITY_PROVIDER_ENDPOINT:'http://gateway.example.invalid' },async () =>
     assert.fail('Invalid configuration must not call transport')),/HTTPS provider endpoint/);
 });
+
+test('admitted runs pin prior turns and reference revisions before dispatch', async t => {
+  const { Catalog } = await import('../server/catalog.ts');
+  const { Jobs } = await import('../server/jobs.ts');
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  const catalog = new Catalog(store.db,skills);
+  const conversation = catalog.saveConversation(demoIdentity,null,'Planning');
+  const baseJobs = new Jobs(store,catalog,demoIdentity,fixture);
+  const prior = await baseJobs.schedule({task:'First topic',plan:[skills[1]],conversationId:conversation.id}).done;
+  const reference = catalog.saveReference(demoIdentity,null,{title:'Northbridge guide',domain:'Marketing',provenance:'Synthetic',body:'INITIAL_MARKER'});
+  catalog.approveReference(demoIdentity,reference.id,1);
+  let seen:Parameters<Provider['run']>[0]|undefined;
+  const provider:Provider = {...fixture,async run(context) { seen=context; return fixture.run(context); }};
+  const jobs = new Jobs(store,catalog,demoIdentity,provider);
+  const chosen = {...skills[1],sourceIds:[reference.id]};
+  const admitted = jobs.schedule({task:'Review Northbridge guide',plan:[chosen],conversationId:conversation.id});
+  const next = catalog.saveReference(demoIdentity,reference.id,{title:'Northbridge guide',domain:'Marketing',provenance:'Synthetic',body:'LATER_MARKER'});
+  catalog.approveReference(demoIdentity,reference.id,next.version);
+  const alternate:Run = {...prior,id:'later-completion',status:'queued',task:'UNRELATED_LATER_COMPLETION',started:new Date().toISOString()};
+  assert.equal(store.reserve(demoIdentity,alternate,0),true);
+  assert.equal(store.update(demoIdentity,{...alternate,status:'completed'}),true);
+  const result = await admitted.done;
+  assert.deepEqual(result.contextTurns,[prior.id]);
+  assert.match(seen?.history ?? '',/First topic/);
+  assert.doesNotMatch(seen?.history ?? '',/UNRELATED_LATER_COMPLETION/);
+  assert.equal(seen?.sources[0]?.body,'INITIAL_MARKER');
+  assert.equal(result.sources[0]?.origin,'knowledge.lookup');
+});
+
+test('evaluation history pages keep a stable cursor and isolate tenants and roles', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  const api = await serve(t,store);
+  const other = await serve(t,store,fixture,{...demoIdentity,tenant:'second-institution'});
+  const member = await serve(t,store,fixture,{...demoIdentity,user:'member',role:'marketer'});
+  const insert = store.db.prepare('INSERT INTO evaluation_results VALUES (?, ?, ?, ?)');
+  for (let n=1;n<=104;n++) insert.run(demoIdentity.tenant,String(n),'example',JSON.stringify({id:String(n)}));
+  insert.run('second-institution','secret','example',JSON.stringify({id:'secret'}));
+  const first = await (await api.get('/api/evaluations?scenario=example')).json();
+  assert.equal(first.results.length,100);
+  insert.run(demoIdentity.tenant,'new','example',JSON.stringify({id:'new'}));
+  const query = '/api/evaluations?scenario=example&before='+first.nextCursor;
+  const second = await (await api.get(query)).json();
+  assert.deepEqual(second.results.map((entry:{id:string})=>entry.id),['4','3','2','1']);
+  assert.equal(second.nextCursor,null);
+  assert.deepEqual((await (await other.get(query)).json()).results,[]);
+  assert.equal((await member.get(query)).status,403);
+  assert.equal((await api.get('/api/evaluations?before=invalid')).status,400);
+});
+
+test('usage in execution history stays inside the tenant and actor boundary', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  const issuer = { ...demoIdentity,user:'metered-operator' };
+  const provider:Provider = { ...fixture,mode:'openai',reservation:0.01,dailyCap:1,async run(context) {
+    const result = await fixture.run(context);
+    return { ...result,usage:{model:'mock-private-model',input:20,output:12,estimate:0.001,rateDate:'2026-12-04'} };
+  }};
+  const owner = await serve(t,store,provider,issuer);
+  const peer = await serve(t,store,fixture,{...issuer,user:'peer-admin'});
+  const foreign = await serve(t,store,fixture,{...issuer,tenant:'separate-institution'});
+  const response = await owner.post({task:'Draft an email',selection:'content-development'});
+  assert.equal(response.status,201);
+  const record:Run = await response.json();
+  assert.equal(record.usage[0]?.model,'mock-private-model');
+  for (const reader of [peer,foreign]) {
+    assert.equal((await reader.get('/api/runs/'+record.id)).status,404);
+    assert.doesNotMatch(await (await reader.get('/api/bootstrap')).text(),/mock-private-model/);
+  }
+});

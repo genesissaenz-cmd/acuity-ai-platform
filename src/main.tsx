@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowDown, ArrowRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
@@ -87,6 +87,7 @@ function App() {
   const [editingConversation,setEditingConversation] = useState<'create'|'rename'|null>(null);
   const [conversationRuns,setConversationRuns] = useState<Run[]>([]);
   const [runApproval,setRunApproval] = useState(false);
+  const submission = useRef<{ key:string; id:string; approved:boolean }|null>(null);
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
   useEffect(() => {
@@ -162,9 +163,13 @@ function App() {
         destination = created.id;
         setConversationId(destination);
       }
-      const requestId = crypto.randomUUID();
+      const key = JSON.stringify([destination,task.trim(),selection,parentId]);
+      const remembered = submission.current;
+      const retry = remembered?.key === key && (!runApproval || remembered.approved);
+      const requestId = retry ? remembered.id : crypto.randomUUID();
+      const approval = retry ? remembered.approved : runApproval;
+      submission.current = { key,id:requestId,approved:approval };
       setPendingRun(requestId);
-      const approval = runApproval;
       setRunApproval(false);
       let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval });
       while (run.status === 'queued' || run.status === 'running') {
@@ -175,6 +180,7 @@ function App() {
       setCurrent(run);
       const timeline = await api<{ runs:Run[] }>('/api/conversations/'+destination);
       setConversationRuns(timeline.runs);
+      submission.current = null;
       if (run.status === 'completed') { setTask(''); setParentId(null); }
       await load();
     } catch (failure) { setError(message(failure)); }

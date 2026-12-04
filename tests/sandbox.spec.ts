@@ -12,7 +12,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   const logo = await page.locator('.brand-mark img').boundingBox();
   expect(logo?.width).toBeLessThanOrEqual(38);
   expect(logo?.height).toBeLessThanOrEqual(38);
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-control-center.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-control-center.png'), fullPage:true });
   await page.getByRole('button',{ name:/Territory Intelligence/ }).click();
   await expect(page.getByText('knowledge.lookup',{exact:true})).toBeVisible();
   await page.getByRole('link',{ name:'Knowledge Base' }).click();
@@ -30,7 +30,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await expect(page.getByText('Northbridge territory profile')).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Task brief'})).toHaveValue('');
   await expect(page.getByRole('heading',{name:/Research Northbridge territory/})).toBeVisible();
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-workspace.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-workspace.png'), fullPage:true });
   await page.getByRole('button',{ name:'Use as follow-up context' }).click();
   await expect(page.getByText('Follow-up context attached')).toBeVisible();
   await page.getByRole('button',{ name:'Remove', exact:true }).click();
@@ -50,7 +50,7 @@ test('mobile navigation, keyboard focus, and API error feedback', async ({ page 
   await page.goto('/');
   await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-mobile.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-mobile.png'), fullPage:true });
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link',{ name:'Skip to content' })).toBeFocused();
   await page.getByRole('button',{ name:'Open navigation' }).click();
@@ -119,7 +119,7 @@ test('create, validate, test, activate, invoke, revise and roll back a governed 
   await expect(page.getByText('Active version updated.')).toBeVisible();
   if (screenshots) {
     await page.evaluate(() => window.scrollTo(0,0));
-    await page.screenshot({ path:join(screenshots,'acuity-v12-studio.png'),fullPage:true });
+    await page.screenshot({ path:join(screenshots,'acuity-v12-final-studio.png'),fullPage:true });
   }
 
   await page.getByRole('link',{ name:'AI Workspace',exact:true }).click();
@@ -159,6 +159,26 @@ test('create, validate, test, activate, invoke, revise and roll back a governed 
   await page.getByRole('row').filter({hasText:'1.0.0'}).getByRole('button',{name:'Community Brief'}).click();
   await page.getByRole('button',{ name:'Roll back to this version' }).click();
   await expect(page.getByText('v1.0.0 · Active')).toBeVisible();
+  await page.getByRole('link',{name:'Evaluation Lab'}).click();
+  await page.getByRole('button',{name:'New scenario'}).click();
+  await page.getByLabel('Scenario title').fill('Parent brief regression');
+  await page.getByLabel('Approved skill version').selectOption('community-brief@1.0.0');
+  await page.getByLabel('Scenario task').fill('Prepare a community brief for Northbridge parents');
+  await page.getByLabel('Expected text').fill('One-page parent brief');
+  await page.getByRole('button',{name:'Save scenario'}).click();
+  await page.getByRole('button',{name:'Run selected scenario'}).click();
+  await expect(page.getByText('1 evaluation recorded.')).toBeVisible();
+  await page.getByLabel('Comparison version',{exact:true}).selectOption('community-brief@1.0.1');
+  await page.getByRole('button',{name:'Run comparison'}).click();
+  const compare = page.getByLabel('Compare retained result');
+  await expect(compare).toBeVisible();
+  await compare.selectOption({index:1});
+  const comparison = page.getByRole('table',{name:'Comparison for scenario revision 1'});
+  await expect(comparison.getByRole('row',{name:'Expected text Fail Pass'})).toBeVisible();
+  if (screenshots) {
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({path:join(screenshots,'acuity-v12-final-version-comparison.png'),fullPage:true});
+  }
 });
 
 test('evaluation scenarios run as a suite, retain failures and export deterministic results', async ({ page }) => {
@@ -192,7 +212,7 @@ test('evaluation scenarios run as a suite, retain failures and export determinis
   await expect(page.getByRole('row').filter({hasText:'Source attribution'}).getByText('Fail',{exact:true})).toBeVisible();
   if (screenshots) {
     await page.evaluate(() => window.scrollTo(0,0));
-    await page.screenshot({ path:join(screenshots,'acuity-v12-evaluation-lab.png'),fullPage:true });
+    await page.screenshot({ path:join(screenshots,'acuity-v12-final-evaluation-lab.png'),fullPage:true });
   }
   const file = page.waitForEvent('download');
   await page.getByRole('button',{name:'Export report'}).click();
@@ -201,6 +221,27 @@ test('evaluation scenarios run as a suite, retain failures and export determinis
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
   if (screenshots) {
     await page.evaluate(() => window.scrollTo(0,0));
-    await page.screenshot({ path:join(screenshots,'acuity-v12-evaluation-mobile.png'),fullPage:true });
+    await page.screenshot({ path:join(screenshots,'acuity-v12-final-evaluation-mobile.png'),fullPage:true });
   }
+});
+
+test('retries a lost execution response without creating a duplicate', async ({ page }) => {
+  const brief = 'Draft a fixture email for a lost-response recovery check';
+  await page.goto('/#workspace');
+  await page.getByRole('textbox',{name:'Task brief'}).fill(brief);
+  let lost = false;
+  await page.route('**/api/runs',async route => {
+    if (lost) return route.continue();
+    lost = true;
+    const response = await route.fetch();
+    expect(response.status()).toBe(202);
+    await route.abort('failed');
+  });
+  await page.getByRole('button',{name:'Run task'}).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button',{name:'Run task'}).click();
+  await expect(page.getByRole('textbox',{name:'Task brief'})).toHaveValue('');
+  await expect(page.locator('.conversation-turn summary').filter({hasText:brief})).toHaveCount(1);
+  const history = await (await page.request.get('/api/bootstrap')).json();
+  expect(history.runs.filter((run:{task:string}) => run.task === brief)).toHaveLength(1);
 });

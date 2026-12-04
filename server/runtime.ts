@@ -1,4 +1,4 @@
-import { CatalogError, type Catalog } from './catalog.ts';
+import { CatalogError, type Catalog, type Reference } from './catalog.ts';
 import { assembleContext, boundedPrior, boundedSources } from './context.ts';
 import { ProviderFailure, type Context, type Provider } from './provider.ts';
 import { skillKey } from './skills.ts';
@@ -33,14 +33,15 @@ function transition(run:Run,status:Run['status']) {
 }
 
 export async function execute(run:Run, parent:Run|null, identity:Identity, catalog:Catalog,
-  store:Store, provider:Provider, signal:AbortSignal, stepTimeout=STEP_TIMEOUT_MS) {
+  store:Store, provider:Provider, signal:AbortSignal, stepTimeout=STEP_TIMEOUT_MS,
+  snapshot?:{ context:ReturnType<typeof assembleContext>; references:Reference[] }) {
   const start = performance.now();
   let attempted = 0;
   try {
     signal.throwIfAborted();
     transition(run,'running');
     if (!store.update(identity,run)) return;
-    const context = assembleContext(store,identity,run,parent);
+    const context = snapshot?.context ?? assembleContext(store,identity,run,parent);
     run.contextTurns = context.turnIds;
     for (const skill of run.plan ?? []) {
       signal.throwIfAborted();
@@ -50,7 +51,7 @@ export async function execute(run:Run, parent:Run|null, identity:Identity, catal
       let retries = 0;
       let invoked:string[] = [];
       try {
-        const resultFromTools = lookup(catalog,identity,skill,context.query);
+        const resultFromTools = lookup(catalog,identity,skill,context.query,snapshot?.references);
         const references = boundedSources(resultFromTools.references);
         invoked = resultFromTools.invoked;
         run.tools = [...new Set([...run.tools,...invoked])];

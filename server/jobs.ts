@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CatalogError, type Catalog } from './catalog.ts';
-import { execute } from './runtime.ts';
+import { assembleContext } from './context.ts';
+import { execute, STEP_TIMEOUT_MS } from './runtime.ts';
 import { fixture, type Provider } from './provider.ts';
 import type { Skill } from './skills.ts';
 import type { Identity, Run, Store } from './store.ts';
@@ -39,6 +40,10 @@ export class Jobs {
       started,duration:0,error:null,mode:provider.mode,reservation:provider.reservation*plan.length,
       transitions:[{ status:'queued',at:started }],runApproval:approved && identity.role === 'admin' ? identity.user : undefined,
       purpose:evaluation ? 'evaluation' : undefined };
+    const context = assembleContext(store,identity,run,parent);
+    run.contextTurns = context.turnIds;
+    const references = plan.some(skill => (skill.toolIds ?? ['knowledge.lookup']).includes('knowledge.lookup'))
+      ? catalog.approved(identity) : [];
     const reserved = store.reserve(identity,run,provider.dailyCap);
     if (!reserved) throw new CatalogError(429,'Execution limit reached. Try again after current runs finish or the UTC budget resets.');
     if (reserved !== true) {
@@ -49,7 +54,7 @@ export class Jobs {
     this.controllers.set(run.id,controller);
     const done = new Promise<Run>((resolve,reject) => {
       setImmediate(() => {
-        void execute(run,parent,identity,catalog,store,provider,controller.signal)
+        void execute(run,parent,identity,catalog,store,provider,controller.signal,STEP_TIMEOUT_MS,{ context,references })
           .then(() => resolve(store.get(identity,run.id) ?? run),reject)
           .finally(() => this.controllers.delete(run.id));
       });

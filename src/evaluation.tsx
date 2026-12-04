@@ -3,7 +3,7 @@ import { Download, FlaskConical, Plus } from 'lucide-react';
 import type { EvaluationResult, EvaluationVersions, Scenario } from '../server/evaluation.ts';
 import { api, download, message, post } from './client.ts';
 
-type LabData = { scenarios:Scenario[]; results:EvaluationResult[]; versions:EvaluationVersions };
+type LabData = { scenarios:Scenario[]; results:EvaluationResult[]; versions:EvaluationVersions; nextCursor:string|null };
 type Editor = { id:string|null; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
 const blank:Editor = { id:null,title:'',skill:'',task:'',expectedText:'',tools:'',sources:'',maxSteps:3 };
 const split = (value:string) => value.split(',').map(text => text.trim()).filter(Boolean);
@@ -14,11 +14,19 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
   const [selected,setSelected] = useState<string[]>([]);
   const [compare,setCompare] = useState('');
   const [approved,setApproved] = useState(false);
+  const [historyFilter,setHistoryFilter] = useState('');
+  const [comparisonResultId,setComparisonResultId] = useState('');
   const [resultId,setResultId] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
-  async function reload() { setData(await api<LabData>('/api/evaluations')); }
+  async function reload(filter = historyFilter, before?:string) {
+    const query = new URLSearchParams();
+    if (filter) query.set('scenario',filter);
+    if (before) query.set('before',before);
+    const page = await api<LabData>('/api/evaluations?'+query);
+    setData(current => before && current ? { ...page,results:[...current.results,...page.results] } : page);
+  }
   useEffect(() => { void reload().catch(failure => setError(message(failure))); },[]);
   async function action(work:()=>Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -46,19 +54,23 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
     const humanApproval = approved;
     setApproved(false);
     await action(async () => {
-      const { results } = await post<{ results:EvaluationResult[] }>('/api/evaluations/run',{
+      const { results,deferred } = await post<{ results:EvaluationResult[]; deferred:string[] }>('/api/evaluations/run',{
         ids:selected,version:useComparison ? compare : null,approved:humanApproval
       });
       setResultId(results[0]?.id ?? '');
-      await reload();
+      setHistoryFilter('');
+      await reload('');
       await onRun();
-      setNotice(results.length+' '+(results.length === 1 ? 'evaluation' : 'evaluations')+' recorded.');
+      setNotice(results.length+' '+(results.length === 1 ? 'evaluation' : 'evaluations')+' recorded.'+(deferred.length ? ' '+deferred.length+' deferred by the execution limit.' : ''));
     });
   }
   const scenario = selected.length === 1 ? data?.scenarios.find(item => item.id === selected[0]) : undefined;
   const comparable = data?.versions.filter(item => item.key.split('@')[0] === scenario?.skill.split('@')[0] && item.key !== scenario?.skill) ?? [];
   const result = data?.results.find(item => item.id === resultId);
-  const history = data?.results.filter(item => !selected.length || selected.includes(item.scenario.id)) ?? [];
+  const history = data?.results ?? [];
+  const comparisons = result ? history.filter(candidate => candidate.scenario.id === result.scenario.id
+    && candidate.scenario.revision === result.scenario.revision && candidate.skill !== result.skill) : [];
+  const comparisonResult = comparisons.find(candidate => candidate.id === comparisonResultId);
   return <div className="stack evaluation-lab">
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
@@ -104,13 +116,21 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
     </section>}
     <section className="panel"><div className="panel-head"><h2>Result history</h2>
       {history.length > 0 && <button className="secondary" type="button" onClick={() => download('acuity-evaluations.json',JSON.stringify(history,null,2))}><Download size={15}/> Export report</button>}</div>
+      <div className="section-pad"><label>Filter result history<select aria-label="Filter result history" value={historyFilter} disabled={busy}
+        onChange={event => {
+          const value = event.target.value;
+          setHistoryFilter(value); setResultId('');
+          void action(() => reload(value));
+        }}><option value="">All scenarios</option>{data?.scenarios.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label></div>
       {history.length ? <div className="scroll"><table className="evaluation-history"><thead><tr><th>Scenario</th><th>Version evaluated</th><th>Assertions</th><th>Run at</th></tr></thead>
         <tbody>{history.map(item => <tr key={item.id}>
-          <td><button className="task-link" type="button" onClick={() => setResultId(item.id)}>{item.scenario.title}</button><small>Scenario revision {item.scenario.revision}</small></td>
+          <td><button className="task-link" type="button" onClick={() => { setResultId(item.id); setComparisonResultId(''); }}>{item.scenario.title}</button><small>Scenario revision {item.scenario.revision}</small></td>
           <td>{item.skill}</td><td><span className={'status '+(item.status === 'fail' ? 'failed' : 'completed')}><i/>{item.status}</span></td>
           <td>{new Date(item.started).toLocaleString()}</td>
         </tr>)}</tbody></table></div>
-      : <p className="section-pad muted">Run a scenario to record its deterministic assertions.</p>}
+      : <p className="section-pad muted">{historyFilter ? 'No results for this scenario.' : 'Run a scenario to record its deterministic assertions.'}</p>}
+      {data?.nextCursor && <div className="section-pad"><button className="secondary" type="button" disabled={busy}
+        onClick={() => void action(() => reload(historyFilter,data.nextCursor!))}>Load older results</button></div>}
     </section>
     {result && <section className="panel">
       <div className="panel-head"><h2>Result details</h2><button type="button" className="secondary" onClick={() => setResultId('')}>Close details</button></div>
@@ -122,6 +142,20 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
       {result.error && <p className="error">{result.error}</p>}
       <div className="scroll"><table className="evaluation-checks"><thead><tr><th>Assertion</th><th>Result</th><th>Observed</th></tr></thead>
         <tbody>{result.checks.map(check => <tr key={check.name}><td>{check.name}</td><td>{check.passed ? 'Pass' : 'Fail'}</td><td>{check.detail}</td></tr>)}</tbody></table></div>
+      {comparisons.length > 0 && <label>Compare retained result<select aria-label="Compare retained result"
+        value={comparisonResultId} onChange={event => setComparisonResultId(event.target.value)}>
+        <option value="">Select another version from this scenario revision</option>
+        {comparisons.map(item => <option key={item.id} value={item.id}>{item.skill} · {new Date(item.started).toLocaleString()} · {item.status}</option>)}
+      </select></label>}
+      {comparisonResult && <div className="scroll"><table className="evaluation-checks">
+        <caption>Comparison for scenario revision {result.scenario.revision}</caption>
+        <thead><tr><th>Assertion</th><th>{result.skill}</th><th>{comparisonResult.skill}</th></tr></thead>
+        <tbody>{result.checks.map(check => {
+          const compared = comparisonResult.checks.find(candidate => candidate.name === check.name);
+          return <tr key={check.name}><td>{check.name}</td><td>{check.passed ? 'Pass' : 'Fail'}</td>
+            <td>{compared ? compared.passed ? 'Pass' : 'Fail' : 'Unavailable'}</td></tr>;
+        })}</tbody>
+      </table></div>}
       <div className="scroll"><table className="evaluation-trace"><thead><tr><th>Step</th><th>Tools</th><th>Status</th></tr></thead>
         <tbody>{result.trace.map(step => <tr key={step.skill}><td>{step.skill}</td><td>{step.tools.join(', ') || 'None'}</td><td>{step.status}</td></tr>)}</tbody></table></div>
       </div>

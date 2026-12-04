@@ -1,6 +1,6 @@
 import type { Skill } from './skills.ts';
 
-export type Source = { id: string; title: string; kind: string; body: string };
+export type Source = { id: string; title: string; kind: string; body: string; origin?:'knowledge.lookup'|'synthetic.lookup' };
 export type Section = { heading: string; body: string; sourceIds: string[] };
 export type Usage = { model: string; input: number; output: number; estimate: number; rateDate: string; cached?:number };
 export type Result = { section: Section | null; usage: Usage | null; retries?:number };

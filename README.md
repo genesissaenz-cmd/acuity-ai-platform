@@ -32,7 +32,7 @@ Create a scenario for an approved skill version. Supply a task, a step limit and
 
 Workspace runs resolve active versions. Evaluation runs may use approved historical versions with the same role restrictions. A skill may pin up to two dependencies. The runtime orders and deduplicates those steps, rejects unavailable dependencies and cycles, and caps the full plan at three steps. A configured approval gate requires a local administrator to acknowledge the run. Fixture examples come from the packages. Studio skills exercise the generic fixture contract without provider-specific branches.
 
-The queue is local to a single server process per database. The database persists the queued and running state and the exact plan. Restart recovery marks interrupted records failed, preserving completed steps and conservative reservations for uncertain running work. Earlier V1.1 records remain readable and do not gain reconstructed instruction snapshots. The Evaluation Lab shows up to 100 recent results for the current tenant.
+The queue is local to a single server process per database. The database persists the queued and running state and the exact plan. Restart recovery marks interrupted records failed, preserving completed steps and conservative reservations for uncertain running work. Earlier V1.1 records remain readable and do not gain reconstructed instruction snapshots. The Evaluation Lab pages retained results for the current tenant and compares versions against the same scenario revision.
 
 ## Provider contract
 

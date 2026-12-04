@@ -3,7 +3,7 @@ import type { Identity, Run, Store } from './store.ts';
 
 export const CONTEXT_LIMITS = {
   turns:4, turnTask:400, turnResult:160, history:2400, retrieval:1600,
-  sourceCount:4, sourceText:1000, priorText:600
+  sourceCount:5, sourceText:1000, priorText:600
 } as const;
 
 export function assembleContext(store:Store, identity:Identity, run:Run, parent:Run|null) {

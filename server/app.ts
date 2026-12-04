@@ -46,7 +46,7 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ide
       conversations:catalog.conversations(identity),
       settings:{ mode:provider.mode, model:provider.model, dailyCap:provider.dailyCap, role:identity.role } });
   });
-  app.get('/api/evaluations',(_req,res) => res.json(lab.overview()));
+  app.get('/api/evaluations',(req,res) => res.json(lab.overview(req.query.before,req.query.scenario)));
   app.post('/api/evaluations/scenarios',(req,res) => res.status(201).json(lab.save(null,req.body)));
   app.post('/api/evaluations/scenarios/:id',(req,res) => res.json(lab.save(req.params.id,req.body)));
   app.post('/api/evaluations/run',async (req,res) => res.status(201).json(await lab.run(req.body)));

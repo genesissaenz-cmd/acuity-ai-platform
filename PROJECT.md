@@ -97,3 +97,20 @@ The local queue persists transitions and preserves completed sections on a later
 Codex remains the development environment. Replit is the initial hosting target for the application, managed PostgreSQL, authentication and managed AI integrations, with future import from private GitHub. Continue local fixture work on the existing stack. The hosting decision, remaining adapter work and migration plan are recorded in [hosting and migrations](migrations/README.md).
 
 Portability increment verified with 19 runtime tests, TypeScript checking without emit, and four Chrome tests against the existing frontend build and an isolated fixture server. SQLite migration tested against a legacy database. The PostgreSQL baseline and future adapter await PostgreSQL validation. The original local app stayed up throughout verification.
+
+## V1.2 acceptance review and closeout
+
+Reviewed at `08817de`.
+
+| Criterion | Baseline | Final evidence |
+| --- | --- | --- |
+| Register and invoke a new institutional skill | Implemented | Browser creates and invokes a Parent-domain skill, revises it, then activates its earlier version. Runtime tests cover exact dependencies, role and approval gates, and retained instructions. |
+| Create, run, retain, and compare evaluation scenarios | Partial | Existing suite and retention now include tenant-scoped history pagination and filtering, retained version comparison for the same scenario revision, and explicit reporting of work deferred by capacity. |
+| Context and institutional isolation | Partial | Bounded retrieval and tenant/actor scoping existed. Admission now captures the conversation and approved reference revision inputs for the execution. Evaluation citations use the recorded tool provenance. |
+| Partial failures, cancellation, concurrency and budgets | Partial | Existing server protections are retained. The Workspace now reuses its request identifier after a lost response instead of creating another execution. |
+| Skill, tool, knowledge, evaluation and usage access | Implemented | Added scoped history, reference snapshot and usage isolation regressions to the existing permission tests. |
+| Preserve V1.1 and keep inference offline | Implemented | Application lifecycle browser tests and mock transport checks remain in the suite. No provider or external integrations were activated. |
+
+The PostgreSQL repository adapter and migration validation remain a prioritized hosting prerequisite. Production identity, multi-worker execution, streaming, semantic retrieval, model-assisted evaluation and a human review workflow remain outside this fixture milestone.
+
+Closeout checks passed: build, 22 runtime tests, five Chrome tests, and Impeccable detector. The browser exercised a deliberately lost response and showed one execution, and compared a passing and failing assertion against two exact Parent-domain skill versions. The fixture milestone has no outstanding functional acceptance criterion. Retry keys are retained in the Workspace until page reload, and local recovery still requires a single worker per SQLite database.

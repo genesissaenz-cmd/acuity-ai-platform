@@ -59,14 +59,22 @@ export class EvaluationLab {
       .map(version => ({ key:record.id+'@'+version.version,title:version.definition.title,active:record.active === version.version })));
   }
 
-  overview() {
+  overview(before?:unknown, scenario?:unknown) {
     const tenant = this.tenant;
+    const cursor = before === undefined ? null : Number(before);
+    if (before !== undefined && (typeof before !== 'string' || !/^\d+$/.test(before) || !Number.isSafeInteger(cursor) || Number(cursor) < 1)) {
+      throw new CatalogError(400,'Invalid results cursor.');
+    }
+    if (scenario !== undefined && (typeof scenario !== 'string' || scenario.length > 100)) throw new CatalogError(400,'Invalid scenario filter.');
+    const rows = this.db.prepare(`SELECT rowid,value FROM evaluation_results WHERE tenant=? AND (? IS NULL OR rowid < ?)
+      AND (? IS NULL OR scenario=?) ORDER BY rowid DESC LIMIT 101`)
+      .all(tenant,cursor,cursor,scenario ?? null,scenario ?? null);
     return {
       versions:this.versions(),
+      nextCursor:rows.length > 100 ? String(rows[99].rowid) : null,
       scenarios:this.db.prepare('SELECT value FROM evaluation_scenarios WHERE tenant=? ORDER BY rowid DESC').all(tenant)
         .map(row => JSON.parse(String(row.value)) as Scenario),
-      results:this.db.prepare('SELECT value FROM evaluation_results WHERE tenant=? ORDER BY rowid DESC LIMIT 100').all(tenant)
-        .map(row => JSON.parse(String(row.value)) as EvaluationResult)
+      results:rows.slice(0,100).map(row => JSON.parse(String(row.value)) as EvaluationResult)
     };
   }
 
@@ -118,21 +126,26 @@ export class EvaluationLab {
     });
     const suiteId = randomUUID();
     const results:EvaluationResult[] = [];
+    const deferred:string[] = [];
     for (const { scenario,selected,plan } of jobs) {
       const readState = () => JSON.stringify([catalog.records(identity),catalog.references(identity),catalog.conversations(identity)]);
       const before = readState();
-      const scheduled = this.jobs.schedule({ task:scenario.task,plan,approved,evaluation:true });
+      let scheduled;
+      try { scheduled = this.jobs.schedule({ task:scenario.task,plan,approved,evaluation:true }); }
+      catch (error) {
+        if (!(error instanceof CatalogError) || error.status !== 429 || !results.length) throw error;
+        deferred.push(...jobs.slice(results.length).map(item => item.scenario.id));
+        break;
+      }
       const run = await scheduled.done;
-      const approvedSources = new Set(catalog.approved(identity).map(source => source.id));
-      const collectedSources = new Set(run.sources.map(source => source.id));
+      const admittedSources = new Set(run.sources.filter(source => source.origin && run.tools.includes(source.origin)).map(source => source.id));
       const citations = run.sections.flatMap(section => section.sourceIds);
-      const isLocalSynthetic = (id:string) => id === 'synthetic-northbridge' && run.tools.includes('synthetic.lookup');
       const actorProbe = { ...identity,user:identity.user+':isolation-probe' };
       const tenantProbe = { ...identity,tenant:tenant+':isolation-probe' };
       const checks:Check[] = [
         { name:'Structured result', passed:run.status === 'completed' && run.sections.length === plan.length
           && run.sections.every(section => Boolean(section.heading.trim() && section.body.trim())), detail:run.error ?? run.sections.length+' of '+plan.length+' planned sections returned.' },
-        { name:'Source attribution', passed:citations.every(id => collectedSources.has(id) && (approvedSources.has(id) || isLocalSynthetic(id)))
+        { name:'Source attribution', passed:citations.every(id => admittedSources.has(id))
           && scenario.expectedSources.every(id => citations.includes(id)),detail:citations.length ? 'Citations: '+[...new Set(citations)].join(', ') : 'No sources cited.' },
         { name:'Tool authorization', passed:scenario.expectedTools.every(tool => run.tools.includes(tool))
           && (run.trace ?? []).every(step => step.tools.every(tool => plan.find(skill => skillKey(skill) === step.skill)?.toolIds?.includes(tool))),detail:run.tools.length ? 'Invoked: '+run.tools.join(', ') : 'No tools invoked.' },
@@ -151,6 +164,6 @@ export class EvaluationLab {
       this.db.prepare('INSERT INTO evaluation_results VALUES (?,?,?,?)').run(tenant,result.id,scenario.id,JSON.stringify(result));
       results.push(result);
     }
-    return { suiteId,results };
+    return { suiteId,results,deferred };
   }
 }
