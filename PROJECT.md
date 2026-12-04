@@ -47,3 +47,26 @@ The demo identity is shared by browsers that can reach the loopback process. Kno
 - TypeScript check and Vite build passed. Six runtime tests passed, covering discovery, chaining, tenant and role boundaries, persistent audit history, invalid requests, mocked OpenAI usage, and concurrency and budget limits.
 - Two Chrome Playwright tests passed, covering all seven sections, a three-skill task, source attribution, reload persistence, mobile navigation, keyboard focus and failure feedback. Reviewed the rendered desktop and mobile screenshots and ran the Impeccable detector with zero findings.
 - Verified that the local server serves the fixture environment. Live OpenAI calls were not made. npm audit reported zero known vulnerabilities at verification time.
+
+## V1.1 decisions and scope
+
+- Retain React/Vite, Express, TypeScript and SQLite. Keep catalog storage, tool/retrieval dispatch, runtime execution and provider transport behind separate modules. The schema adds tenant-owned governance tables and actor-owned conversations without rewriting V1 execution rows.
+- Skill lifecycle is draft → approved → active. Active is a pointer to an immutable approved version. Prior approved versions remain available for rollback. Repository packages are baselines and tenant-managed overrides are authoritative once edited. Reference revisions are immutable and the latest approved revision for an associated reference ID is used at runtime. Execution traces retain the versioned source text used for that run.
+- Use the supplied gears asset in the sidebar. Keep the existing provisional palette and reduce the overview banner to a compact runtime summary. The asset alone does not establish an official platform brand standard.
+- V1.1 always starts in fixture mode. A separate OpenAI adapter accepts only an explicitly injected transport. Tests inject local mocks. The provider readiness screen displays presence as a boolean and leaves connection status disconnected. No live connections, model calls or paid services were used.
+- The fixed demo identity remains local-only. The external integration registry records boundaries and disconnected status. No feasibility study or approved institutional reference material was supplied for this sprint. Consult the prior V1 record for the original search scope.
+
+## V1.1 outstanding work
+
+1. Before live integration, obtain explicit authorization and approved data handling requirements, then follow the readiness checklist in README.
+2. Introduce institutional authentication, account provisioning, staff/tenant administration, retention, and a PostgreSQL adapter before deployment.
+3. Evaluate conversation attachments and a safe import/review workflow for more file formats. Current text import belongs to Knowledge Base.
+4. Add an approved read-only external integration, larger-scale retrieval, and streaming transport only when a concrete use case and authorization exist.
+
+## V1.1 verification
+
+- TypeScript/Vite build, 11 runtime tests and 3 Chrome Playwright tests passed.
+- Browser lifecycle covered importing and approving a reference, creating and validating a Parent-domain skill with authorized roles, testing it with local tools, approving and activating, invoking it in a conversation, revising it and rolling back. Also verified conversation rename/reopen and follow-up context, result download, mobile navigation, error feedback and persisted sidebar collapse.
+- Runtime coverage included cross-tenant and cross-actor denial, approval and role restrictions, immutable versions, duplicate suppression, cancellation, concurrent reservation and budget enforcement, and offline adapter success, malformed responses, invalid tool and usage data, authorization errors, throttling, timeout and retry outcomes.
+- Playwright started the real entry point with a deliberately conflicting mode setting and no key. Fixture execution still worked and Provider Readiness reported the disabled live mode. Desktop and mobile renders were reviewed. Impeccable reported zero detector findings.
+- The live local smoke check on port 4173 returned seven domains, three active baseline skills and a disconnected provider.

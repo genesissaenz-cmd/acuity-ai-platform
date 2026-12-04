@@ -3,7 +3,10 @@ import type { Section, Source, Usage } from './provider.ts';
 
 export type Identity = { tenant: string; user: string; role: 'admin' | 'marketer' | 'viewer' };
 export type Run = {
-  id: string; task: string; parentId: string | null; status: 'running' | 'completed' | 'failed';
+  id: string; task: string; parentId: string | null; status: 'running' | 'completed' | 'failed' | 'cancelled';
+  conversationId?:string; requestHash?:string; tenant?:string; actor?:string; provider?:string;
+  retryReservation?:number;
+  trace?:{ skill:string; tools:string[]; duration:number; retries?:number; status:'completed'|'failed'|'cancelled' }[];
   skills: string[]; invoked: string[]; tools: string[]; sources: Source[]; sections: Section[];
   usage: Usage[]; started: string; duration: number; error: string | null;
   mode: 'fixture' | 'openai'; reservation: number;
@@ -51,15 +54,26 @@ export class Store {
     return record ? JSON.parse(String(record.payload)) : null;
   }
 
+  conversationRuns({ tenant, user }: Identity, conversationId:string): Run[] {
+    return this.db.prepare("SELECT payload FROM executions WHERE tenant=? AND actor=? AND json_extract(payload,'$.conversationId')=? ORDER BY started,rowid")
+      .all(tenant,user,conversationId).map(row => JSON.parse(String(row.payload)));
+  }
+
   reserve({ tenant, user }: Identity, run: Run, dailyCap: number) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      const duplicate = this.get({ tenant, user, role:'admin' },run.id);
+      if (duplicate) {
+        this.db.exec('ROLLBACK');
+        return duplicate;
+      }
       const day = run.started.slice(0, 10);
       const current = this.db.prepare('SELECT payload FROM executions WHERE tenant = ? AND started >= ?').all(tenant, day);
       const prior = current.map(row => JSON.parse(String(row.payload)) as Run);
-      const active = prior.filter(item => item.status === 'running' && Date.now() - Date.parse(item.started) < 120_000);
+      const active = Number(this.db.prepare("SELECT count(*) AS n FROM executions WHERE tenant=? AND started>=? AND json_extract(payload,'$.status')='running'")
+        .get(tenant,new Date(Date.now()-120_000).toISOString())?.n ?? 0);
       const used = prior.reduce((sum, item) => sum + item.reservation, 0);
-      if (active.length >= 2 || (run.mode === 'openai' && used + run.reservation > dailyCap)) {
+      if (active >= 2 || (run.mode === 'openai' && used + run.reservation > dailyCap)) {
         this.db.exec('ROLLBACK');
         return false;
       }

@@ -1,14 +1,14 @@
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createApp, demoIdentity } from './app.ts';
-import { createProvider } from './provider.ts';
+import { fixture } from './provider.ts';
 import { loadSkills } from './skills.ts';
 import { Store } from './store.ts';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Public deployment requires an institutional authentication integration.');
 const port = Number(process.env.PORT ?? 4173);
 const path = process.env.ACUITY_DB ?? 'data/sandbox.sqlite';
-const provider = createProvider();
+const provider = fixture;
 process.umask(0o077);
 mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 const store = new Store(path);

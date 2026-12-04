@@ -9,9 +9,12 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await page.goto('/');
   await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
   await expect(page.getByText('No executions yet')).toBeVisible();
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-overview.png'), fullPage:true });
+  const logo = await page.locator('.brand-mark img').boundingBox();
+  expect(logo?.width).toBeLessThanOrEqual(38);
+  expect(logo?.height).toBeLessThanOrEqual(38);
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v11-control-center.png'), fullPage:true });
   await page.getByRole('button',{ name:/Territory Intelligence/ }).click();
-  await expect(page.locator('details[open]').getByText('knowledge.lookup')).toBeVisible();
+  await expect(page.getByText('knowledge.lookup',{exact:true})).toBeVisible();
   await page.getByRole('link',{ name:'Knowledge Base' }).click();
   await page.getByRole('searchbox').fill('Northbridge');
   await expect(page.getByText('Northbridge territory profile')).toBeVisible();
@@ -25,7 +28,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await expect(page.getByRole('heading',{ name:'Territory Intelligence' })).toBeVisible();
   await expect(page.getByRole('heading',{ name:'Campaign Strategy' })).toBeVisible();
   await expect(page.getByText('Northbridge territory profile')).toBeVisible();
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-workspace.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v11-workspace.png'), fullPage:true });
   await page.getByRole('button',{ name:'Use as follow-up context' }).click();
   await expect(page.getByText('Follow-up context attached')).toBeVisible();
   await page.getByRole('button',{ name:'Remove', exact:true }).click();
@@ -35,8 +38,9 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await expect(page.getByRole('heading',{ name:'Execution details' })).toBeVisible();
   await page.getByRole('link',{ name:'Usage & Costs' }).click();
   await expect(page.getByText('No provider usage recorded.',{ exact:false })).toBeVisible();
-  await page.getByRole('link',{ name:'Settings' }).click();
-  await expect(page.getByText('sandbox-fixture')).toBeVisible();
+  await page.getByRole('link',{ name:'AI Providers' }).click();
+  await expect(page.getByText('Disconnected · authorization required')).toBeVisible();
+  await expect(page.getByText('Live mode is disabled for V1.1.',{exact:false})).toBeVisible();
   expect(errors).toEqual([]);
 });
 test('mobile navigation, keyboard focus, and API error feedback', async ({ page }) => {
@@ -44,7 +48,7 @@ test('mobile navigation, keyboard focus, and API error feedback', async ({ page 
   await page.goto('/');
   await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-mobile.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v11-mobile.png'), fullPage:true });
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link',{ name:'Skip to content' })).toBeFocused();
   await page.getByRole('button',{ name:'Open navigation' }).click();
@@ -57,4 +61,100 @@ test('mobile navigation, keyboard focus, and API error feedback', async ({ page 
   await expect(page.getByRole('alert')).toHaveText('Execution limit reached.');
   await expect(page.getByRole('textbox',{ name:'Task brief' })).toHaveValue('Draft an enrollment email');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('create, validate, test, activate, invoke, revise and roll back a governed skill', async ({ page }) => {
+  await page.setViewportSize({ width:1440,height:980 });
+  await page.goto('/#domains');
+  await expect(page.getByRole('cell',{ name:'Teacher & Staff',exact:true })).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(8);
+  await page.getByRole('button',{ name:'Collapse sidebar' }).click();
+  await expect(page.getByRole('button',{ name:'Expand sidebar' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button',{ name:'Expand sidebar' })).toBeVisible();
+  await page.getByRole('button',{ name:'Expand sidebar' }).click();
+  await page.getByRole('link',{ name:'Knowledge Base' }).click();
+  await page.getByRole('button',{ name:'Add reference' }).click();
+  await page.getByLabel('Import plain text').setInputFiles({
+    name:'community-sample.txt', mimeType:'text/plain',
+    buffer:Buffer.from('Fictional community guidelines for Northbridge parents.')
+  });
+  await page.getByLabel('Source title').fill('Parent outreach guidelines');
+  await page.getByLabel('Reference domain',{exact:true}).selectOption('Parent');
+  await page.getByRole('button',{ name:'Save reference draft' }).click();
+  await expect(page.getByText('Reference draft saved.',{ exact:false })).toBeVisible();
+  await page.getByText('Parent outreach guidelines',{exact:true}).click();
+  await page.getByRole('button',{ name:'Approve reference' }).click();
+  await expect(page.getByText('Reference version approved.')).toBeVisible();
+
+  await page.getByRole('link',{ name:'Skills Studio' }).click();
+  await page.getByRole('button',{ name:'New draft' }).click();
+  await page.getByLabel('Skill identifier').fill('community-brief');
+  await page.getByLabel('Skill title').fill('Community Brief');
+  await page.getByLabel('Skill domain',{exact:true}).selectOption('Parent');
+  await page.getByLabel('Owner').fill('Enrollment team');
+  await page.getByLabel('Description').first().fill('Outline a fictional parent outreach brief.');
+  await page.getByLabel('Expected input').fill('Community and audience');
+  await page.getByLabel('Expected output').fill('One-page parent brief');
+  await page.getByLabel('Evaluation criteria').fill('Check claims against approved sources.');
+  await page.getByLabel('Routing phrases').fill('community brief');
+  await page.getByLabel('Instructions').fill('Use approved sources and mark unknown facts.');
+  await page.getByLabel('viewer',{exact:true}).check();
+  await page.getByLabel('Synthetic data lookup').check();
+  await page.getByLabel('Parent outreach guidelines').check();
+  await page.getByRole('button',{ name:'Validate',exact:true }).click();
+  await expect(page.getByText('Skill definition validated.')).toBeVisible();
+  await page.getByRole('button',{ name:'Save draft' }).click();
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  await page.getByRole('button',{ name:'Inspect SKILL.md' }).click();
+  await expect(page.getByText('name: community-brief',{exact:false})).toBeVisible();
+  await page.getByLabel('Fixture test task').fill('Create a community brief for Northbridge');
+  await page.getByRole('button',{ name:'Test version' }).click();
+  await expect(page.getByRole('heading',{ name:'Fixture test result' })).toBeVisible();
+  await page.getByRole('button',{ name:'Approve version' }).click();
+  await expect(page.getByText('Version approved.')).toBeVisible();
+  await page.getByRole('button',{ name:'Activate',exact:true }).click();
+  await expect(page.getByText('Active version updated.')).toBeVisible();
+  if (screenshots) {
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({ path:join(screenshots,'acuity-v11-studio.png'),fullPage:true });
+  }
+
+  await page.getByRole('link',{ name:'AI Workspace',exact:true }).click();
+  await page.getByRole('button',{ name:'New conversation' }).click();
+  await page.getByLabel('Conversation title').fill('Northbridge planning');
+  await page.getByRole('button',{ name:'Create conversation' }).click();
+  await expect(page.getByRole('heading',{ name:'Northbridge planning' })).toBeVisible();
+  await page.getByLabel('Task brief').fill('Prepare a community brief for Northbridge parents');
+  await page.getByLabel('Skill selection').selectOption('community-brief@1.0.0');
+  await page.getByRole('button',{ name:'Run task' }).click();
+  await expect(page.getByRole('heading',{ name:'Community Brief',exact:true })).toBeVisible();
+  await expect(page.getByText('Parent outreach guidelines',{exact:false})).toBeVisible();
+  await page.getByText('Skill and tool trace',{exact:true}).click();
+  await expect(page.getByRole('cell',{ name:'community-brief@1.0.0' })).toBeVisible();
+  const artifact = page.waitForEvent('download');
+  await page.getByRole('button',{ name:'Download result' }).click();
+  expect((await artifact).suggestedFilename()).toBe('acuity-result.txt');
+  await page.getByRole('button',{ name:'Rename',exact:true }).click();
+  await page.getByLabel('Conversation title').fill('Northbridge follow-up');
+  await page.getByRole('button',{ name:'Save title' }).click();
+  await page.getByLabel('Task brief').fill('Summarize the next step');
+  await page.getByRole('button',{ name:'Run task' }).click();
+  await expect(page.getByText(/Prior conversation context/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{ name:'Northbridge follow-up' }).click();
+  await expect(page.locator('summary').getByText('Summarize the next step',{exact:true})).toBeVisible();
+
+  await page.getByRole('link',{ name:'Skills Studio' }).click();
+  await page.getByRole('button',{ name:'Community Brief',exact:true }).click();
+  await page.getByRole('button',{ name:'Create revision' }).click();
+  await expect(page.getByLabel('Version',{exact:true})).toHaveValue('1.0.1');
+  await page.getByLabel('Expected output').fill('Revised two-page brief');
+  await page.getByRole('button',{ name:'Save draft' }).click();
+  await page.getByRole('button',{ name:'Approve version' }).click();
+  await page.getByRole('button',{ name:'Set active version' }).click();
+  await expect(page.getByText('Active version updated.')).toBeVisible();
+  await page.getByRole('row').filter({hasText:'1.0.0'}).getByRole('button',{name:'Community Brief'}).click();
+  await page.getByRole('button',{ name:'Roll back to this version' }).click();
+  await expect(page.getByText('v1.0.0 · Active')).toBeVisible();
 });
