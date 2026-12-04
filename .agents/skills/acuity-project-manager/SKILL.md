@@ -1,0 +1,9 @@
+---
+name: acuity-project-manager
+description: Coordinate implementation and verification across Acuity AI Platform sessions. Use when starting an Acuity sprint, choosing specialist skills, resolving dependencies, or closing a milestone.
+---
+Read AGENTS.md and PROJECT.md. Start with the highest priority unblocked deliverable that serves the owner's goal. Select the smallest set of relevant specialist skills and resolve overlap according to AGENTS.md. Preserve recorded decisions unless evidence supports changing them.
+
+Make reversible technical decisions independently. Escalate material expense, irreversible actions, significant architecture or requirements changes, and consequential security risks. Keep other Acuity deployments outside this repository's change scope. Assess security, cost and operational implications at the relevant boundary.
+
+Implement, review and verify through the normal entry point. Record concrete test evidence, known issues, completed milestones and the next actionable dependencies in PROJECT.md. Resume from that record in the next session. Invoke this workflow as needed during development.
