@@ -1,48 +1,86 @@
-import type { Catalog } from './catalog.ts';
-import { ProviderFailure, type Provider } from './provider.ts';
-import type { Skill } from './skills.ts';
+import { CatalogError, type Catalog } from './catalog.ts';
+import { assembleContext, boundedPrior, boundedSources } from './context.ts';
+import { ProviderFailure, type Context, type Provider } from './provider.ts';
+import { skillKey } from './skills.ts';
 import type { Identity, Run, Store } from './store.ts';
 import { lookup } from './tools.ts';
 
-export async function execute(run:Run, selected:Skill[], context:Run[], identity:Identity, catalog:Catalog,
-  store:Store, provider:Provider, signal:AbortSignal) {
+export const STEP_TIMEOUT_MS = 18_000;
+class StepTimeout extends Error {}
+
+function invoke(provider:Provider, context:Context, signal:AbortSignal, timeout:number) {
+  const controller = new AbortController();
+  const combined = AbortSignal.any([signal,controller.signal]);
+  return new Promise<Awaited<ReturnType<Provider['run']>>>((resolve,reject) => {
+    const interrupt = () => {
+      clearTimeout(timer);
+      reject(combined.reason);
+    };
+    const timer = setTimeout(() => controller.abort(new StepTimeout()),timeout);
+    combined.addEventListener('abort',interrupt,{ once:true });
+    const work = combined.aborted ? Promise.reject(combined.reason) : Promise.resolve().then(() =>
+      provider.run({ ...context,signal:combined }));
+    work.then(resolve,reject).finally(() => {
+      clearTimeout(timer);
+      combined.removeEventListener('abort',interrupt);
+    });
+  });
+}
+
+function transition(run:Run,status:Run['status']) {
+  run.status = status;
+  (run.transitions ??= []).push({ status,at:new Date().toISOString() });
+}
+
+export async function execute(run:Run, parent:Run|null, identity:Identity, catalog:Catalog,
+  store:Store, provider:Provider, signal:AbortSignal, stepTimeout=STEP_TIMEOUT_MS) {
   const start = performance.now();
-  const history = context.map(turn => [turn.task, ...turn.sections.map(section => section.body.slice(0,200))].join('\n'))
-    .join('\n').slice(0,2400);
-  const query = [run.task, ...context.map(turn => turn.task)].join(' ');
   let attempted = 0;
   try {
-    for (const skill of selected) {
+    signal.throwIfAborted();
+    transition(run,'running');
+    if (!store.update(identity,run)) return;
+    const context = assembleContext(store,identity,run,parent);
+    run.contextTurns = context.turnIds;
+    for (const skill of run.plan ?? []) {
       signal.throwIfAborted();
-      const step = skill.name+'@'+skill.metadata.version;
+      const step = skillKey(skill);
       const stepStart = performance.now();
       run.invoked.push(step);
-      const { references, invoked } = lookup(catalog,identity,skill,query);
-      run.tools = [...new Set([...run.tools,...invoked])];
-      run.sources = [...new Map([...run.sources,...references].map(source => [source.id,source])).values()];
-      attempted++;
       let retries = 0;
+      let invoked:string[] = [];
       try {
-        const result = await provider.run({ task:run.task, skill, sources:references, prior:run.sections, history, signal });
+        const resultFromTools = lookup(catalog,identity,skill,context.query);
+        const references = boundedSources(resultFromTools.references);
+        invoked = resultFromTools.invoked;
+        run.tools = [...new Set([...run.tools,...invoked])];
+        run.sources = [...new Map([...run.sources,...references].map(source => [source.id,source])).values()];
+        attempted++;
+        const result = await invoke(provider,{ task:run.task, skill, sources:references,
+          prior:boundedPrior(run.sections),history:context.history },signal,stepTimeout);
         retries = result.retries ?? 0;
         if (result.usage) run.usage.push(result.usage);
         if (result.usage && retries) run.retryReservation = (run.retryReservation ?? 0) + provider.reservation / 2;
         signal.throwIfAborted();
-        if (!result.section || typeof result.section.body !== 'string' || !result.section.body.trim()) throw new Error('Invalid output.');
-        run.sections.push({ heading:skill.metadata.title, body:result.section.body.slice(0,10_000),
-          sourceIds:references.filter(source => result.section?.sourceIds.includes(source.id)).map(source => source.id) });
-        run.trace?.push({ skill:step, tools:invoked, duration:Math.round(performance.now()-stepStart), status:'completed', retries });
-        store.update(identity,run);
+        const section = result.section;
+        if (!section || typeof section.body !== 'string' || !section.body.trim() || !Array.isArray(section.sourceIds)
+          || !section.sourceIds.every(id => references.some(source => source.id === id))) throw new Error('Invalid output.');
+        run.sections.push({ heading:skill.metadata.title,body:section.body.slice(0,10_000),sourceIds:[...new Set(section.sourceIds)] });
+        run.trace?.push({ skill:step,tools:invoked,duration:Math.round(performance.now()-stepStart),status:'completed',retries });
+        if (!store.update(identity,run)) return;
       } catch (error) {
-        run.trace?.push({ skill:step, tools:invoked, duration:Math.round(performance.now()-stepStart),
-          status:signal.aborted ? 'cancelled' : 'failed', retries:error instanceof ProviderFailure ? error.retries : retries });
+        run.trace?.push({ skill:step,tools:invoked,duration:Math.round(performance.now()-stepStart),
+          status:signal.aborted ? 'cancelled' : 'failed',retries:error instanceof ProviderFailure ? error.retries : retries,
+          failureCode:signal.aborted ? 'cancelled' : error instanceof ProviderFailure ? error.code
+            : error instanceof StepTimeout ? 'timeout' : error instanceof CatalogError ? 'authorization' : 'invalid-result' });
         throw error;
       }
     }
-    run.status = 'completed';
-  } catch {
-    run.status = signal.aborted ? 'cancelled' : 'failed';
-    run.error = signal.aborted ? 'Execution cancelled.' : 'A skill could not return a usable result. Review settings and retry.';
+    transition(run,'completed');
+  } catch (error) {
+    transition(run,signal.aborted ? 'cancelled' : 'failed');
+    run.error = signal.aborted ? 'Execution cancelled.' : error instanceof StepTimeout ? 'A skill exceeded its execution time limit.'
+      : error instanceof CatalogError ? error.message : 'A skill could not return a usable result. Review settings and retry.';
   } finally {
     run.duration = Math.round(performance.now() - start);
     run.reservation = provider.reservation * (attempted - run.usage.length)

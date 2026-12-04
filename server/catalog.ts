@@ -16,7 +16,7 @@ export const tools = [
 ] as const;
 export const integrations = ['Enrollment Atlas','Acuity SIS','HubSpot','Commission Academy'].map(name => ({ name, status:'Disconnected' }));
 export type Reference = { id: string; version:number; title:string; body:string; domain:string; provenance:string; status:'draft'|'approved'; kind:string };
-export type Definition = Skill['metadata'] & { description:string; instructions:string; sourceIds:string[]; toolIds:string[] };
+export type Definition = Skill['metadata'] & { description:string; instructions:string; sourceIds:string[]; toolIds:string[]; dependencies?:string[]; approvalRequired?:boolean };
 export type Version = { id:string; version:string; definition:Definition; status:'draft'|'approved'; created:string };
 export type SkillRecord = { id:string; active:string|null; origin:'repository'|'studio'; versions:Version[] };
 export type Conversation = { id:string; title:string; created:string };
@@ -86,7 +86,8 @@ export class Catalog {
       const { metadata, description, instructions } = skill;
       records.push({ id:skill.name, origin:'repository', active:metadata.version, versions:[{
         id:skill.name, version:metadata.version, status:'approved', created:'Repository baseline',
-        definition:{ ...metadata,description,instructions,sourceIds:skill.sourceIds ?? [],toolIds:skill.toolIds ?? ['knowledge.lookup'] }
+        definition:{ ...metadata,description,instructions,sourceIds:skill.sourceIds ?? [],toolIds:skill.toolIds ?? ['knowledge.lookup'],
+          dependencies:skill.dependencies,approvalRequired:skill.approvalRequired }
       }] });
     }
     return records;
@@ -101,16 +102,20 @@ export class Catalog {
   }
 
   asSkill(version:Version):Skill {
-    const { description, instructions, sourceIds, toolIds, ...metadata } = version.definition;
-    return { name:version.id, description, instructions, sourceIds, toolIds,
-      metadata:{ ...metadata, version:version.version, status:'Active' } };
+    const { description, instructions, sourceIds, toolIds, dependencies, approvalRequired, ...metadata } = version.definition;
+    const seed = this.seed.find(skill => skill.name === version.id && skill.metadata.version === version.version);
+    return { name:version.id, description, instructions, sourceIds, toolIds, dependencies, approvalRequired,
+      metadata:{ fixtureText:seed?.metadata.fixtureText,fixtureCitation:seed?.metadata.fixtureCitation,fallback:seed?.metadata.fallback,
+        ...metadata, version:version.version, status:'Active' } };
+
   }
 
   export(version:Version) {
-    const { description, instructions, sourceIds, toolIds, ...metadata } = version.definition;
+    const { description, instructions, sourceIds, toolIds, dependencies, approvalRequired, ...metadata } = version.definition;
     return '---\n' + stringify({ name:version.id, description, metadata:{
       ...metadata, version:version.version, status:version.status,
-      tools:toolIds.join(', '), sources:sourceIds.join(', ')
+      tools:toolIds.join(', '), sources:sourceIds.join(', '), dependencies:(dependencies ?? []).join(', '),
+      approvalRequired:String(approvalRequired ?? false)
     } }) + '---\n' + instructions + '\n';
   }
 
@@ -133,7 +138,13 @@ export class Catalog {
     check(validVersion(version),'Use a semantic version such as 1.0.0.');
     const match = typeof data.match === 'string' ? data.match.trim() : '';
     check(match.length <= 240 && (!match || /^[a-z0-9 ]+(, [a-z0-9 ]+)*$/.test(match)), 'Use lowercase routing phrases separated by comma and space.');
+    const dependencies = data.dependencies ?? [];
+    check(Array.isArray(dependencies) && dependencies.length <= 2 && dependencies.every(value =>
+      typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*@\d+\.\d+\.\d+$/.test(value) && value.length <= 98),
+      'Provide up to two exact dependency versions.');
+    check(data.approvalRequired === undefined || typeof data.approvalRequired === 'boolean','Invalid approval setting.');
     return {
+      dependencies:[...new Set(dependencies)], approvalRequired:data.approvalRequired === true,
       domain, version, roles:[...new Set(roles)].join(', '), toolIds:[...new Set(toolIds)], sourceIds:[...new Set(sourceIds)],
       tools:toolIds.join(', '), knowledge:sourceIds.join(', '), status:'Draft', order:'100', match,
       title:text(data.title,120), description:text(data.description,1000), owner:text(data.owner,120),
@@ -161,6 +172,10 @@ export class Catalog {
         if (action === 'approve') {
           check(existing.status === 'draft','Only a draft can be approved.',409);
           this.validate(identity,existing.definition);
+          const records = this.records(identity);
+          check((existing.definition.dependencies ?? []).every(key => records.some(record => record.id !== id &&
+            record.versions.some(version => version.status === 'approved' && record.id+'@'+version.version === key))),
+            'Dependencies must reference other approved skill versions.',409);
           existing.status = 'approved';
         } else if (action === 'activate') {
           check(existing.status === 'approved','Approve this version before activating it.',409);

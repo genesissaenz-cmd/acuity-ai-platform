@@ -60,7 +60,7 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
     event.preventDefault();
     if (!draft) return;
     await perform(async () => {
-      await post('/api/studio/'+encodeURIComponent(draftId)+'/'+encodeURIComponent(draft.version)+'/save',draft);
+      await post('/api/studio/'+encodeURIComponent(draftId)+'/'+encodeURIComponent(draft.version)+'/save',{...draft,dependencies:draft.dependencies?.map(item => item.trim()).filter(Boolean)});
       select(draftId,draft.version);
       await load(); await refresh();
       setNotice('Draft saved.');
@@ -112,6 +112,12 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
               <input required={key !== 'match'} value={draft[key]} onChange={e => setDraft({...draft,[key]:e.target.value})} placeholder={key==='match'?'community brief, outreach summary':undefined}/></label>
           )}
         </div>
+        <div className="form-grid">
+          <label>Dependency versions<input placeholder="skill-name@1.0.0" value={(draft.dependencies ?? []).join(',')}
+            onChange={e => setDraft({...draft,dependencies:e.target.value.split(',')})}/></label>
+          <label className="check"><input type="checkbox" checked={draft.approvalRequired ?? false}
+            onChange={e => setDraft({...draft,approvalRequired:e.target.checked})}/> Require administrator approval before execution</label>
+        </div>
         <label>Instructions<textarea required rows={5} value={draft.instructions} onChange={e => setDraft({...draft,instructions:e.target.value})}/></label>
         <div className="form-grid">
           <fieldset><legend>Authorized roles</legend>{roles.map(role => <label className="check" key={role}><input type="checkbox" checked={draft.roles.split(', ').includes(role)}
@@ -122,7 +128,7 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
             onChange={e => setDraft({...draft,sourceIds:toggle(draft.sourceIds,source.id,e.target.checked)})}/>{source.title}</label>)}</fieldset>
         </div>
         <div className="actions"><button type="submit" disabled={busy} className="primary">Save draft</button>
-          <button type="button" disabled={busy} className="secondary" onClick={() => void perform(async () => { await post('/api/studio/validate',draft); setNotice('Skill definition validated.'); })}>Validate</button></div>
+          <button type="button" disabled={busy} className="secondary" onClick={() => void perform(async () => { await post('/api/studio/validate',{...draft,dependencies:draft.dependencies?.map(item => item.trim()).filter(Boolean)}); setNotice('Skill definition validated.'); })}>Validate</button></div>
       </form>
     </section> : chosen && record && <section className="panel">
       <div className="panel-head"><h2>{chosen.definition.title}</h2><span className="mode">v{chosen.version} · {record.active === chosen.version ? 'Active' : chosen.status}</span></div>

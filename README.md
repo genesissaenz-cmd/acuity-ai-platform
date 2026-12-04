@@ -1,4 +1,4 @@
-# Acuity AI Sandbox V1.1
+# Acuity AI Sandbox V1.2
 
 Local Control Center, Skills Studio and AI Workspace for Acuity's skills-first institutional runtime.
 
@@ -12,7 +12,7 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:4173. V1.1 always uses fixtures, including when a previous environment file requests OpenAI mode. The server binds to loopback and uses a fixed synthetic administrator identity. Production mode exits at startup.
+Open http://127.0.0.1:4173. V1.2 always uses fixtures, including when a previous environment file requests OpenAI mode. The server binds to loopback and uses a fixed synthetic administrator identity. Production mode exits at startup.
 
 In **AI Workspace**, try “Research the Northbridge territory, plan a campaign, and draft an email.” Automatic discovery reads the active skill metadata and selects up to three authorized skills. Send a follow-up to see the deterministic fixture identify prior conversation context. Conversations and executions persist in `data/sandbox.sqlite`. The workspace supports copy and text export.
 
@@ -25,6 +25,27 @@ In **AI Workspace**, try “Research the Northbridge territory, plan a campaign,
 5. Repository packages in `skills/` supply trusted baseline versions. An untouched package is read from the repository at startup. The first Studio lifecycle write snapshots it into tenant-managed storage and that record takes precedence thereafter. Repository updates to an overridden package require an explicit new Studio revision. The server never writes back to the repository or discovers uploaded scripts. To adopt an approved exported package as a new repository baseline, review its text, put it under `skills/<name>/SKILL.md`, and restart. An existing tenant override remains authoritative.
 
 Role checks occur on writes and runtime selection. Discussion of external publishing in a skill is informational. This build provides only read-only local tools. Approved references are retrieved lexically and treated as data. Conversation uploads are deferred. Knowledge imports accept text only and are rendered as text.
+
+## Evaluation Lab and runtime
+
+Create a scenario for an approved skill version. Supply a task, a step limit and optional expected text, tool IDs and source IDs. Select scenarios to run a suite, or choose another approved version of the same skill to compare against the same scenario. Review and export the deterministic assertions, traces and exact execution references. Editing a scenario creates a new revision number and leaves retained result snapshots intact.
+
+Workspace runs resolve active versions. Evaluation runs may use approved historical versions with the same role restrictions. A skill may pin up to two dependencies. The runtime orders and deduplicates those steps, rejects unavailable dependencies and cycles, and caps the full plan at three steps. A configured approval gate requires a local administrator to acknowledge the run. Fixture examples come from the packages. Studio skills exercise the generic fixture contract without provider-specific branches.
+
+The queue is local to a single server process per database. The database persists the queued and running state and the exact plan. Restart recovery marks interrupted records failed, preserving completed steps and conservative reservations for uncertain running work. Earlier V1.1 records remain readable and do not gain reconstructed instruction snapshots. The Evaluation Lab shows up to 100 recent results for the current tenant.
+
+## Provider contract
+
+| Area | Current contract |
+| --- | --- |
+| Selection and configuration | A provider owns its model ID, mode, dated rate configuration, reservation and UTC cap. The app entry point passes the fixture provider directly. The OpenAI-shaped adapter accepts a controlled mock transport for offline tests and rejects direct global fetch. |
+| Context | Server-derived tenant, actor and role control admission and tool scope. The provider gets only the current task, versioned skill, a bounded excerpt of the selected conversation, eligible tool results and validated prior sections. Unrelated user profiles and persistent work records stay out of the envelope. |
+| Structured output and tools | Return a text section with source IDs and optional usage. The adapter rejects unsupported output items, and the runtime validates result structure and cited sources against admitted tool results. Tool calls are dispatched by the runtime under its read-only allowlist. |
+| Cancellation and streaming | Providers receive an abort signal. Each runtime step has an 18-second deadline and the queue preserves lower-level trace outcomes. The interface currently consumes a final structured result. Streaming will require a separate bounded event contract and partial-result handling. |
+| Errors and retries | The mock adapter normalizes authentication, rate limit, temporary response, other rejection, timeout, transport and decoding failures. It retries a temporary HTTP 5xx once within the runtime deadline. It does not automatically retry throttled or ambiguous transport failures. |
+| Usage and cost | Mock tests exercise validated input, output and cached token fields, dated rate estimates, concurrent reservations and conservative reconciliation. Fixture execution makes no provider requests and reports no provider usage. |
+
+Deterministic assertions, future model-assisted assessments and human review are separate evidence types. The evaluation interface can accept another typed assessment implementation later. Human review should record a reviewer identity, rubric, decision and rationale against the exact execution and plan before any production procedure relies on it.
 
 ## Verify
 

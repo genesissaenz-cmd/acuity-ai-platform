@@ -1,12 +1,15 @@
 import { DatabaseSync } from 'node:sqlite';
+import type { Skill } from './skills.ts';
 import type { Section, Source, Usage } from './provider.ts';
 
 export type Identity = { tenant: string; user: string; role: 'admin' | 'marketer' | 'viewer' };
 export type Run = {
-  id: string; task: string; parentId: string | null; status: 'running' | 'completed' | 'failed' | 'cancelled';
+  id: string; task: string; parentId: string | null; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   conversationId?:string; requestHash?:string; tenant?:string; actor?:string; provider?:string;
   retryReservation?:number;
-  trace?:{ skill:string; tools:string[]; duration:number; retries?:number; status:'completed'|'failed'|'cancelled' }[];
+  plan?:Skill[]; contextTurns?:string[]; runApproval?:string; purpose?:'evaluation';
+  transitions?:{ status:Run['status']; at:string }[];
+  trace?:{ skill:string; tools:string[]; duration:number; retries?:number; failureCode?:string; status:'completed'|'failed'|'cancelled' }[];
   skills: string[]; invoked: string[]; tools: string[]; sources: Source[]; sections: Section[];
   usage: Usage[]; started: string; duration: number; error: string | null;
   mode: 'fixture' | 'openai'; reservation: number;
@@ -59,6 +62,11 @@ export class Store {
       .all(tenant,user,conversationId).map(row => JSON.parse(String(row.payload)));
   }
 
+  recentConversationRuns({ tenant,user }:Identity, conversationId:string, limit:number):Run[] {
+    return this.db.prepare("SELECT payload FROM executions WHERE tenant=? AND actor=? AND json_extract(payload,'$.conversationId')=? AND json_extract(payload,'$.status')='completed' ORDER BY started DESC,rowid DESC LIMIT ?")
+      .all(tenant,user,conversationId,limit).map(row => JSON.parse(String(row.payload)));
+  }
+
   reserve({ tenant, user }: Identity, run: Run, dailyCap: number) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -70,7 +78,7 @@ export class Store {
       const day = run.started.slice(0, 10);
       const current = this.db.prepare('SELECT payload FROM executions WHERE tenant = ? AND started >= ?').all(tenant, day);
       const prior = current.map(row => JSON.parse(String(row.payload)) as Run);
-      const active = Number(this.db.prepare("SELECT count(*) AS n FROM executions WHERE tenant=? AND started>=? AND json_extract(payload,'$.status')='running'")
+      const active = Number(this.db.prepare("SELECT count(*) AS n FROM executions WHERE tenant=? AND started>=? AND json_extract(payload,'$.status') IN ('queued','running')")
         .get(tenant,new Date(Date.now()-120_000).toISOString())?.n ?? 0);
       const used = prior.reduce((sum, item) => sum + item.reservation, 0);
       if (active >= 2 || (run.mode === 'openai' && used + run.reservation > dailyCap)) {
@@ -86,17 +94,19 @@ export class Store {
     }
   }
 
-  update({ tenant, user }: Identity, run: Run) {
-    this.db.prepare('UPDATE executions SET payload = ? WHERE tenant = ? AND actor = ? AND id = ?')
-      .run(JSON.stringify(run), tenant, user, run.id);
+  update({ tenant,user }:Identity, run:Run) {
+    return this.db.prepare("UPDATE executions SET payload=? WHERE tenant=? AND actor=? AND id=? AND json_extract(payload,'$.status') IN ('queued','running')")
+      .run(JSON.stringify(run),tenant,user,run.id).changes === 1;
   }
 
-  recover() {
-    const rows = this.db.prepare("SELECT tenant, actor, payload FROM executions WHERE json_extract(payload, '$.status') = 'running' AND started < ?")
-      .all(new Date(Date.now() - 120_000).toISOString());
+  recover(startup=false) {
+    const rows = this.db.prepare("SELECT tenant, actor, payload FROM executions WHERE json_extract(payload, '$.status') IN ('queued','running') AND started < ?")
+      .all(new Date(startup ? Date.now()+1 : Date.now()-120_000).toISOString());
     for (const row of rows) {
       const run: Run = JSON.parse(String(row.payload));
+      if (run.status === 'queued') run.reservation = 0;
       run.status = 'failed';
+      run.transitions?.push({ status:'failed', at:new Date().toISOString() });
       run.error = 'Execution interrupted. Submit the task again to retry.';
       this.update({ tenant: String(row.tenant), user: String(row.actor), role: 'admin' }, run);
     }

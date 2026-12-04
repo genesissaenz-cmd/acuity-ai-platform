@@ -15,5 +15,6 @@ const store = new Store(path);
 chmodSync(path, 0o600);
 store.seed(demoIdentity.tenant);
 createApp(store, loadSkills(), provider).listen(port, '127.0.0.1', () => {
-  console.log('Acuity AI Sandbox · http://127.0.0.1:' + port + ' · ' + provider.mode);
+  store.recover(true);
+  console.log('Acuity AI Sandbox V1.2 · http://127.0.0.1:' + port + ' · ' + provider.mode);
 });

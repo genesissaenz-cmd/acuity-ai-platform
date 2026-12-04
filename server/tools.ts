@@ -1,7 +1,7 @@
 import type { Source } from './provider.ts';
 import type { Skill } from './skills.ts';
 import type { Identity } from './store.ts';
-import { type Catalog, tools } from './catalog.ts';
+import { type Catalog, CatalogError, tools } from './catalog.ts';
 
 export function lookup(catalog:Catalog, identity:Identity, skill:Skill, query:string) {
   const references:Source[] = [];
@@ -10,7 +10,7 @@ export function lookup(catalog:Catalog, identity:Identity, skill:Skill, query:st
   const mentionsNorthbridge = /\bnorthbridge\b/i.test(query);
   for (const id of skill.toolIds ?? ['knowledge.lookup']) {
     const tool = tools.find(item => item.id === id && item.permissions.some(role => role === identity.role));
-    if (!tool) continue;
+    if (!tool) throw new CatalogError(403,'A tool is unavailable for the execution role.');
     invoked.push(tool.id);
     if (tool.id === 'synthetic.lookup' && mentionsNorthbridge) {
       references.push({ id:'synthetic-northbridge', title:'Northbridge outreach fixture', kind:'Synthetic · Local tool',

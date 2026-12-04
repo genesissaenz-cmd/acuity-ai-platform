@@ -216,6 +216,7 @@ test('interrupted executions can be cancelled and repeated request IDs do not ex
 test('offline adapter is fail-closed and rejects missing credentials without transport use', () => {
   const env = { ACUITY_MODE:'openai',ACUITY_DAILY_USD:'1' };
   assert.throws(() => createProvider({...env,OPENAI_API_KEY:'sentinel'}),/controlled test transport/);
+  assert.throws(() => createProvider({...env,OPENAI_API_KEY:'sentinel'},globalThis.fetch),/controlled test transport/);
   const transport:typeof fetch = async () => { assert.fail('Transport must not be called'); };
   assert.throws(() => createProvider(env,transport),/server API key/);
   assert.throws(() => createProvider({...env,OPENAI_API_KEY:'sentinel',ACUITY_DAILY_USD:'0'},transport),/positive daily cap/);
@@ -225,8 +226,8 @@ test('offline adapter sanitizes auth, rate limits, transient failures, timeouts 
   const env = { ACUITY_MODE:'openai',OPENAI_API_KEY:'test-sentinel',ACUITY_DAILY_USD:'1' };
   const context = { task:'Draft email',skill:skills[2],sources:[],prior:[],history:'' };
   for (const scenario of [
-    { status:401,calls:1 }, { status:429,calls:1 }, { status:503,calls:2 }, { status:200,calls:1 },
-    { status:0,calls:1 }
+    { status:401,calls:1,code:'authentication' }, { status:429,calls:1,code:'rate-limit' },
+    { status:503,calls:2,code:'temporary' }, { status:200,calls:1,code:'invalid-response' }, { status:0,calls:1,code:'timeout' }
   ]) {
     let attempts=0;
     const provider = createProvider(env,async () => {
@@ -234,7 +235,7 @@ test('offline adapter sanitizes auth, rate limits, transient failures, timeouts 
       if (!scenario.status) throw new DOMException('test-sentinel','TimeoutError');
       return new Response('test-sentinel',{ status:scenario.status });
     });
-    await assert.rejects(provider.run(context),{ message:'Provider request failed.',retries:scenario.calls-1 });
+    await assert.rejects(provider.run(context),{ message:'Provider request failed.',retries:scenario.calls-1,code:scenario.code });
     assert.equal(attempts,scenario.calls);
   }
   let attempts=0;
@@ -250,4 +251,193 @@ test('offline adapter sanitizes auth, rate limits, transient failures, timeouts 
   const invalid = createProvider(env,async () => Response.json({status:'completed',usage:{input_tokens:-1,output_tokens:16},
     output:[{type:'function_call',name:'unexpected'},{type:'message',content:[{type:'output_text',text:'{"body":"Fixture","sourceIds":[]}'}]}]}));
   assert.deepEqual(await invalid.run(context),{ section:null,usage:null,retries:0 });
+});
+
+const complianceDraft = {
+  title:'Operational checklist', version:'1.0.0', domain:'Operational', owner:'Synthetic ops', description:'Generate a bounded fixture checklist',
+  roles:['admin','marketer'], toolIds:[], sourceIds:[], input:'Operational task', output:'Fixture checklist',
+  approvals:'Administrator review when policy requires', evaluation:'No writes permitted',
+  instructions:'An immutable synthetic instructions snapshot.', match:'operational checklist'
+};
+
+async function publish(api:Awaited<ReturnType<typeof serve>>, id:string, definition:Record<string,unknown>, active=true) {
+  const path = '/api/studio/'+id+'/'+definition.version+'/';
+  assert.equal((await api.postTo(path+'save',definition)).status,200);
+  assert.equal((await api.postTo(path+'approve')).status,200);
+  if (active) assert.equal((await api.postTo(path+'activate')).status,200);
+}
+
+test('data-driven dependency plan, approval gate and immutable execution snapshot', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  const api = await serve(t,store);
+  const marketer = await serve(t,store,fixture,{ ...demoIdentity,user:'synthetic-marketer',role:'marketer' });
+  const skill = { ...complianceDraft,dependencies:['territory-intelligence@1.0.0'],approvalRequired:true };
+  await publish(api,'operational-checklist',skill);
+  const task = { task:'Prepare an operational checklist for Northbridge',selection:'auto' };
+  assert.equal((await api.post(task)).status,403);
+  assert.equal((await marketer.post({...task,approved:true})).status,403);
+  const response = await api.post({...task,approved:true});
+  assert.equal(response.status,201);
+  const original:Run = await response.json();
+  assert.deepEqual(original.invoked,['territory-intelligence@1.0.0','operational-checklist@1.0.0']);
+  assert.equal(original.runApproval,demoIdentity.user);
+  assert.equal(original.plan?.at(-1)?.instructions,skill.instructions);
+  assert.deepEqual(original.transitions?.map(stage => stage.status),['queued','running','completed']);
+  await publish(api,'operational-checklist',{ ...skill,version:'1.1.0',instructions:'Revised checklist procedure.' });
+  const snapshot:Run = await (await api.get('/api/runs/'+original.id)).json();
+  assert.equal(snapshot.plan?.at(-1)?.metadata.version,'1.0.0');
+  assert.equal(snapshot.plan?.at(-1)?.instructions,skill.instructions);
+  await publish(api,'combined-operations',{ ...complianceDraft,
+    dependencies:['operational-checklist@1.1.0','content-development@1.0.0'] });
+  assert.equal((await api.post({ task:'Run all steps',selection:'combined-operations',approved:true })).status,409);
+  await api.postTo('/api/studio/territory-intelligence/1.0.0/deactivate');
+  assert.equal((await api.post({ ...task,approved:true })).status,409);
+});
+
+test('background job deduplication and partial failure traces preserve successful steps', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  store.seed(demoIdentity.tenant);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const provider:Provider = { ...fixture,async run(context) {
+    if (context.skill.name === 'campaign-strategy') {
+      reached.resolve(); await release.promise;
+      throw new Error('private backend failure marker');
+    }
+    return fixture.run(context);
+  } };
+  const api = await serve(t,store,provider);
+  const body = { task:'Research Northbridge territory, plan campaign, draft email',selection:'auto',background:true,
+    requestId:'77e574fb-10a9-428e-873a-3481260283d8' };
+  try {
+    const accepted = await api.post(body);
+    assert.equal(accepted.status,202);
+    assert.equal((await accepted.json()).status,'queued');
+    await reached.promise;
+    const inProgress:Run = await (await api.post(body)).json();
+    assert.equal(inProgress.status,'running');
+    assert.equal(inProgress.sections.length,1);
+    assert.equal(store.list(demoIdentity).length,1);
+  } finally { release.resolve(); }
+  let result:Run;
+  do {
+    await new Promise(resolve => setTimeout(resolve,5));
+    result = await (await api.get('/api/runs/'+body.requestId)).json();
+  } while (result.status === 'running');
+  assert.equal(result.status,'failed');
+  assert.equal(result.sections.length,1);
+  assert.deepEqual(result.trace?.map(step => step.status),['completed','failed']);
+  assert.equal(result.invoked.length,2);
+  assert.doesNotMatch(JSON.stringify(result),/private backend failure/);
+});
+
+test('evaluation suites persist version-pinned outcomes, failures and tenant/role boundaries', async t => {
+  const dbPath = pathForTest(t);
+  const store = new Store(dbPath);
+  t.after(() => store.db.close());
+  store.seed(demoIdentity.tenant);
+  store.seed('synthetic-second-institution');
+  const api = await serve(t,store);
+  const role = await serve(t,store,fixture,{ ...demoIdentity,user:'non-admin',role:'marketer' });
+  const other = await serve(t,store,fixture,{ ...demoIdentity,tenant:'synthetic-second-institution',user:'second-admin' });
+  await publish(api,'operational-checklist',complianceDraft);
+  await publish(api,'operational-checklist',{ ...complianceDraft,version:'1.1.0',output:'Revision output' },false);
+  const definition = { title:'Checklist shape',skill:'operational-checklist@1.0.0',task:'Prepare an operational checklist',
+    expectedText:'Fixture checklist',expectedTools:[],expectedSources:[],maxSteps:1 };
+  const pass = await (await api.postTo('/api/evaluations/scenarios',definition)).json();
+  const fail = await (await api.postTo('/api/evaluations/scenarios',{...definition,title:'Missing source',expectedSources:['no-such-source']})).json();
+  assert.equal((await role.get('/api/evaluations')).status,403);
+  assert.equal((await role.postTo('/api/evaluations/run',{ ids:[pass.id] })).status,403);
+  assert.equal((await other.postTo('/api/evaluations/run',{ ids:[pass.id] })).status,404);
+  assert.equal((await other.postTo('/api/evaluations/scenarios/'+pass.id,definition)).status,400);
+  assert.deepEqual((await (await other.get('/api/evaluations')).json()).results,[]);
+  const suite = await (await api.postTo('/api/evaluations/run',{ids:[pass.id,fail.id]})).json();
+  assert.deepEqual(suite.results.map((item:{status:string}) => item.status),['pass','fail']);
+  assert.equal(suite.results[1].checks.find((check:{name:string}) => check.name === 'Source attribution').passed,false);
+  const comparison = await (await api.postTo('/api/evaluations/run',{ ids:[pass.id],version:'operational-checklist@1.1.0' })).json();
+  assert.equal(comparison.results[0].skill,'operational-checklist@1.1.0');
+  assert.equal(comparison.results[0].status,'fail');
+  assert.notEqual(comparison.results[0].versionDigest,suite.results[0].versionDigest);
+  assert.equal((await api.postTo('/api/evaluations/scenarios/'+pass.id,{ ...definition,title:'Updated expectation' })).status,200);
+  const secondStore = new Store(dbPath);
+  t.after(() => secondStore.db.close());
+  const restarted = await serve(t,secondStore);
+  const saved = await (await restarted.get('/api/evaluations')).json();
+  assert.equal(saved.results.length,3);
+  assert.equal(saved.scenarios.find((item:{id:string}) => item.id === pass.id).revision,2);
+  assert.equal(saved.results[0].scenario.title,'Checklist shape');
+});
+
+test('context is bounded and isolated between conversations and institutions', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  const otherIdentity = { ...demoIdentity,tenant:'synthetic-school-b',user:'synthetic-user-b' };
+  const initial = await serve(t,store);
+  const other = await serve(t,store,fixture,otherIdentity);
+  const left = await (await initial.postTo('/api/conversations',{title:'Left'})).json();
+  const right = await (await initial.postTo('/api/conversations',{title:'Right'})).json();
+  const secretRef = await (await other.postTo('/api/references',{title:'Northbridge restricted toy reference',
+    provenance:'Synthetic tenant B',body:'OTHER_TENANT_MARKER',domain:'Marketing'})).json();
+  assert.equal((await other.postTo('/api/references/'+secretRef.id+'/1/approve')).status,200);
+  assert.equal((await initial.postTo('/api/references/'+secretRef.id+'/1/approve')).status,404);
+  assert.equal((await initial.post({task:'Draft email',selection:'auto',conversationId:right.id})).status,201);
+  for (let index=0;index<5;index++) {
+    const turn = await initial.post({task:'Draft email '+index+' '+ 'context '.repeat(160),selection:'content-development',conversationId:left.id});
+    assert.equal(turn.status,201);
+  }
+  const scopes:{ history:string; sources:string[]}[] = [];
+  const observing:Provider = { ...fixture,async run(context) {
+    scopes.push({ history:context.history,sources:context.sources.map(source => source.id) });
+    return fixture.run(context);
+  } };
+  const api = await serve(t,store,observing);
+  const run:Run = await (await api.post({task:'Research Northbridge territory',selection:'auto',conversationId:left.id})).json();
+  assert.equal(run.contextTurns?.length,4);
+  assert.ok(scopes[0].history.length <= 2400);
+  assert.doesNotMatch(scopes[0].history,/Draft email 0/);
+  assert.ok(!scopes[0].sources.includes(secretRef.id));
+  assert.equal((await other.get('/api/runs/'+run.id)).status,404);
+  assert.equal((await other.get('/api/conversations/'+left.id)).status,404);
+  assert.equal((await api.post({task:'Draft email',selection:'auto',conversationId:right.id,parentId:run.id})).status,404);
+});
+
+test('timeout and startup recovery retain bounded terminal states',async t => {
+  const { Catalog } = await import('../server/catalog.ts');
+  const { execute } = await import('../server/runtime.ts');
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  const catalog = new Catalog(store.db,skills);
+  const provider:Provider = { ...fixture,async run() { return new Promise(() => {}); } };
+  const queued:Run = { id:'timeout',task:'Draft email',parentId:null,status:'queued',skills:['content-development'],invoked:[],tools:[],sources:[],
+    sections:[],usage:[],started:new Date().toISOString(),duration:0,error:null,mode:'fixture',reservation:0,plan:[skills[2]],trace:[] };
+  assert.equal(store.reserve(demoIdentity,queued,0),true);
+  await execute(queued,null,demoIdentity,catalog,store,provider,new AbortController().signal,12);
+  assert.equal(store.get(demoIdentity,queued.id)?.status,'failed');
+  assert.match(store.get(demoIdentity,queued.id)?.error ?? '',/time limit/);
+  const orphan:Run = { ...queued,id:'orphaned',status:'queued',reservation:0.03,error:null };
+  assert.equal(store.reserve(demoIdentity,orphan,0),true);
+  store.recover(true);
+  assert.equal(store.get(demoIdentity,orphan.id)?.reservation,0);
+  assert.equal(store.update(demoIdentity,{...orphan,status:'completed'}),false);
+  assert.match(store.get(demoIdentity,orphan.id)?.error ?? '',/interrupted/);
+});
+
+test('failures at the first and last workflow steps retain exactly the completed prefix',async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.db.close());
+  for (const failAt of [1,3]) {
+    let calls = 0;
+    const provider:Provider = { ...fixture,async run(context) {
+      if (++calls === failAt) return { section:null,usage:null };
+      return fixture.run(context);
+    } };
+    const api = await serve(t,store,provider);
+    const result:Run = await (await api.post({task:'Research territory, plan campaign and draft email',selection:'auto'})).json();
+    assert.equal(result.status,'failed');
+    assert.equal(result.sections.length,failAt-1);
+    assert.equal(calls,failAt);
+    assert.equal(result.trace?.at(-1)?.failureCode,'invalid-result');
+  }
 });

@@ -12,7 +12,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   const logo = await page.locator('.brand-mark img').boundingBox();
   expect(logo?.width).toBeLessThanOrEqual(38);
   expect(logo?.height).toBeLessThanOrEqual(38);
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v11-control-center.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-control-center.png'), fullPage:true });
   await page.getByRole('button',{ name:/Territory Intelligence/ }).click();
   await expect(page.getByText('knowledge.lookup',{exact:true})).toBeVisible();
   await page.getByRole('link',{ name:'Knowledge Base' }).click();
@@ -28,7 +28,9 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await expect(page.getByRole('heading',{ name:'Territory Intelligence' })).toBeVisible();
   await expect(page.getByRole('heading',{ name:'Campaign Strategy' })).toBeVisible();
   await expect(page.getByText('Northbridge territory profile')).toBeVisible();
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v11-workspace.png'), fullPage:true });
+  await expect(page.getByRole('textbox',{name:'Task brief'})).toHaveValue('');
+  await expect(page.getByRole('heading',{name:/Research Northbridge territory/})).toBeVisible();
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-workspace.png'), fullPage:true });
   await page.getByRole('button',{ name:'Use as follow-up context' }).click();
   await expect(page.getByText('Follow-up context attached')).toBeVisible();
   await page.getByRole('button',{ name:'Remove', exact:true }).click();
@@ -40,7 +42,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await expect(page.getByText('No provider usage recorded.',{ exact:false })).toBeVisible();
   await page.getByRole('link',{ name:'AI Providers' }).click();
   await expect(page.getByText('Disconnected · authorization required')).toBeVisible();
-  await expect(page.getByText('Live mode is disabled for V1.1.',{exact:false})).toBeVisible();
+  await expect(page.getByText('Live mode is disabled for V1.2.',{exact:false})).toBeVisible();
   expect(errors).toEqual([]);
 });
 test('mobile navigation, keyboard focus, and API error feedback', async ({ page }) => {
@@ -48,7 +50,7 @@ test('mobile navigation, keyboard focus, and API error feedback', async ({ page 
   await page.goto('/');
   await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v11-mobile.png'), fullPage:true });
+  if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-mobile.png'), fullPage:true });
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link',{ name:'Skip to content' })).toBeFocused();
   await page.getByRole('button',{ name:'Open navigation' }).click();
@@ -117,7 +119,7 @@ test('create, validate, test, activate, invoke, revise and roll back a governed 
   await expect(page.getByText('Active version updated.')).toBeVisible();
   if (screenshots) {
     await page.evaluate(() => window.scrollTo(0,0));
-    await page.screenshot({ path:join(screenshots,'acuity-v11-studio.png'),fullPage:true });
+    await page.screenshot({ path:join(screenshots,'acuity-v12-studio.png'),fullPage:true });
   }
 
   await page.getByRole('link',{ name:'AI Workspace',exact:true }).click();
@@ -157,4 +159,48 @@ test('create, validate, test, activate, invoke, revise and roll back a governed 
   await page.getByRole('row').filter({hasText:'1.0.0'}).getByRole('button',{name:'Community Brief'}).click();
   await page.getByRole('button',{ name:'Roll back to this version' }).click();
   await expect(page.getByText('v1.0.0 · Active')).toBeVisible();
+});
+
+test('evaluation scenarios run as a suite, retain failures and export deterministic results', async ({ page }) => {
+  await page.setViewportSize({ width:1440,height:1000 });
+  await page.goto('/#evaluations');
+  await expect(page.getByRole('heading',{ name:'Evaluation Lab' })).toBeVisible();
+  await page.getByRole('button',{ name:'New scenario' }).click();
+  await page.getByLabel('Scenario title').fill('Northbridge attribution');
+  await page.getByLabel('Approved skill version').selectOption('territory-intelligence@1.0.0');
+  await page.getByLabel('Scenario task').fill('Research the Northbridge territory');
+  await page.getByLabel('Expected tools').fill('knowledge.lookup');
+  await page.getByLabel('Expected source IDs').fill('demo-territory');
+  await page.getByRole('button',{ name:'Save scenario' }).click();
+  await expect(page.getByText('Scenario saved.')).toBeVisible();
+
+  await page.getByRole('button',{ name:'New scenario' }).click();
+  await page.getByLabel('Scenario title').fill('Missing reference control');
+  await page.getByLabel('Approved skill version').selectOption('territory-intelligence@1.0.0');
+  await page.getByLabel('Scenario task').fill('Research the Northbridge territory');
+  await page.getByLabel('Expected source IDs').fill('missing-source');
+  await page.getByRole('button',{ name:'Save scenario' }).click();
+  await expect(page.getByText('Scenario saved.')).toBeVisible();
+  await page.getByRole('checkbox',{ name:'Select Northbridge attribution' }).check();
+  await page.getByRole('button',{ name:'Run selected suite' }).click();
+  await expect(page.getByText('2 evaluations recorded.')).toBeVisible();
+  await page.reload();
+  const resultHistory = page.getByRole('heading',{name:'Result history'}).locator('../..');
+  await expect(resultHistory.getByRole('row').filter({hasText:'Northbridge attribution'}).getByText('pass',{exact:true})).toBeVisible();
+  await expect(resultHistory.getByRole('row').filter({hasText:'Missing reference control'}).getByText('fail',{exact:true})).toBeVisible();
+  await resultHistory.getByRole('button',{name:'Missing reference control'}).click();
+  await expect(page.getByRole('row').filter({hasText:'Source attribution'}).getByText('Fail',{exact:true})).toBeVisible();
+  if (screenshots) {
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({ path:join(screenshots,'acuity-v12-evaluation-lab.png'),fullPage:true });
+  }
+  const file = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export report'}).click();
+  expect((await file).suggestedFilename()).toBe('acuity-evaluations.json');
+  await page.setViewportSize({ width:390,height:844 });
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+  if (screenshots) {
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({ path:join(screenshots,'acuity-v12-evaluation-mobile.png'),fullPage:true });
+  }
 });

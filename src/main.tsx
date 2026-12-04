@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowDown, ArrowRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
 import type { Run } from '../server/store.ts';
 import type { Conversation, Reference, tools, integrations } from '../server/catalog.ts';
 import { Studio, Knowledge, Tools, Providers } from './management.tsx';
+import { EvaluationLab } from './evaluation.tsx';
 import { api, post, message, download } from './client.ts';
 import './style.css';
 
 const pages = [
   ['overview', 'Overview', LayoutGrid], ['domains', 'Domains', Network], ['knowledge', 'Knowledge Base', BookOpen],
   ['tools', 'Tools & Integrations', Plug], ['providers', 'AI Providers', Settings2], ['history', 'Execution History', Activity],
-  ['usage', 'Usage & Costs', CircleDollarSign], ['skills', 'Skills Studio', Layers3], ['workspace', 'AI Workspace', MessageSquare],
+  ['usage', 'Usage & Costs', CircleDollarSign], ['evaluations', 'Evaluation Lab', FlaskConical], ['skills', 'Skills Studio', Layers3], ['workspace', 'AI Workspace', MessageSquare],
 ] as const;
 type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
@@ -53,8 +54,13 @@ function RunDetails({ run, follow, compact = false }: { run: Run; follow?: () =>
       <dt>Usage</dt><dd>{run.usage.length ? run.usage.reduce((sum, item) => sum + item.input + item.output, 0).toLocaleString() + ' tokens · ' + money(run.usage.reduce((sum, item) => sum + item.estimate, 0)) + ' estimated' : 'No billable usage recorded'}</dd></dl>}
     {run.sections.map(section => <article className="result" key={section.heading}><h4>{section.heading}</h4><p>{section.body}</p>
       {run.sources.filter(source => section.sourceIds.includes(source.id)).map(source => <details key={source.id}><summary>{source.title} <small>{source.kind}</small></summary><p>{source.body}</p></details>)}</article>)}
+    {!compact && run.plan?.length ? <details className="execution-plan"><summary>Pinned skill instructions</summary>
+      {run.plan.map(skill => <div key={skill.name+'@'+skill.metadata.version}><strong>{skill.name}@{skill.metadata.version}</strong>
+        <pre className="code-view">{skill.instructions}</pre></div>)}
+      <p className="muted">Conversation turns used: {run.contextTurns?.length ?? 0}{run.runApproval ? ' · Approved by '+run.runApproval : ''}</p>
+    </details> : null}
     {run.trace?.length ? <details className="trace"><summary>Skill and tool trace</summary><div className="scroll"><table><thead><tr><th>Skill version</th><th>Tools</th><th>Outcome</th><th>Duration</th><th>Retries</th></tr></thead><tbody>
-      {run.trace.map(step => <tr key={step.skill}><td>{step.skill}</td><td>{step.tools.join(', ') || 'None'}</td><td>{step.status}</td><td>{step.duration} ms</td><td>{step.retries ?? 0}</td></tr>)}</tbody></table></div></details> : null}
+      {run.trace.map(step => <tr key={step.skill}><td>{step.skill}</td><td>{step.tools.join(', ') || 'None'}</td><td>{step.status}{step.failureCode && <small>{step.failureCode}</small>}</td><td>{step.duration} ms</td><td>{step.retries ?? 0}</td></tr>)}</tbody></table></div></details> : null}
     {output && <div className="actions"><button className="secondary" type="button" onClick={() => void navigator.clipboard.writeText(output)
       .then(() => setCopyNotice('Copied.')).catch(() => setCopyNotice('Clipboard unavailable. Download the result instead.'))}><Copy size={15}/> Copy result</button>
       <button className="secondary" type="button" onClick={() => download('acuity-result.txt',output)}><Download size={15}/> Download result</button>
@@ -80,6 +86,7 @@ function App() {
   const [conversationTitle,setConversationTitle] = useState('');
   const [editingConversation,setEditingConversation] = useState<'create'|'rename'|null>(null);
   const [conversationRuns,setConversationRuns] = useState<Run[]>([]);
+  const [runApproval,setRunApproval] = useState(false);
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
   useEffect(() => {
@@ -157,7 +164,14 @@ function App() {
       }
       const requestId = crypto.randomUUID();
       setPendingRun(requestId);
-      const run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId });
+      const approval = runApproval;
+      setRunApproval(false);
+      let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval });
+      while (run.status === 'queued' || run.status === 'running') {
+        setCurrent(run);
+        await new Promise(resolve => setTimeout(resolve,250));
+        run = await api<Run>('/api/runs/'+requestId);
+      }
       setCurrent(run);
       const timeline = await api<{ runs:Run[] }>('/api/conversations/'+destination);
       setConversationRuns(timeline.runs);
@@ -178,6 +192,7 @@ function App() {
     skills:'Develop, validate and govern versioned institutional skills.',
     domains:'Organize shared runtime capabilities across Acuity’s institutional domains.',
     tools:'Inspect the registered tools and their integration boundaries.',
+    evaluations:'Run deterministic assertions against exact approved skill versions.',
     providers:'Review provider readiness and the current offline execution policy.',
     knowledge:'Inspect reference material available to the sandbox.',
     history:'Review tasks, invoked skills, and execution outcomes.',
@@ -190,7 +205,7 @@ function App() {
       <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>Control Center</small></span></a>
       <nav aria-label="Primary navigation">
         <p className="nav-label">CONTROL CENTER</p>
-        {pages.filter(([key]) => data?.settings.role === 'admin' || !['skills','providers'].includes(key)).map(([key,label,Icon]) => <div key={key}>
+        {pages.filter(([key]) => data?.settings.role === 'admin' || !['skills','providers','evaluations'].includes(key)).map(([key,label,Icon]) => <div key={key}>
           {key === 'skills' && <p className="nav-label">DEVELOPMENT</p>}
           <a className={page === key ? 'selected' : ''} aria-current={page === key ? 'page' : undefined} href={'#'+key} title={collapsed ? label : undefined} aria-label={label}><Icon size={18}/><span className="nav-label">{label}</span></a>
         </div>)}
@@ -256,6 +271,8 @@ function App() {
                 <select id="selection" value={selection} onChange={event => setSelection(event.target.value)}><option value="auto">Automatic discovery</option>
                 {data.skills.map(skill => <option key={skill.name} value={skill.name+'@'+skill.metadata.version}>{skill.metadata.title} · v{skill.metadata.version}</option>)}</select>
                 {parentId && <p className="context-note">Follow-up context attached <button type="button" onClick={() => setParentId(null)}>Remove</button></p>}
+                {data.settings.role === 'admin' && data.skills.some(skill => skill.approvalRequired) && <label className="check">
+                  <input type="checkbox" checked={runApproval} onChange={event => setRunApproval(event.target.checked)}/> Approve gated skills for this run</label>}
                 {error && <p className="error" role="alert">{error}</p>}
                 <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim()}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
                   {pendingRun && !cancelled && <button className="secondary" type="button" onClick={cancelRun}>Cancel execution</button>}</div>
@@ -268,6 +285,7 @@ function App() {
         {page === 'knowledge' && <Knowledge domains={data.domains} initial={data.knowledge} admin={data.settings.role === 'admin'} refresh={load}/>}
         {page === 'tools' && <Tools tools={[...data.tools]} integrations={data.integrations}/>}
         {page === 'providers' && <Providers/>}
+        {page === 'evaluations' && <EvaluationLab onRun={load}/>}
         {page === 'domains' && <Panel title="Institutional domains"><div className="scroll"><table><thead><tr><th>Domain</th><th>Active skills</th><th>Development</th></tr></thead>
           <tbody>{data.domains.map(domain => <tr key={domain}><td>{domain}</td><td>{data.skills.filter(skill => skill.metadata.domain === domain).length}</td><td>{domain === 'Marketing' ? 'Initial focus' : 'Available for configuration'}</td></tr>)}</tbody>
         </table></div></Panel>}

@@ -16,5 +16,12 @@ metadata:
   status: Active
   match: "territory, audience, geographic, research, local market"
   order: "1"
+  fixtureCitation: demo-territory
+  fixtureText: |-
+    Evidence coverage
+    {{reference}}
+
+    Outreach hypotheses
+    Explore library partners, community organizations and adult-education groups. Confirm audience needs with local interviews and an official community profile before recommending a channel.
 ---
 Summarize territory evidence and label hypotheses. Identify potential audiences, community touchpoints and outreach opportunities. Where a place lacks coverage, propose specific verification steps and do not infer local demographics.

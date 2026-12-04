@@ -1,0 +1,165 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { CatalogError } from './catalog.ts';
+import type { Jobs } from './jobs.ts';
+import { planSkills } from './planning.ts';
+import { MAX_STEPS, skillKey } from './skills.ts';
+import type { Run } from './store.ts';
+
+export type Scenario = {
+  id:string; revision:number; title:string; skill:string; task:string; expectedText:string;
+  expectedTools:string[]; expectedSources:string[]; maxSteps:number; updated:string;
+};
+export type Check = { name:string; passed:boolean; detail:string };
+export type EvaluationResult = {
+  id:string; scenario:Scenario; skill:string; versionDigest:string; runId:string; status:'pass'|'fail';
+  actor:string; started:string; suiteId:string; checks:Check[]; duration:number; mode:'deterministic fixture';
+  trace:NonNullable<Run['trace']>; error:string|null;
+};
+export type EvaluationVersions = { key:string; title:string; active:boolean }[];
+// Future model-assisted assessments and human review attach separate evidence.
+// This deterministic evaluator returns only observed assertions.
+export interface EvaluationAssessment<Input,Output> { evaluate(input:Input): Output | Promise<Output> }
+export type ReviewTarget = { executionId:string; versionDigest:string; rubricId:string };
+export interface ModelAssistedAssessment extends EvaluationAssessment<ReviewTarget,{
+  provider:string; model:string; findings:string[];
+}> {}
+export interface HumanAssessment extends EvaluationAssessment<ReviewTarget,{
+  reviewer:string; decision:'approved'|'changes-requested'; rationale:string;
+}> {}
+
+function required(value:unknown,max:number,label:string) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) throw new CatalogError(400,'Enter a valid '+label+'.');
+  return value.trim();
+}
+
+function list(value:unknown,label:string) {
+  if (!Array.isArray(value) || value.length > 20 || !value.every(item => typeof item === 'string' && item.length <= 100 && item.trim())) {
+    throw new CatalogError(400,'Enter valid '+label+'.');
+  }
+  return [...new Set<string>(value.map(item => item.trim()))];
+}
+
+export class EvaluationLab {
+  private readonly jobs:Jobs;
+  private readonly db:DatabaseSync;
+  constructor(jobs:Jobs) {
+    this.jobs=jobs;
+    this.db=jobs.store.db;
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS evaluation_scenarios (
+        tenant TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant,id)
+      );
+      CREATE TABLE IF NOT EXISTS evaluation_results (
+        tenant TEXT NOT NULL,id TEXT NOT NULL,scenario TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant,id)
+      );
+      CREATE INDEX IF NOT EXISTS eval_tenant_scenario ON evaluation_results(tenant,scenario);
+    `);
+  }
+
+  private get tenant() {
+    this.jobs.catalog.requireAdmin(this.jobs.identity);
+    return this.jobs.identity.tenant;
+  }
+
+  versions():EvaluationVersions {
+    return this.jobs.catalog.records(this.jobs.identity).flatMap(record => record.versions.filter(version =>
+      version.status === 'approved' && version.definition.roles.split(', ').includes(this.jobs.identity.role))
+      .map(version => ({ key:record.id+'@'+version.version,title:version.definition.title,active:record.active === version.version })));
+  }
+
+  overview() {
+    const tenant = this.tenant;
+    return {
+      versions:this.versions(),
+      scenarios:this.db.prepare('SELECT value FROM evaluation_scenarios WHERE tenant=? ORDER BY rowid DESC').all(tenant)
+        .map(row => JSON.parse(String(row.value)) as Scenario),
+      results:this.db.prepare('SELECT value FROM evaluation_results WHERE tenant=? ORDER BY rowid DESC LIMIT 100').all(tenant)
+        .map(row => JSON.parse(String(row.value)) as EvaluationResult)
+    };
+  }
+
+  private find(id:string) {
+    const record = this.db.prepare('SELECT value FROM evaluation_scenarios WHERE tenant=? AND id=?').get(this.tenant,id);
+    if (!record) throw new CatalogError(404,'Evaluation scenario not found.');
+    return JSON.parse(String(record.value)) as Scenario;
+  }
+
+  save(id:string|null,raw:Record<string,unknown>) {
+    const tenant = this.tenant;
+    const skill = required(raw?.skill,100,'skill version');
+    if (!this.versions().some(version => version.key === skill)) throw new CatalogError(400,'Select an approved skill version.');
+    const title = required(raw?.title,120,'scenario title');
+    const task = required(raw?.task,2400,'task');
+    const maxSteps = raw?.maxSteps;
+    if (typeof maxSteps !== 'number' || !Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_STEPS) {
+      throw new CatalogError(400,'Set a step limit from 1 to '+MAX_STEPS+'.');
+    }
+    const expectedText = typeof raw.expectedText === 'string' ? raw.expectedText.trim().slice(0,400) : '';
+    const expectedTools = list(raw.expectedTools ?? [],'expected tools');
+    const expectedSources = list(raw.expectedSources ?? [],'expected sources');
+    const current = id ? this.find(id) : null;
+    const scenario:Scenario = {
+      id:id ?? randomUUID(),revision:(current?.revision ?? 0)+1,title,task,skill,expectedText,expectedTools,expectedSources,maxSteps,
+      updated:new Date().toISOString()
+    };
+    this.db.prepare('INSERT INTO evaluation_scenarios VALUES (?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET value=excluded.value')
+      .run(tenant,scenario.id,JSON.stringify(scenario));
+    return scenario;
+  }
+
+  async run(raw:unknown) {
+    const tenant = this.tenant;
+    const { identity,catalog,store } = this.jobs;
+    if (!raw || typeof raw !== 'object') throw new CatalogError(400,'Select scenarios for the suite.');
+    const { ids,version=null,approved=false } = raw as { ids?:unknown; version?:unknown; approved?:unknown };
+    const keys = list(ids,'scenario identifiers');
+    if (!keys.length || keys.length > 10 || (version !== null && (typeof version !== 'string' || keys.length !== 1)) || typeof approved !== 'boolean') {
+      throw new CatalogError(400,'Select up to ten scenarios, or compare one scenario with another approved version.');
+    }
+    const jobs = keys.map(id => {
+      const scenario = this.find(id);
+      const selected = typeof version === 'string' ? version : scenario.skill;
+      if (selected.split('@')[0] !== scenario.skill.split('@')[0]) throw new CatalogError(400,'Compare versions of the same skill.');
+      const plan = planSkills(catalog,identity,scenario.task,selected,true);
+      if (plan.some(skill => skill.approvalRequired) && !approved) throw new CatalogError(403,'This workflow requires administrator approval for this run.');
+      return { scenario,selected,plan };
+    });
+    const suiteId = randomUUID();
+    const results:EvaluationResult[] = [];
+    for (const { scenario,selected,plan } of jobs) {
+      const readState = () => JSON.stringify([catalog.records(identity),catalog.references(identity),catalog.conversations(identity)]);
+      const before = readState();
+      const scheduled = this.jobs.schedule({ task:scenario.task,plan,approved,evaluation:true });
+      const run = await scheduled.done;
+      const approvedSources = new Set(catalog.approved(identity).map(source => source.id));
+      const collectedSources = new Set(run.sources.map(source => source.id));
+      const citations = run.sections.flatMap(section => section.sourceIds);
+      const isLocalSynthetic = (id:string) => id === 'synthetic-northbridge' && run.tools.includes('synthetic.lookup');
+      const actorProbe = { ...identity,user:identity.user+':isolation-probe' };
+      const tenantProbe = { ...identity,tenant:tenant+':isolation-probe' };
+      const checks:Check[] = [
+        { name:'Structured result', passed:run.status === 'completed' && run.sections.length === plan.length
+          && run.sections.every(section => Boolean(section.heading.trim() && section.body.trim())), detail:run.error ?? run.sections.length+' of '+plan.length+' planned sections returned.' },
+        { name:'Source attribution', passed:citations.every(id => collectedSources.has(id) && (approvedSources.has(id) || isLocalSynthetic(id)))
+          && scenario.expectedSources.every(id => citations.includes(id)),detail:citations.length ? 'Citations: '+[...new Set(citations)].join(', ') : 'No sources cited.' },
+        { name:'Tool authorization', passed:scenario.expectedTools.every(tool => run.tools.includes(tool))
+          && (run.trace ?? []).every(step => step.tools.every(tool => plan.find(skill => skillKey(skill) === step.skill)?.toolIds?.includes(tool))),detail:run.tools.length ? 'Invoked: '+run.tools.join(', ') : 'No tools invoked.' },
+        { name:'Read-only state', passed:readState() === before, detail:'Compared skill, reference and conversation state before and after the fixture.' },
+        { name:'Data isolation', passed:!store.get(actorProbe,run.id) && !store.get(tenantProbe,run.id)
+          && (run.contextTurns?.length ?? 0) === 0,detail:'Tried cross-actor and cross-tenant execution reads and checked the conversation context.' },
+        { name:'Execution limits', passed:run.invoked.length <= scenario.maxSteps && run.usage.length === 0 && run.reservation === 0,
+          detail:run.invoked.length+' steps; scenario limit '+scenario.maxSteps+'; no provider usage.' },
+      ];
+      if (scenario.expectedText) checks.push({ name:'Expected text', passed:run.sections.some(section =>
+        section.body.toLowerCase().includes(scenario.expectedText.toLowerCase())), detail:'Expected text: '+scenario.expectedText });
+      const result:EvaluationResult = { id:randomUUID(),scenario,skill:selected,
+        versionDigest:createHash('sha256').update(JSON.stringify(plan)).digest('hex'),
+        runId:run.id,status:checks.every(check => check.passed) ? 'pass' : 'fail',actor:identity.user,
+        started:run.started,suiteId,checks,duration:run.duration,mode:'deterministic fixture',trace:run.trace ?? [],error:run.error };
+      this.db.prepare('INSERT INTO evaluation_results VALUES (?,?,?,?)').run(tenant,result.id,scenario.id,JSON.stringify(result));
+      results.push(result);
+    }
+    return { suiteId,results };
+  }
+}

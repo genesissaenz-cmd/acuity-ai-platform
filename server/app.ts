@@ -1,11 +1,13 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { discover, type Skill } from './skills.ts';
+import { type Skill } from './skills.ts';
 import { type Identity, type Run, Store } from './store.ts';
 import { fixture, type Provider } from './provider.ts';
 import { Catalog, CatalogError, domains, integrations, tools } from './catalog.ts';
-import { execute } from './runtime.ts';
+import { EvaluationLab } from './evaluation.ts';
+import { Jobs } from './jobs.ts';
+import { planSkills } from './planning.ts';
 import { lookup } from './tools.ts';
 
 export const demoIdentity: Identity = { tenant: 'demo-institution', user: 'local-operator', role: 'admin' };
@@ -15,7 +17,8 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function createApp(store: Store, skills: Skill[], provider: Provider, identity = demoIdentity, env = process.env) {
   const app = express();
   const catalog = new Catalog(store.db,skills);
-  const controllers = new Map<string,AbortController>();
+  const jobs = new Jobs(store,catalog,identity,provider);
+  const lab = new EvaluationLab(jobs);
   app.disable('x-powered-by');
   app.use((req,res,next) => {
     res.set({ 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer',
@@ -42,12 +45,16 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ide
       conversations:catalog.conversations(identity),
       settings:{ mode:provider.mode, model:provider.model, dailyCap:provider.dailyCap, role:identity.role } });
   });
+  app.get('/api/evaluations',(_req,res) => res.json(lab.overview()));
+  app.post('/api/evaluations/scenarios',(req,res) => res.status(201).json(lab.save(null,req.body)));
+  app.post('/api/evaluations/scenarios/:id',(req,res) => res.json(lab.save(req.params.id,req.body)));
+  app.post('/api/evaluations/run',async (req,res) => res.status(201).json(await lab.run(req.body)));
   app.get('/api/providers',(_req,res) => {
     catalog.requireAdmin(identity);
     res.json({ name:'OpenAI', model:env.ACUITY_MODEL || 'gpt-5.4-mini', credentialsPresent:Boolean(env.OPENAI_API_KEY),
       mode:'Fixture only', readiness:'Disconnected · authorization required', capabilities:['Structured text','Token accounting'],
       spendingLimit:0, connectionTest:'Never authorized', error:env.ACUITY_MODE && env.ACUITY_MODE !== 'fixture'
-        ? 'Live mode is disabled for V1.1. The server is using fixtures.' : null });
+        ? 'Live mode is disabled for V1.2. The server is using fixtures.' : null });
   });
   app.get('/api/studio',(_req,res) => {
     catalog.requireAdmin(identity);
@@ -93,21 +100,18 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ide
     res.json(publicRun(run));
   });
   app.post('/api/runs/:id/cancel',(req,res) => {
-    const run = store.get(identity,req.params.id);
-    if (!run) throw new CatalogError(404,'Execution not found.');
-    const controller = controllers.get(run.id);
-    if (!controller || run.status !== 'running') throw new CatalogError(409,'This execution is no longer running.');
-    controller.abort();
+    jobs.cancel(req.params.id);
     res.status(202).json({ status:'cancellation requested' });
   });
   app.post('/api/runs',async (req,res) => {
-    const { task,selection,parentId=null,conversationId=null,requestId=null } = req.body ?? {};
+    const { task,selection,parentId=null,conversationId=null,requestId=null,background=false,approved=false } = req.body ?? {};
     if (typeof task !== 'string' || !task.trim() || task.trim().length > 2400
+      || typeof background !== 'boolean' || typeof approved !== 'boolean'
       || typeof selection !== 'string' || selection.length > 100
       || [parentId,conversationId,requestId].some(id => id !== null && (typeof id !== 'string' || !uuid.test(id)))) {
       throw new CatalogError(400,'Enter a task of 1 to 2,400 characters and select a supported skill.');
     }
-    const requestHash = createHash('sha256').update(JSON.stringify([task.trim(),selection,parentId,conversationId])).digest('hex');
+    const requestHash = createHash('sha256').update(JSON.stringify([task.trim(),selection,parentId,conversationId,...(approved ? [true] : [])])).digest('hex');
     const existing = requestId && store.get(identity,requestId);
     if (existing) {
       if (existing.requestHash !== requestHash) throw new CatalogError(409,'This request identifier was already used for a different task.');
@@ -118,30 +122,13 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ide
     if (parentId && (parent?.status !== 'completed' || (parent.conversationId ?? null) !== conversationId)) {
       throw new CatalogError(404,'Previous execution is unavailable.');
     }
-    const available = catalog.snapshot(identity);
-    if (!['admin','marketer'].includes(identity.role) && !available.length) throw new CatalogError(403,'This session cannot execute tasks.');
-    const selected = selection === 'auto' ? discover(available,task) : available.filter(skill =>
-      selection === skill.name || selection === skill.name+'@'+skill.metadata.version);
-    if (!selected.length) throw new CatalogError(400,'Select an active skill version authorized for your role.');
-    const run:Run = { id:requestId ?? randomUUID(), requestHash, task:task.trim(),parentId,
-      conversationId:conversationId ?? undefined, tenant:identity.tenant, actor:identity.user, provider:provider.mode,
-      status:'running', skills:selected.map(skill => skill.name), invoked:[],tools:[],sources:[],sections:[],usage:[],trace:[],
-      started:new Date().toISOString(),duration:0,error:null,mode:provider.mode,reservation:provider.reservation*selected.length };
-    const reserved = store.reserve(identity,run,provider.dailyCap);
-    if (!reserved) throw new CatalogError(429,'Execution limit reached. Try again after current runs finish or the UTC budget resets.');
-    if (reserved !== true) {
-      if (reserved.requestHash !== requestHash) throw new CatalogError(409,'This request identifier was already used for a different task.');
-      res.json(publicRun(reserved)); return;
-    }
-    const controller = new AbortController();
-    controllers.set(run.id,controller);
-    try {
-      const recent = conversationId ? store.conversationRuns(identity,conversationId)
-        .filter(item => item.status === 'completed' && item.id !== parent?.id).slice(parent ? -3 : -4).reverse() : [];
-      const prior = parent ? [parent,...recent] : recent;
-      await execute(run,selected,prior,identity,catalog,store,provider,controller.signal);
-    } finally { controllers.delete(run.id); }
-    res.status(201).json(publicRun(run));
+    const plan = planSkills(catalog,identity,task,selection);
+    const job = jobs.schedule({ task:task.trim(),plan,parent,conversationId:conversationId ?? undefined,
+      requestId:requestId ?? undefined,requestHash,approved });
+    if (background && !job.duplicate) {
+      void job.done.catch(error => console.error('Execution persistence failed.',error instanceof Error ? error.name : 'Error'));
+      res.status(202).json(publicRun(job.run));
+    } else res.status(job.duplicate ? 200 : 201).json(publicRun(await job.done));
   });
   app.use('/api',(_req,res) => res.status(404).json({ error:'Endpoint not found.' }));
   app.use(express.static(resolve('dist')));

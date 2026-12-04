@@ -70,3 +70,24 @@ The demo identity is shared by browsers that can reach the loopback process. Kno
 - Runtime coverage included cross-tenant and cross-actor denial, approval and role restrictions, immutable versions, duplicate suppression, cancellation, concurrent reservation and budget enforcement, and offline adapter success, malformed responses, invalid tool and usage data, authorization errors, throttling, timeout and retry outcomes.
 - Playwright started the real entry point with a deliberately conflicting mode setting and no key. Fixture execution still worked and Provider Readiness reported the disabled live mode. Desktop and mobile renders were reviewed. Impeccable reported zero detector findings.
 - The live local smoke check on port 4173 returned seven domains, three active baseline skills and a disconnected provider.
+
+## V1.2 study and architecture decisions
+
+The [Acuity Agentic AI Comprehensive Feasibility Study, December 1, 2026](https://docs.google.com/document/d/1TPM4KvUSFIvANOMedLb9s6OLWPReKLko34kepVj9pOg/edit) was read through the authorized Google Drive connector. It recommends a shared multi-tenant platform, role-scoped workspaces, modular provider adapters, and a synthetic-first rollout starting in marketing and enrollment. It calls for least-privilege tools, tenant and field controls, audit trails, egress restrictions, spending limits, and human approval for consequential actions. It also separates proposed evaluation targets from measured pilot evidence. This sprint uses fixture-only execution, read-only tools, role-checked access, audit records, and offline evaluation. Consequential transactions remain a future governed workflow.
+
+V1.1 already registered new skills dynamically, but marketing fixture responses and automatic fallback were tied to built-in names. Planning now resolves approved exact versions and dependencies separately from execution, and examples and fallback routing live in package metadata. Versioned instructions and the planned sequence are stored with new executions. Adapter requests separate the current task and structured skill from bounded same-conversation excerpts, approved reference snippets and earlier outputs. The server identity controls retrieval and is kept out of provider inputs.
+
+The local queue persists transitions and preserves completed sections on a later step failure. Startup recovers interrupted executions for a single worker per SQLite file. SQLite stays in place, and planning, context assembly, execution, job admission and lab storage remain separately replaceable. The lab stores scenario revisions and result snapshots, and retains deterministic evidence separately from any future model assessment or attributed human review.
+
+## V1.2 remaining work
+
+- Obtain provider, data and budget authorization before implementing a live transport or running a provider smoke test. Validate model quality, billing and production behavior separately.
+- Replace the synthetic identity before deployment. Verify institutional user/tenant/field access, supported storage rollback and restore, security monitoring, retention and release approval against the study.
+- Design streaming and worker leasing before running multiple processes against a shared database. Model-assisted assessment, human review workflows, semantic retrieval and summarization remain deferred.
+
+## V1.2 verification
+
+- Build, 17 runtime tests and four Chrome Playwright tests passed. The new fixture tests covered immutable plan snapshots, exact dependencies and administrator approval, queue deduplication, timeouts, recovery, concurrent budget enforcement, and failures at every position of a three-step workflow.
+- Synthetic multi-tenant tests checked scoped references, conversation isolation, access to executions and evaluations, and administrator-only evaluation management. Evaluation tests persisted scenario revisions, compared two exact skill versions, and retained both passing and failing assertions.
+- The mocked OpenAI adapter exercised output schema checks, usage and cached-token decoding, error normalization and one bounded retry. Chrome ran the fixture app with a conflicting live-mode setting, created and invoked a Parent-domain skill through Studio, verified scenario suite/export and reviewed mobile rendering. Impeccable reported no detector findings.
+- No live AI provider requests were made. Readiness still shows disconnected. The study was read through the authorized Google Drive connector only.
