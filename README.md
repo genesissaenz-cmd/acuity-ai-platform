@@ -64,3 +64,9 @@ Browser tests use installed Google Chrome and a throwaway SQLite database. Set `
 - Add a separately reviewed, explicitly authorized live transport with allowlisted egress, server-side credential storage, redaction and a fixture-only fallback. The current entry point stays on fixtures even with an old live configuration.
 - Establish provider project limits, a dated rate configuration and reconciliation for retries, cached tokens and failed requests.
 - Verify replay, cancellation, timeout and budget controls using mocks before a separately approved bounded live smoke test. Record its results and costs before enabling any broader use.
+
+## Portability and hosting
+
+Local defaults are loopback, port 4173 and a SQLite file under the repository's `data` directory. Set `ACUITY_HOST` (loopback only), `PORT` or `ACUITY_DB` to change them. Set `ACUITY_TEST_PORT` to avoid a browser-test port conflict. On Linux, use Playwright's bundled Chromium with `npx playwright install --with-deps chromium` where browser dependencies can be installed, then run `PW_CHANNEL=bundled npm run test:browser` against an existing build.
+
+The controlled provider contract tests may set `ACUITY_PROVIDER_ENDPOINT` to verify request routing against their injected transport. The normal app entry point uses fixtures regardless of that setting. See the [standing hosting decision and migration plan](migrations/README.md).

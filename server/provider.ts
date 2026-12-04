@@ -48,6 +48,10 @@ export function createProvider(env = process.env, request?: typeof fetch): Provi
   if (env.ACUITY_MODE !== 'openai') throw new Error('ACUITY_MODE must be fixture or openai.');
   if (!request || request === globalThis.fetch) throw new Error('V1.2 permits fixture execution only. The provider adapter requires a controlled test transport.');
   const { OPENAI_API_KEY: key, ACUITY_MODEL: customModel } = env;
+  const endpoint = new URL(env.ACUITY_PROVIDER_ENDPOINT ?? 'https://api.openai.com/v1/responses');
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.hash || endpoint.search) {
+    throw new Error('Use an HTTPS provider endpoint without credentials, a fragment or query parameters.');
+  }
   const model = customModel || 'gpt-5.4-mini';
   const inputRate = Number(env.ACUITY_INPUT_USD_PER_MTOK ?? (!customModel || model === 'gpt-5.4-mini' ? '0.75' : ''));
   const outputRate = Number(env.ACUITY_OUTPUT_USD_PER_MTOK ?? (!customModel || model === 'gpt-5.4-mini' ? '4.5' : ''));
@@ -68,7 +72,7 @@ export function createProvider(env = process.env, request?: typeof fetch): Provi
         + ' Distinguish synthetic evidence from verified claims. Use plain text in body. Human review is required.';
       const input = JSON.stringify({ task, sources, prior: prior.map(section => ({ ...section, body: section.body.slice(0, 900) })), history });
       if (Buffer.byteLength(instructions + input) > maxBytes) throw new Error('Context limit reached.');
-      const send = () => request('https://api.openai.com/v1/responses', {
+      const send = () => request(endpoint.href, {
         method: 'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000),
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, instructions, input, store: false, max_output_tokens: maxOutput,

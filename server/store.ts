@@ -1,3 +1,4 @@
+import { migrateSqlite } from './db/sqlite-migrations.ts';
 import { DatabaseSync } from 'node:sqlite';
 import type { Skill } from './skills.ts';
 import type { Section, Source, Usage } from './provider.ts';
@@ -20,19 +21,8 @@ export class Store {
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
-    this.db.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS executions (
-        tenant TEXT NOT NULL, actor TEXT NOT NULL, id TEXT NOT NULL,
-        started TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (tenant, actor, id)
-      );
-      CREATE INDEX IF NOT EXISTS execution_tenant_day ON executions(tenant, started);
-      CREATE TABLE IF NOT EXISTS knowledge (
-        tenant TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL,
-        body TEXT NOT NULL, PRIMARY KEY (tenant, id)
-      );
-    `);
+    this.db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
+    migrateSqlite(this.db);
   }
 
   seed(tenant: string) {

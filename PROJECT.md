@@ -91,3 +91,9 @@ The local queue persists transitions and preserves completed sections on a later
 - Synthetic multi-tenant tests checked scoped references, conversation isolation, access to executions and evaluations, and administrator-only evaluation management. Evaluation tests persisted scenario revisions, compared two exact skill versions, and retained both passing and failing assertions.
 - The mocked OpenAI adapter exercised output schema checks, usage and cached-token decoding, error normalization and one bounded retry. Chrome ran the fixture app with a conflicting live-mode setting, created and invoked a Parent-domain skill through Studio, verified scenario suite/export and reviewed mobile rendering. Impeccable reported no detector findings.
 - No live AI provider requests were made. Readiness still shows disconnected. The study was read through the authorized Google Drive connector only.
+
+## Standing hosting decision
+
+Codex remains the development environment. Replit is the initial hosting target for the application, managed PostgreSQL, authentication and managed AI integrations, with future import from private GitHub. Continue local fixture work on the existing stack. The hosting decision, remaining adapter work and migration plan are recorded in [hosting and migrations](migrations/README.md).
+
+Portability increment verified with 19 runtime tests, TypeScript checking without emit, and four Chrome tests against the existing frontend build and an isolated fixture server. SQLite migration tested against a legacy database. The PostgreSQL baseline and future adapter await PostgreSQL validation. The original local app stayed up throughout verification.

@@ -46,15 +46,6 @@ export class EvaluationLab {
   constructor(jobs:Jobs) {
     this.jobs=jobs;
     this.db=jobs.store.db;
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS evaluation_scenarios (
-        tenant TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant,id)
-      );
-      CREATE TABLE IF NOT EXISTS evaluation_results (
-        tenant TEXT NOT NULL,id TEXT NOT NULL,scenario TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant,id)
-      );
-      CREATE INDEX IF NOT EXISTS eval_tenant_scenario ON evaluation_results(tenant,scenario);
-    `);
   }
 
   private get tenant() {

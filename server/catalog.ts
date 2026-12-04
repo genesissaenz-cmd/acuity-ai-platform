@@ -42,12 +42,6 @@ export class Catalog {
   constructor(db:DatabaseSync, seed:Skill[]) {
     this.db = db;
     this.seed = seed;
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS studio_skills (tenant TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(tenant,id));
-      CREATE TABLE IF NOT EXISTS studio_references (tenant TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(tenant,id,version));
-      CREATE TABLE IF NOT EXISTS conversations (tenant TEXT NOT NULL, actor TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(tenant,actor,id));
-      CREATE TABLE IF NOT EXISTS studio_audit (tenant TEXT NOT NULL, value TEXT NOT NULL);
-    `);
   }
 
   private decode<T>(row:unknown): T|null { return row ? JSON.parse((row as Row).value) : null; }

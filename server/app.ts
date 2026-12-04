@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import { projectRoot } from './config.ts';
 import { type Skill } from './skills.ts';
 import { type Identity, type Run, Store } from './store.ts';
 import { fixture, type Provider } from './provider.ts';
@@ -131,8 +132,8 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ide
     } else res.status(job.duplicate ? 200 : 201).json(publicRun(await job.done));
   });
   app.use('/api',(_req,res) => res.status(404).json({ error:'Endpoint not found.' }));
-  app.use(express.static(resolve('dist')));
-  app.get(/.*/,(_req,res) => res.sendFile(resolve('dist/index.html')));
+  app.use(express.static(resolve(projectRoot,'dist')));
+  app.get(/.*/,(_req,res) => res.sendFile(resolve(projectRoot,'dist/index.html')));
   app.use((error:{ status?:number },_req:Request,res:Response,next:NextFunction) => {
     if (res.headersSent) { next(error); return; }
     if (error instanceof CatalogError) { res.status(error.status).json({ error:error.message }); return; }

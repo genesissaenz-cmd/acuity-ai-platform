@@ -441,3 +441,42 @@ test('failures at the first and last workflow steps retain exactly the completed
     assert.equal(result.trace?.at(-1)?.failureCode,'invalid-result');
   }
 });
+
+test('SQLite migration adopts legacy records and is recorded once across reopen', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const path = pathForTest(t);
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`CREATE TABLE conversations (
+    tenant TEXT NOT NULL, actor TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (tenant, actor, id)
+  )`);
+  legacy.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?)').run(demoIdentity.tenant,demoIdentity.user,'legacy',
+    JSON.stringify({ id:'legacy',title:'Previous local conversation' }));
+  legacy.close();
+  const store = new Store(path);
+  const api = await serve(t,store);
+  t.after(() => store.db.close());
+  const result = await (await api.get('/api/conversations/legacy')).json();
+  assert.equal(result.conversation.title,'Previous local conversation');
+  const reopened = new Store(path);
+  try {
+    assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get()?.total,1);
+    assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM conversations').get()?.total,1);
+  } finally { reopened.db.close(); }
+});
+
+test('environment configuration remains fail-closed and custom endpoints use only the mock transport', async () => {
+  const { fixtureConfig } = await import('../server/config.ts');
+  assert.equal(fixtureConfig({ PORT:'5032',ACUITY_HOST:'localhost' }).port,5032);
+  assert.throws(() => fixtureConfig({ PORT:'65536' }),/TCP port/);
+  assert.throws(() => fixtureConfig({ ACUITY_HOST:'0.0.0.0' }),/loopback/);
+  assert.throws(() => fixtureConfig({ NODE_ENV:'production' }),/authentication integration/);
+  const env = { ACUITY_MODE:'openai', OPENAI_API_KEY:'test-sentinel', ACUITY_DAILY_USD:'1',
+    ACUITY_PROVIDER_ENDPOINT:'https://gateway.example.invalid/responses' };
+  const mock = createProvider(env,async url => {
+    assert.equal(url,env.ACUITY_PROVIDER_ENDPOINT);
+    return Response.json({ status:'completed', output:[] });
+  });
+  assert.equal((await mock.run({ task:'Fixture',skill:skills[0],sources:[],prior:[],history:'' })).section,null);
+  assert.throws(() => createProvider({ ...env,ACUITY_PROVIDER_ENDPOINT:'http://gateway.example.invalid' },async () =>
+    assert.fail('Invalid configuration must not call transport')),/HTTPS provider endpoint/);
+});

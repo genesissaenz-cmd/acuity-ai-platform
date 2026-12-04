@@ -3,3 +3,15 @@
 Within project guidance follow explicit project owner requirements first, then Acuity architecture, security and engineering standards, then `acuity-project-manager`, then applicable specialist skills, then general engineering guidance. Choose one primary skill per concern when sources overlap.
 
 Read PROJECT.md at session start. Keep decisions, backlog, verification and debt synchronized with the application. Protect other Acuity projects. Use synthetic records in development. Keep credentials and application data outside Git. Scope every data access to the server-derived tenant. Keep tools allowlisted, read-only in V1, and independent of model output. Require runtime evidence before marking work complete.
+
+## Standing architecture decision
+
+Develop locally in Codex using the existing toolkit. Replit is the intended first hosted environment for the app, managed PostgreSQL, authentication infrastructure, and managed AI integrations. Keep the source portable and ready for eventual import from a private GitHub repository.
+
+- Keep React, Vite, Express and TypeScript unless evidence warrants a change. Use Linux-compatible tooling, repository-relative assets, portable skill formats, lockfile-based setup, and reproducible commands.
+- Keep environment-specific ports, origins, secrets, database URLs and provider settings at the configuration boundary. Keep model endpoints, identities, credentials and transport replaceable.
+- Keep persistence and explicit migrations separate from application workflows. Preserve Acuity's tenant, permission, skill, tool and usage policies across adapters. Treat identity-provider authentication as distinct from Acuity authorization.
+- Check official Replit documentation before making changes that materially affect hosting. Use managed capabilities where suitable and preserve automated fixture tests in local and hosted development environments.
+- Keep work local and fixture-only until separately authorized. Deployment, external integrations, live inference, resource provisioning and spending each require explicit approval.
+
+See [hosting and migration decision](migrations/README.md) for current implementation and release gates.

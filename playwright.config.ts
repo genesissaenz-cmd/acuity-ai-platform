@@ -1,16 +1,20 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { portNumber } from './server/config.ts';
 import { defineConfig } from '@playwright/test';
+
+const port = portNumber(process.env.ACUITY_TEST_PORT,4174);
+const baseURL = 'http://127.0.0.1:'+port;
 
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
-  use: { baseURL: 'http://127.0.0.1:4174', channel: process.env.PW_CHANNEL || 'chrome', actionTimeout:6000 },
+  use: { baseURL, channel: process.env.PW_CHANNEL === 'bundled' ? undefined : process.env.PW_CHANNEL || 'chrome', actionTimeout:6000 },
   webServer: {
     command: 'node server/index.ts',
-    url: 'http://127.0.0.1:4174',
-    env: { PORT: '4174', NODE_ENV: 'test', ACUITY_MODE: 'openai', OPENAI_API_KEY: '', ACUITY_DB: join(mkdtempSync(join(tmpdir(), 'acuity-browser-')), 'browser.sqlite') }
+    url:baseURL,
+    env: { PORT:String(port), ACUITY_HOST:'127.0.0.1', NODE_ENV: 'test', ACUITY_MODE: 'openai', OPENAI_API_KEY: '', ACUITY_DB: join(mkdtempSync(join(tmpdir(), 'acuity-browser-')), 'browser.sqlite') }
   },
   workers: 1
 });

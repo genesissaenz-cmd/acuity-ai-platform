@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { projectRoot } from './config.ts';
 import { parse } from 'yaml';
 import { tools } from './catalog.ts';
 
@@ -14,7 +15,7 @@ export type Skill = {
   }; instructions: string;
 };
 
-export function loadSkills(root = 'skills'): Skill[] {
+export function loadSkills(root = resolve(projectRoot,'skills')): Skill[] {
   return readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => {
     const file = readFileSync(resolve(root, entry.name, 'SKILL.md'), 'utf8');
     const match = /^---\r?\n([\s\S]+?)\r?\n---\r?\n([\s\S]+)$/.exec(file);
