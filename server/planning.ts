@@ -2,10 +2,10 @@ import { CatalogError, type Catalog } from './catalog.ts';
 import { discover, MAX_STEPS, skillKey, type Skill } from './skills.ts';
 import type { Identity } from './store.ts';
 
-export function planSkills(catalog:Catalog, identity:Identity, task:string, selection:string, evaluation=false) {
-  const available = evaluation ? catalog.records(identity).flatMap(record => record.versions
+export function planSkills(catalog:Catalog, identity:Identity, task:string, selection:string, evaluation=false, eligible:(skill:Skill)=>boolean = () => true) {
+  const available = (evaluation ? catalog.records(identity).flatMap(record => record.versions
     .filter(version => version.status === 'approved').map(version => catalog.asSkill(version)))
-    .filter(skill => skill.metadata.roles.split(', ').includes(identity.role)) : catalog.snapshot(identity);
+    .filter(skill => skill.metadata.roles.split(', ').includes(identity.role)) : catalog.snapshot(identity)).filter(eligible);
   const roots = selection === 'auto' ? discover(available,task) : available.filter(skill =>
     selection === skillKey(skill) || (!evaluation && selection === skill.name));
   if (!roots.length) {

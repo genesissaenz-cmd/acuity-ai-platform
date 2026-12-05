@@ -29,6 +29,19 @@ const migrations = [
       tenant TEXT NOT NULL, id TEXT NOT NULL, scenario TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (tenant, id)
     );
     CREATE INDEX IF NOT EXISTS eval_tenant_scenario ON evaluation_results(tenant, scenario);
+  ` },
+  { version:2, sql:`
+    CREATE TABLE IF NOT EXISTS institutions (id TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS institution_members (
+      tenant TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant,id)
+    );
+    CREATE TABLE IF NOT EXISTS assistant_profiles (
+      tenant TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant,id)
+    );
+    CREATE TABLE IF NOT EXISTS marketing_workflows (
+      tenant TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,
+      value TEXT NOT NULL,PRIMARY KEY(tenant,id)
+    );
   ` }
 ];
 

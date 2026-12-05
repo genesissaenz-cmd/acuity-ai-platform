@@ -1,23 +1,39 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowDown, ArrowRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X, Building2, Users, Bot } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
 import type { Run } from '../server/store.ts';
 import type { Conversation, Reference, tools, integrations } from '../server/catalog.ts';
 import { Studio, Knowledge, Tools, Providers } from './management.tsx';
+import { UsageReport } from './usage-report.tsx';
+import { MarketingWorkflow } from './workflow.tsx';
+import { GovernanceConsole } from './governance.tsx';
 import { EvaluationLab } from './evaluation.tsx';
 import { api, post, message, download } from './client.ts';
 import './style.css';
 
 const pages = [
-  ['overview', 'Overview', LayoutGrid], ['domains', 'Domains', Network], ['knowledge', 'Knowledge Base', BookOpen],
+  ['overview', 'Overview', LayoutGrid], ['marketing-workflows','Marketing Workflow',Target], ['institutions','Institutions',Building2], ['members','Users & Roles',Users], ['assistants','Assistants',Bot], ['domains', 'Domains', Network], ['knowledge', 'Knowledge Base', BookOpen],
   ['tools', 'Tools & Integrations', Plug], ['providers', 'AI Providers', Settings2], ['history', 'Execution History', Activity],
   ['usage', 'Usage & Costs', CircleDollarSign], ['evaluations', 'Evaluation Lab', FlaskConical], ['skills', 'Skills Studio', Layers3], ['workspace', 'AI Workspace', MessageSquare],
 ] as const;
 type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
-type Data = { skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:Conversation[];
+type Data = { organization?:string; assistants?:{id:string;name:string;version:number;approval:boolean;domain:string}[]; skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:Conversation[];
   settings: { mode: Run['mode']; model: string; dailyCap: number; role: string } };
+const resumeKey='acuity-pending-run';
+type Pending = { key:string;id:string;approved:boolean;destination:string;assistantId:string;selection?:string;parentId?:string|null };
+function readPending():Pending|null {
+  try {
+    const value=JSON.parse(sessionStorage.getItem(resumeKey) ?? 'null');
+    return value && ['id','key','destination','assistantId'].every(key=>typeof value[key]==='string')
+      && typeof value.approved==='boolean' ? value : null;
+  } catch { return null; }
+}
+async function requestFingerprint(parts:unknown[]) {
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts)));
+  return [...new Uint8Array(hash)].map(value=>value.toString(16).padStart(2,'0')).join('');
+}
 const examples = [
   'Research the Northbridge territory and identify outreach opportunities.',
   'Plan a Northbridge enrollment campaign and draft an email.',
@@ -87,7 +103,10 @@ function App() {
   const [editingConversation,setEditingConversation] = useState<'create'|'rename'|null>(null);
   const [conversationRuns,setConversationRuns] = useState<Run[]>([]);
   const [runApproval,setRunApproval] = useState(false);
-  const submission = useRef<{ key:string; id:string; approved:boolean }|null>(null);
+  const submission = useRef<Pending|null>(readPending());
+  const [conversationSearch,setConversationSearch]=useState('');
+  const [showArchived,setShowArchived]=useState(false);
+  const [assistantId,setAssistantId]=useState('');
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
   useEffect(() => {
@@ -129,6 +148,23 @@ function App() {
   }, [menu]);
   const title = pages.find(item => item[0] === page)?.[1];
   useEffect(() => { document.title = title + ' · Acuity AI Sandbox'; }, [title]);
+  useEffect(()=>{
+    const remembered=submission.current;
+    if (!remembered || !data) return;
+    if (!data.conversations.some(item=>item.id===remembered.destination)) {
+      submission.current=null;
+      sessionStorage.removeItem(resumeKey);
+      return;
+    }
+    setConversationId(remembered.destination);
+    setAssistantId(remembered.assistantId);
+    setSelection(remembered.selection ?? 'auto');
+    setParentId(remembered.parentId ?? null);
+    void api<Run>('/api/runs/'+remembered.id).then(run=>{
+      if (submission.current?.id===remembered.id) setCurrent(run);
+    }).catch(()=>{ /* An interrupted request may never have reached the server. */ });
+  // Restore once when the initial server data becomes available.
+  },[Boolean(data)]);
   function chooseConversation(id:string) {
     setConversationId(id); setConversationRuns([]); setParentId(null); setTask(''); setCurrent(null); setError('');
   }
@@ -163,15 +199,16 @@ function App() {
         destination = created.id;
         setConversationId(destination);
       }
-      const key = JSON.stringify([destination,task.trim(),selection,parentId]);
+      const key = await requestFingerprint([destination,task.trim(),selection,parentId,assistantId]);
       const remembered = submission.current;
       const retry = remembered?.key === key && (!runApproval || remembered.approved);
       const requestId = retry ? remembered.id : crypto.randomUUID();
       const approval = retry ? remembered.approved : runApproval;
-      submission.current = { key,id:requestId,approved:approval };
+      submission.current = { key,id:requestId,approved:approval,destination,assistantId,selection,parentId };
+      sessionStorage.setItem(resumeKey,JSON.stringify(submission.current));
       setPendingRun(requestId);
       setRunApproval(false);
-      let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval });
+      let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval,assistantId:assistantId || null });
       while (run.status === 'queued' || run.status === 'running') {
         setCurrent(run);
         await new Promise(resolve => setTimeout(resolve,250));
@@ -181,6 +218,7 @@ function App() {
       const timeline = await api<{ runs:Run[] }>('/api/conversations/'+destination);
       setConversationRuns(timeline.runs);
       submission.current = null;
+      sessionStorage.removeItem(resumeKey);
       if (run.status === 'completed') { setTask(''); setParentId(null); }
       await load();
     } catch (failure) { setError(message(failure)); }
@@ -211,12 +249,12 @@ function App() {
       <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>Control Center</small></span></a>
       <nav aria-label="Primary navigation">
         <p className="nav-label">CONTROL CENTER</p>
-        {pages.filter(([key]) => data?.settings.role === 'admin' || !['skills','providers','evaluations'].includes(key)).map(([key,label,Icon]) => <div key={key}>
+        {pages.filter(([key]) => data?.settings.role === 'admin' || !['skills','providers','evaluations','institutions','members','assistants'].includes(key)).map(([key,label,Icon]) => <div key={key}>
           {key === 'skills' && <p className="nav-label">DEVELOPMENT</p>}
           <a className={page === key ? 'selected' : ''} aria-current={page === key ? 'page' : undefined} href={'#'+key} title={collapsed ? label : undefined} aria-label={label}><Icon size={18}/><span className="nav-label">{label}</span></a>
         </div>)}
       </nav>
-      <div className="sidebar-bottom"><div className="avatar">DO</div><div className="nav-label"><strong>Demo Organization</strong><small>Local operator</small></div></div>
+      <div className="sidebar-bottom"><div className="avatar">DO</div><div className="nav-label"><strong>{data?.organization ?? 'Demo Organization'}</strong><small>Local operator</small></div></div>
     </aside>
     <div className="surface">
       <header className="topbar"><div className="crumb"><button className="icon-button menu-toggle" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} type="button" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button><button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} type="button" onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}</button><span>Control Center</span><ChevronRight size={14}/><strong>{title}</strong></div><span className="environment"><i/> Fixture mode</span></header>
@@ -250,7 +288,9 @@ function App() {
                 <label>Conversation title<input required maxLength={120} value={conversationTitle} onChange={event => setConversationTitle(event.target.value)}/></label>
                 <div className="actions"><button type="submit" className="primary">{editingConversation === 'rename' ? 'Save title' : 'Create conversation'}</button><button type="button" className="secondary" onClick={() => setEditingConversation(null)}>Cancel</button></div>
               </form>}
-              {data.conversations.map(conversation => <button key={conversation.id} type="button" className={'example'+(conversation.id === conversationId ? ' current-conversation' : '')}
+              <div className="section-pad"><label>Search conversations<input type="search" value={conversationSearch} onChange={event=>setConversationSearch(event.target.value)}/></label>
+                <label className="check"><input type="checkbox" checked={showArchived} onChange={event=>setShowArchived(event.target.checked)}/> Show archived</label></div>
+              {data.conversations.filter(item=>(showArchived || !item.archived) && item.title.toLowerCase().includes(conversationSearch.toLowerCase())).map(conversation => <button key={conversation.id} type="button" className={'example'+(conversation.id === conversationId ? ' current-conversation' : '')}
                 aria-pressed={conversation.id === conversationId} disabled={busy} onClick={() => chooseConversation(conversation.id)}><MessageSquare size={15}/><span>{conversation.title}</span></button>)}
               {!data.conversations.length && !editingConversation && <p className="section-pad muted">Your first task starts a conversation.</p>}
             </Panel>
@@ -270,6 +310,9 @@ function App() {
                   <div className="section-pad"><button className="text-link inline-button" type="button" onClick={() => openRun(run)}>Inspect execution <ArrowRight size={15}/></button></div>
                 </details>)}</div>}
               <form onSubmit={submit} className="form">
+                {conversationId && <button className="secondary" type="button" disabled={busy} onClick={()=>void post('/api/conversations/'+conversationId+'/archive',
+                  {archived:!data.conversations.find(item=>item.id===conversationId)?.archived}).then(load).catch(error=>setError(message(error)))}>
+                  {data.conversations.find(item=>item.id===conversationId)?.archived?'Restore conversation':'Archive conversation'}</button>}
                 <label htmlFor="task">Task brief</label><textarea id="task" name="task" required maxLength={2400} rows={4} value={task}
                   onChange={event => setTask(event.target.value)} placeholder={conversationRuns.length ? 'Send a follow-up…' : 'Describe the territory, campaign goal, or draft you need…'}/>
                 <div className="field-note">{task.length.toLocaleString()} / 2,400 · Fixture mode</div>
@@ -277,10 +320,13 @@ function App() {
                 <select id="selection" value={selection} onChange={event => setSelection(event.target.value)}><option value="auto">Automatic discovery</option>
                 {data.skills.map(skill => <option key={skill.name} value={skill.name+'@'+skill.metadata.version}>{skill.metadata.title} · v{skill.metadata.version}</option>)}</select>
                 {parentId && <p className="context-note">Follow-up context attached <button type="button" onClick={() => setParentId(null)}>Remove</button></p>}
-                {data.settings.role === 'admin' && data.skills.some(skill => skill.approvalRequired) && <label className="check">
+                {!!data.assistants?.length && <label>Assistant<select aria-label="Assistant" value={assistantId} onChange={event=>setAssistantId(event.target.value)}>
+                  <option value="">Shared workspace</option>{data.assistants.map(assistant=><option key={assistant.id} value={assistant.id}>{assistant.name} · v{assistant.version}</option>)}
+                </select></label>}
+                {data.settings.role === 'admin' && (data.skills.some(skill => skill.approvalRequired) || data.assistants?.some(assistant=>assistant.id===assistantId && assistant.approval)) && <label className="check">
                   <input type="checkbox" checked={runApproval} onChange={event => setRunApproval(event.target.checked)}/> Approve gated skills for this run</label>}
                 {error && <p className="error" role="alert">{error}</p>}
-                <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim()}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
+                <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim() || Boolean(data.conversations.find(item=>item.id===conversationId)?.archived)}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
                   {pendingRun && !cancelled && <button className="secondary" type="button" onClick={cancelRun}>Cancel execution</button>}</div>
                 {busy && <span role="status">{cancelled ? 'Cancellation requested.' : 'Execution is in progress.'}</span>}
               </form>
@@ -291,8 +337,11 @@ function App() {
         {page === 'knowledge' && <Knowledge domains={data.domains} initial={data.knowledge} admin={data.settings.role === 'admin'} refresh={load}/>}
         {page === 'tools' && <Tools tools={[...data.tools]} integrations={data.integrations}/>}
         {page === 'providers' && <Providers/>}
-        {page === 'evaluations' && <EvaluationLab onRun={load}/>}
-        {page === 'domains' && <Panel title="Institutional domains"><div className="scroll"><table><thead><tr><th>Domain</th><th>Active skills</th><th>Development</th></tr></thead>
+        {page==='marketing-workflows' && <MarketingWorkflow role={data.settings.role} assistants={data.assistants?.filter(item=>item.domain==='Marketing')}/> }
+        {page === 'evaluations' && <EvaluationLab onRun={load} assistants={data.assistants}/>}
+        {(['institutions','members','assistants','domains'] as const).map(section => page===section && data.organization
+          && data.settings.role==='admin' ? <GovernanceConsole key={section} page={section} refresh={load}/> : null)}
+        {page === 'domains' && (!data.organization || data.settings.role!=='admin') && <Panel title="Institutional domains"><div className="scroll"><table><thead><tr><th>Domain</th><th>Active skills</th><th>Development</th></tr></thead>
           <tbody>{data.domains.map(domain => <tr key={domain}><td>{domain}</td><td>{data.skills.filter(skill => skill.metadata.domain === domain).length}</td><td>{domain === 'Marketing' ? 'Initial focus' : 'Available for configuration'}</td></tr>)}</tbody>
         </table></div></Panel>}
         {page === 'history' && <div className="stack"><Panel title="Execution log"><RunList runs={data.runs} open={openRun}/></Panel>
@@ -302,7 +351,7 @@ function App() {
           <Metric icon={<Activity size={18}/>} label="Input tokens" value={totals.reduce((sum,item) => sum+item.input,0).toLocaleString()} note="Provider reported"/>
           <Metric icon={<Activity size={18}/>} label="Output tokens" value={totals.reduce((sum,item) => sum+item.output,0).toLocaleString()} note="Provider reported"/>
           <Metric icon={<CircleDollarSign size={18}/>} label="Estimated model cost" value={money(estimate)} note="Up to 100 recent executions"/>
-          </div><Panel title="Usage ledger">{totals.length ? <div className="scroll"><table><thead><tr><th>Execution</th><th>Provider model</th><th>Input</th><th>Output</th><th>Cached</th><th>Rate date</th><th>Estimate</th></tr></thead><tbody>{metered.map(({item,run},index) => <tr key={run.id+'-'+index}><td><button className="task-link" type="button" onClick={() => openRun(run)}>{run.id.slice(0,8)}</button><small>{run.mode} · {run.tenant ?? 'Local'}</small></td><td>{item.model}</td><td>{item.input}</td><td>{item.output}</td><td>{item.cached ?? '—'}</td><td>{item.rateDate}</td><td>{money(item.estimate)}</td></tr>)}</tbody></table></div> : <p className="section-pad muted">No provider usage recorded. Fixture executions make no billable calls.</p>}<p className="section-pad muted">Estimates use configured model rates. Provider billing and external tool charges are unavailable in this sandbox.</p></Panel></div>}
+          </div><Panel title="Usage ledger">{totals.length ? <div className="scroll"><table><thead><tr><th>Execution</th><th>Provider model</th><th>Input</th><th>Output</th><th>Cached</th><th>Rate date</th><th>Estimate</th></tr></thead><tbody>{metered.map(({item,run},index) => <tr key={run.id+'-'+index}><td><button className="task-link" type="button" onClick={() => openRun(run)}>{run.id.slice(0,8)}</button><small>{run.mode} · {run.tenant ?? 'Local'}</small></td><td>{item.model}</td><td>{item.input}</td><td>{item.output}</td><td>{item.cached ?? '—'}</td><td>{item.rateDate}</td><td>{money(item.estimate)}</td></tr>)}</tbody></table></div> : <p className="section-pad muted">No provider usage recorded. Fixture executions make no billable calls.</p>}<p className="section-pad muted">Estimates use configured model rates. Provider billing and external tool charges are unavailable in this sandbox.</p></Panel>{data.settings.role==='admin' && <UsageReport/>}</div>}
         <footer><span>Acuity AI Sandbox</span><span><i/> {mode}</span></footer>
       </>}
       </main>

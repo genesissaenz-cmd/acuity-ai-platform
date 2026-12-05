@@ -9,3 +9,5 @@ Make reversible technical decisions independently. Escalate material expense, ir
 Implement, review and verify through the normal entry point. Record concrete test evidence, known issues, completed milestones and the next actionable dependencies in PROJECT.md. Resume from that record in the next session. Invoke this workflow as needed during development.
 
 Follow the standing Codex development and Replit hosting decision in AGENTS.md. Continue the existing roadmap with Linux-portable code, repeatable fixture tests and clear database, authentication, authorization and provider boundaries. Consult official Replit documentation for material hosting decisions. Record migration and verification evidence and defer managed services until separately authorized.
+
+Use the consolidated V1 project record to prioritize complete fixture workflows over hosted scaffolding. Verify the workflow through its normal interface and exercise denied operations directly on the backend. State exactly which repositories and migrations have passed actual PostgreSQL tests and which application routes still use SQLite.

@@ -4,19 +4,33 @@
 
 The local entry point remains loopback-only and fixture-only. A hosted entry point will need to bind to the configured internal port on a non-loopback interface, accept only its configured public origin and use a production identity adapter. Keep Replit authentication responsible for verified identity and sessions. Acuity owns mapping from issuer and subject to organization membership and role, authorization for every operation, skill and tool policy, and usage limits. Use a managed provider adapter at the transport boundary after authorization, with model, endpoint and credentials supplied by the environment. Preserve the fixture adapter and independent spend controls.
 
-## Database migration
+## Database migration and verification
 
-- SQLite applies numbered, transactional migrations in `server/db/sqlite-migrations.ts`. The initial migration records its version and adopts existing V1.2 tables without rewriting records.
-- `postgresql/001_baseline.sql` is a fresh-database PostgreSQL baseline. It keeps tenant and actor in the database keys and uses JSONB, time-zone-aware timestamps and explicit sequence columns. It is tracked for review and has yet to run against PostgreSQL.
-- Before moving data, implement the PostgreSQL repository adapter. Map SQLite JSON queries and row-order assumptions to JSONB and sequence columns. Serialize reservation admission per tenant in a transaction, and specify worker ownership and recovery semantics before scaling beyond one worker. Keep tenant and actor checks in every repository operation and run the same contract tests for both adapters.
-- Apply versioned PostgreSQL migrations to a separately authorized test database using an error-stopping migration runner. For any later transfer, export only approved data, preserve IDs and insertion order, compare scoped counts and relationships, and exercise restore before cutover. Read the managed connection string from `DATABASE_URL` through server configuration.
+- SQLite remains the application runtime. The PostgreSQL implementation provides a version ledger, an execution repository, and an explicit SQLite fixture transfer. The full PostgreSQL catalog, institution, workflow and Evaluation Lab repositories and the HTTP storage selection are still required before managed cutover.
+- PostgreSQL migrations preserve tenant and actor keys, historical JSON payloads and insertion order. They add tenant-scoped evaluation and institution foreign keys. The execution repository coordinates per-tenant capacity and spending in a transaction and scopes execution reads by tenant and actor. Multi-worker recovery still requires a lease design.
+- The fixture transfer reads an existing SQLite file in a snapshot and inserts only allowlisted application tables into an empty PostgreSQL target under one transaction. An unknown table or column, an occupied target, or a failing constraint prevents partial imports. The command prints counts without historical contents.
+- Local validation used a disposable native PostgreSQL 16 process on loopback with synthetic fixtures. It exercised migrations and reruns, foreign keys and uniqueness, concurrent reservations and quotas, reads across tenant and actor boundaries, terminal-state recovery, and SQLite transfer and rollback.
 
-Public startup remains gated on identity, storage and proxy checks. Import, hosting, auth setup, service provisioning, deployment and any live AI requests require separate approval.
+With an empty, disposable local PostgreSQL database and a loopback connection URL in `ACUITY_LOCAL_POSTGRES_URL`:
 
-## Official Replit references
+```sh
+npm run test:postgres
+npm run postgres:fixtures -- migrate
+npm run postgres:fixtures -- transfer-fixtures /path/to/synthetic.sqlite
+```
 
-- [Ports and published web services](https://docs.replit.com/references/project-setup/ports)
-- [Managed SQL database](https://docs.replit.com/pt/references/data-and-storage/sql-database)
-- [Authentication](https://docs.replit.com/pt/references/auth-and-identity/authentication)
-- [Managed AI integrations](https://docs.replit.com/pt/references/integrations/replit-ai-integrations)
-- [Import an existing project](https://docs.replit.com/pt/build/welcome)
+The server tests use unique temporary schemas and require permission to create them. The test suite reports a skip without the local URL. Keep synthetic snapshots outside Git. Production data imports require a reviewed source, schema and tenant mapping, row counts and restore rehearsal.
+
+## Replit handoff checklist
+
+These actions require workspace access and explicit approval. None are performed by local startup.
+
+1. Import the verified commit from private GitHub, select the supported Node runtime, and run `npm ci`, `npm test`, `npm run build` and browser verification against a fixture environment.
+2. Agree on the publishing type, region and privacy terms. Configure the intended public origin and health probes only after the deployment guard and production adapter are ready. [Ports](https://docs.replit.com/features/project-setup/ports)
+3. Provision separate development and production PostgreSQL databases. Store the connection string as a secret and exercise all repositories and versioned migrations with a limited application role. Rehearse backup, isolated restore, and roll back to a verified code and database pair. [Managed database](https://docs.replit.com/features/data-and-storage/sql-database)
+4. Configure institutional authentication. Verify identity-to-membership mapping, invitation, suspension and revocation against tenant policy. Keep all other credentials in environment secrets. [Authentication](https://docs.replit.com/pt/references/auth-and-identity/authentication)
+5. Obtain privacy and contractual approval for institutional references, operators and data retention before importing material. Authorize each external connector separately with scoped credentials, verified schemas and synthetic smoke tests.
+6. Approve managed AI integration and spending separately. Verify supported endpoint, model and usage metadata, keep authorization fail-closed, configure tenant and application caps, and run a narrowly authorized live smoke test. [Managed AI integrations](https://docs.replit.com/features/integrations/replit-ai-integrations)
+7. Turn on operational monitoring, redacted logging, alerts, and recovery tests. Get release sign-off for the first controlled deployment, then verify health, authentication, billing safeguards and selective rollback.
+
+[Replit project import](https://docs.replit.com/pt/build/welcome)

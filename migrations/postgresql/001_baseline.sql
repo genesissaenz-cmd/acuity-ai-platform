@@ -1,10 +1,4 @@
-BEGIN;
-
--- Local-first contract. Production authentication and app queries are a separate adapter.
-CREATE TABLE acuity_schema_migrations (
-  version integer PRIMARY KEY,
-  applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+-- Acuity application tables. The migration runner owns the ledger and transaction.
 CREATE TABLE executions (
   tenant text NOT NULL,
   actor text NOT NULL,
@@ -55,6 +49,3 @@ CREATE TABLE evaluation_results (
   FOREIGN KEY (tenant, scenario) REFERENCES evaluation_scenarios (tenant, id)
 );
 CREATE INDEX eval_tenant_scenario ON evaluation_results (tenant, scenario);
-
-INSERT INTO acuity_schema_migrations (version) VALUES (1);
-COMMIT;

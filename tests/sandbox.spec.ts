@@ -8,7 +8,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   page.on('pageerror', error => errors.push(error));
   await page.goto('/');
   await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
-  await expect(page.getByText('No executions yet')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Recent executions'})).toBeVisible();
   const logo = await page.locator('.brand-mark img').boundingBox();
   expect(logo?.width).toBeLessThanOrEqual(38);
   expect(logo?.height).toBeLessThanOrEqual(38);
@@ -239,6 +239,9 @@ test('retries a lost execution response without creating a duplicate', async ({ 
   });
   await page.getByRole('button',{name:'Run task'}).click();
   await expect(page.getByRole('alert')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:brief,exact:true})).toBeVisible();
+  await page.getByRole('textbox',{name:'Task brief'}).fill(brief);
   await page.getByRole('button',{name:'Run task'}).click();
   await expect(page.getByRole('textbox',{name:'Task brief'})).toHaveValue('');
   await expect(page.locator('.conversation-turn summary').filter({hasText:brief})).toHaveCount(1);

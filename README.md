@@ -70,3 +70,9 @@ Browser tests use installed Google Chrome and a throwaway SQLite database. Set `
 Local defaults are loopback, port 4173 and a SQLite file under the repository's `data` directory. Set `ACUITY_HOST` (loopback only), `PORT` or `ACUITY_DB` to change them. Set `ACUITY_TEST_PORT` to avoid a browser-test port conflict. On Linux, use Playwright's bundled Chromium with `npx playwright install --with-deps chromium` where browser dependencies can be installed, then run `PW_CHANNEL=bundled npm run test:browser` against an existing build.
 
 The controlled provider contract tests may set `ACUITY_PROVIDER_ENDPOINT` to verify request routing against their injected transport. The normal app entry point uses fixtures regardless of that setting. See the [standing hosting decision and migration plan](migrations/README.md).
+
+## Consolidated V1 fixture walkthrough
+
+Open **Institutions**, **Users & Roles**, and **Assistants** to inspect the synthetic organization, manage memberships and create versioned assistant profiles. The **Marketing Workflow** demonstrates a shared three-skill draft, administrator review, referral issuance and attribution from matching mock events. Use **Usage & Costs** for tenant-scoped reports and **Evaluation Lab** for exact run inspection and human reviews. Sign-in remains a local fixture binding selected at process startup.
+
+The HTTP app uses SQLite. PostgreSQL migrations, an execution/admission repository and a fixture transfer command have local PostgreSQL coverage. See the [migration checklist](migrations/README.md), [workflow handoff](docs/workflow.md), and [security boundaries](docs/security.md).

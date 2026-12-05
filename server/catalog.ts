@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
+import { metadataList, parseSkillDocument } from './skill-document.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Identity } from './store.ts';
 import type { Skill } from './skills.ts';
@@ -9,17 +10,21 @@ export const appRoles = ['admin','marketer','viewer'] as const;
 export const tools = [
   { id:'knowledge.lookup', name:'Knowledge lookup', description:'Find approved reference versions scoped to the current institution.',
     input:{ query:'string', domains:'string[]', sources:'string[]' }, output:{ references:'Source[]' },
-    permissions:['admin','marketer','viewer'], access:'Read', integration:'Local knowledge', status:'Local', restrictions:'Approved references only', approval:'Approved reference and active skill' },
+    permissions:['admin','marketer','viewer'], access:'Read', integration:'Local knowledge', status:'Local', restrictions:'Approved references only', approval:'Approved reference and active skill',
+    scope:'Current institution and authorized role', limits:'Up to four excerpts per skill step',
+    audit:'Execution trace, source ID and revision', failures:'Deny access if authorization fails; return no matches when no records qualify' },
   { id:'synthetic.lookup', name:'Synthetic data lookup', description:'Return the fictional Northbridge outreach profile when requested.',
     input:{ query:'string' }, output:{ references:'Source[]' }, permissions:['admin','marketer','viewer'], access:'Read',
-    integration:'Sandbox fixtures', status:'Local', restrictions:'Fixed fictional records only', approval:'Active skill' }
+    integration:'Sandbox fixtures', status:'Local', restrictions:'Fixed fictional records only', approval:'Active skill',
+    scope:'Local fixture available by policy to the current institution', limits:'Up to one fixture record per skill step',
+    audit:'Execution trace and synthetic source ID', failures:'Deny access if authorization fails; return no matches for other territories' }
 ] as const;
-export const integrations = ['Enrollment Atlas','Acuity SIS','HubSpot','Commission Academy'].map(name => ({ name, status:'Disconnected' }));
-export type Reference = { id: string; version:number; title:string; body:string; domain:string; provenance:string; status:'draft'|'approved'; kind:string };
+export const integrations = ['Enrollment Atlas','Acuity SIS','HubSpot','Commission Academy','Acuity Learn','Acuity Butler','Acuity Data Systems','Acuity Courses','Circle','Stripe'].map(name => ({ name, status:'Disconnected' }));
+export type Reference = { id: string; version:number; title:string; body:string; domain:string; provenance:string; status:'draft'|'approved'|'archived'; kind:string; roles?:Identity['role'][] };
 export type Definition = Skill['metadata'] & { description:string; instructions:string; sourceIds:string[]; toolIds:string[]; dependencies?:string[]; approvalRequired?:boolean };
-export type Version = { id:string; version:string; definition:Definition; status:'draft'|'approved'; created:string };
+export type Version = { id:string; version:string; definition:Definition; status:'draft'|'approved'|'retired'; created:string };
 export type SkillRecord = { id:string; active:string|null; origin:'repository'|'studio'; versions:Version[] };
-export type Conversation = { id:string; title:string; created:string };
+export type Conversation = { archived?:boolean; id:string; title:string; created:string };
 export type Audit = { action:string; target:string; actor:string; time:string };
 type Row = { value:string };
 export class CatalogError extends Error {
@@ -78,7 +83,7 @@ export class Catalog {
       const existing = records.find(record => record.id === skill.name);
       if (existing) continue;
       const { metadata, description, instructions } = skill;
-      records.push({ id:skill.name, origin:'repository', active:metadata.version, versions:[{
+      records.push({ id:skill.name, origin:'repository', active:metadata.status === 'Active' ? metadata.version : null, versions:[{
         id:skill.name, version:metadata.version, status:'approved', created:'Repository baseline',
         definition:{ ...metadata,description,instructions,sourceIds:skill.sourceIds ?? [],toolIds:skill.toolIds ?? ['knowledge.lookup'],
           dependencies:skill.dependencies,approvalRequired:skill.approvalRequired }
@@ -124,7 +129,7 @@ export class Catalog {
     const toolIds = data.toolIds;
     check(Array.isArray(toolIds) && toolIds.every(id => tools.some(tool => tool.id === id && roles.every(role => tool.permissions.some(permission => permission === role)))),'Choose authorized registered tools.');
     const sourceIds = data.sourceIds;
-    const sources = this.references(identity).filter(source => source.status === 'approved');
+    const sources = this.publishedReferences(identity).filter(source => source.status === 'approved');
     check(Array.isArray(sourceIds) && sourceIds.length <= 20 && sourceIds.every(id => typeof id === 'string' && sources.some(source => source.id === id)),
       'Choose approved references from this institution.');
     check(!sourceIds.length || toolIds.includes('knowledge.lookup'),'Reference associations require the knowledge lookup tool.');
@@ -147,15 +152,32 @@ export class Catalog {
     };
   }
 
+  importSkill(identity:Identity, markdown:unknown) {
+    this.requireAdmin(identity);
+    let document;
+    try { document = parseSkillDocument(markdown); }
+    catch (failure) { throw new CatalogError(400,failure instanceof Error ? failure.message : 'Invalid SKILL.md.'); }
+    const { name,description,instructions,metadata } = document;
+    check(metadata.approvalRequired === undefined || ['true','false'].includes(metadata.approvalRequired),'Provide a valid approval flag.');
+    const definition = {
+      description,instructions,title:metadata.title,domain:metadata.domain,owner:metadata.owner,version:metadata.version,
+      roles:metadataList(metadata.roles),toolIds:metadataList(metadata.tools),sourceIds:metadataList(metadata.sources),
+      dependencies:metadataList(metadata.dependencies),approvalRequired:metadata.approvalRequired === 'true',
+      input:metadata.input,output:metadata.output,approvals:metadata.approvals,evaluation:metadata.evaluation,match:metadata.match
+    };
+    return this.changeSkill(identity,name,metadata.version,'import',definition);
+  }
+
   changeSkill(identity:Identity, id:string, version:string, action:string, raw?:unknown):SkillRecord {
     this.requireAdmin(identity);
-    check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 64 && validVersion(version) && version.length <= 32,
+    check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 64 && typeof version === 'string' && validVersion(version) && version.length <= 32,
       'Use a lowercase skill identifier and a valid version.');
     return this.transaction(() => {
       const record = this.records(identity).find(item => item.id === id)
         ?? { id, origin:'studio' as const, active:null, versions:[] };
       const existing = record.versions.find(item => item.version === version);
-      if (action === 'save') {
+      if (action === 'save' || action === 'import') {
+        check(action !== 'import' || !existing,'This skill version already exists. Change the version before importing.',409);
         check(!existing || existing.status === 'draft','Approved versions are immutable. Create a revision.',409);
         const definition = this.validate(identity,raw);
         check(definition.version === version,'The version must match the draft URL.');
@@ -174,6 +196,10 @@ export class Catalog {
         } else if (action === 'activate') {
           check(existing.status === 'approved','Approve this version before activating it.',409);
           record.active = version;
+        } else if (action === 'retire') {
+          check(existing.status === 'approved','Only approved versions may be retired.',409);
+          if (record.active === version) record.active = null;
+          existing.status = 'retired';
         } else if (action === 'deactivate') {
           check(record.active === version,'This version is not active.',409);
           record.active = null;
@@ -195,9 +221,28 @@ export class Catalog {
     return [...revisions,...baseline];
   }
 
-  approved(identity:Identity) {
-    return [...new Map(this.references(identity).filter(source => source.status === 'approved').reverse()
+  private publishedReferences(identity:Identity) {
+    return [...new Map(this.references(identity).filter(source => source.status !== 'draft').reverse()
       .map(source => [source.id,source])).values()];
+  }
+
+  approved(identity:Identity) {
+    return this.publishedReferences(identity).filter(source => source.status === 'approved'
+      && (!source.roles || source.roles.includes(identity.role)));
+  }
+
+  archiveReference(identity:Identity,id:string) {
+    this.requireAdmin(identity);
+    return this.transaction(() => {
+      const current = this.publishedReferences(identity).find(source => source.id === id);
+      check(current,'Approved reference not found.',404);
+      check(current.status === 'approved','This reference is already archived.',409);
+      const version = Math.max(...this.references(identity).filter(source => source.id === id).map(source => source.version))+1;
+      const marker:Reference = { ...current,version,status:'archived' };
+      this.db.prepare('INSERT INTO studio_references VALUES (?,?,?,?)').run(identity.tenant,id,version,JSON.stringify(marker));
+      this.log(identity,'reference.archive',id+'@'+version);
+      return marker;
+    });
   }
 
   saveReference(identity:Identity, id:string|null, raw:Record<string,unknown>) {
@@ -207,9 +252,14 @@ export class Catalog {
       check(isDomain(domain),'Choose an institutional domain.');
       const existing = id ? this.references(identity).filter(source => source.id === id) : [];
       check(!id || existing.length,'Reference not found.',404);
+      const roles = raw.roles ?? [...appRoles];
+      check(Array.isArray(roles) && roles.length > 0 && roles.every(role => appRoles.includes(role)),'Choose one or more access roles.');
+      const body = text(raw?.body,12000);
+      check(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(body),'Reference body must contain plain text.');
       const reference:Reference = {
+        roles:[...new Set(roles)],
         id:id ?? randomUUID(), version:Math.max(0,...existing.map(source => source.version))+1, domain,
-        title:text(raw?.title,140), provenance:text(raw?.provenance,500), body:text(raw?.body,12000),
+        title:text(raw?.title,140), provenance:text(raw?.provenance,500), body,
         status:'draft', kind:'Local reference'
       };
       this.db.prepare('INSERT INTO studio_references VALUES (?,?,?,?)')
@@ -241,6 +291,16 @@ export class Catalog {
   conversation(identity:Identity,id:string) {
     return this.decode<Conversation>(this.db.prepare('SELECT value FROM conversations WHERE tenant=? AND actor=? AND id=?')
       .get(identity.tenant,identity.user,id));
+  }
+
+  archiveConversation(identity:Identity,id:string,archived:unknown) {
+    check(typeof archived === 'boolean','Provide an archive state.');
+    const current=this.conversation(identity,id);
+    check(current,'Conversation not found.',404);
+    current.archived=archived;
+    this.db.prepare('UPDATE conversations SET value=? WHERE tenant=? AND actor=? AND id=?')
+      .run(JSON.stringify(current),identity.tenant,identity.user,id);
+    return current;
   }
 
   saveConversation(identity:Identity,id:string|null,title:unknown) {

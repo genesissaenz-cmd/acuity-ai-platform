@@ -1,12 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Download, FlaskConical, Plus } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { ArrowRight, Download, FlaskConical, Plus, Upload } from 'lucide-react';
 import type { Audit, Definition, Reference, SkillRecord } from '../server/catalog.ts';
 import type { Result } from '../server/provider.ts';
 import { api, download, message, post } from './client.ts';
 
 type StudioData = { records:SkillRecord[]; references:Reference[]; audit:Audit[] };
 type RegistryTool = { id:string; name:string; description:string; access:string; integration:string; status:string;
-  input:Record<string,string>; output:Record<string,string>; permissions:readonly string[]; restrictions:string; approval:string };
+  input:Record<string,string>; output:Record<string,string>; permissions:readonly string[]; restrictions:string; approval:string; scope:string; limits:string; audit:string; failures:string };
 const roles = ['admin','marketer','viewer'];
 const newDraft = ():Definition => ({
   title:'',description:'',instructions:'',version:'1.0.0',domain:'Marketing',owner:'',roles:'admin, marketer',
@@ -36,6 +36,9 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
   const [fixtureTask,setFixtureTask] = useState('');
   const [result,setResult] = useState<(Result & { tools:string[] })|null>(null);
   const [markdown,setMarkdown] = useState('');
+  const [compareVersion,setCompareVersion] = useState('');
+  const [importing,setImporting] = useState(false);
+  const importInput = useRef<HTMLInputElement>(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
@@ -44,8 +47,9 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
   const record = data?.records.find(item => item.id === id);
   const chosen = record?.versions.find(item => item.version === (version || record.active))
     ?? record?.versions[0];
+  const comparison = record?.versions.find(item => item.version === compareVersion && item.version !== chosen?.version);
   function select(nextId:string, nextVersion = '') {
-    setId(nextId); setVersion(nextVersion); setDraft(null); setResult(null); setMarkdown(''); setError(''); setNotice('');
+    setId(nextId); setVersion(nextVersion); setDraft(null); setResult(null); setMarkdown(''); setCompareVersion(''); setError(''); setNotice('');
   }
   async function perform(work:()=>Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -72,27 +76,52 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
       await post('/api/studio/'+id+'/'+chosen.version+'/'+action);
       setMarkdown('');
       await load(); await refresh();
-      setNotice(action === 'approve' ? 'Version approved.' : action === 'activate' ? 'Active version updated.' : 'Version deactivated.');
+      setNotice(action === 'approve' ? 'Version approved.' : action === 'activate' ? 'Active version updated.' : action === 'retire' ? 'Version retired.' : 'Version deactivated.');
     });
   }
+  async function importFile(event:ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setImporting(true);
+    await perform(async () => {
+      if (!/^skill(?: \(\d+\))?\.md$/i.test(file.name) || file.size > 48000) throw new Error('Choose a UTF-8 SKILL.md file up to 48 KB.');
+      const markdown = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      const imported = await post<SkillRecord>('/api/studio/import',{ markdown });
+      select(imported.id,imported.versions[0]?.version);
+      await load(); await refresh();
+      setNotice('SKILL.md imported as a draft.');
+    });
+    setImporting(false);
+  }
+  const skillStatus = (record:SkillRecord,revision:SkillRecord['versions'][number]) => {
+    if (record.active === revision.version) return 'active';
+    if (revision.status === 'approved' && !record.active) return 'inactive';
+    return revision.status;
+  };
   const matching = data?.records.flatMap(item => item.versions.filter(revision =>
     (!query || (item.id+' '+revision.definition.title+' '+revision.definition.description).toLowerCase().includes(query.toLowerCase()))
     && (!domain || revision.definition.domain === domain) && (!versionFilter || revision.version.includes(versionFilter))
-    && (!status || (item.active === revision.version ? 'active' : revision.status) === status)).map(revision => ({ item,revision }))) ?? [];
-  const latestApproved = [...new Map((data?.references ?? []).filter(source => source.status === 'approved').reverse().map(source => [source.id,source])).values()];
+    && (!status || skillStatus(item,revision) === status)).map(revision => ({ item,revision }))) ?? [];
+  const latestApproved = [...new Map((data?.references ?? []).filter(source => source.status !== 'draft').reverse()
+    .map(source => [source.id,source])).values()].filter(source => source.status === 'approved');
   return <div className="stack">
     <section className="panel">
-      <div className="panel-head"><h2>Skill registry</h2><button type="button" className="primary" onClick={() => startDraft(newDraft(),'',false)}><Plus size={16}/> New draft</button></div>
+      <div className="panel-head"><h2>Skill registry</h2><div className="actions">
+        <input ref={importInput} type="file" accept=".md,text/markdown" hidden aria-label="Choose SKILL.md" onChange={event => void importFile(event)}/>
+        <button type="button" className="secondary" disabled={busy || importing} onClick={() => importInput.current?.click()}><Upload size={16}/> Import SKILL.md</button>
+        <button type="button" className="primary" onClick={() => startDraft(newDraft(),'',false)}><Plus size={16}/> New draft</button>
+      </div></div>
       <div className="filter-bar">
         <label>Search skills<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Name or description"/></label>
         <label>Filter by domain<select aria-label="Filter by domain" value={domain} onChange={e => setDomain(e.target.value)}><option value="">All domains</option>{domains.map(item => <option key={item}>{item}</option>)}</select></label>
-        <label>Status<select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="draft">Draft</option><option value="approved">Approved</option></select></label>
+        <label>Status<select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="draft">Draft</option><option value="approved">Approved</option><option value="inactive">Inactive</option><option value="retired">Retired</option></select></label>
         <label>Version filter<input value={versionFilter} onChange={e => setVersionFilter(e.target.value)} placeholder="1.0.0"/></label>
       </div>
       <div className="scroll"><table><thead><tr><th>Skill</th><th>Domain</th><th>Version</th><th>Status</th></tr></thead><tbody>
         {matching.map(({item,revision}) => <tr key={item.id+'@'+revision.version}>
           <td><button className="task-link" type="button" onClick={() => select(item.id,revision.version)}>{revision.definition.title}</button><small>{item.id}</small></td>
-          <td>{revision.definition.domain}</td><td>{revision.version}</td><td><span className="mode">{item.active === revision.version ? 'Active' : revision.status === 'draft' ? 'Draft' : 'Approved'}</span></td>
+          <td>{revision.definition.domain}</td><td>{revision.version}</td><td><span className="mode">{skillStatus(item,revision).replace(/^./,letter => letter.toUpperCase())}</span></td>
         </tr>)}
       </tbody></table></div>
       {!matching.length && <p className="section-pad muted">{data ? 'No versions match these filters.' : 'Loading the skill registry…'}</p>}
@@ -131,7 +160,7 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
           <button type="button" disabled={busy} className="secondary" onClick={() => void perform(async () => { await post('/api/studio/validate',{...draft,dependencies:draft.dependencies?.map(item => item.trim()).filter(Boolean)}); setNotice('Skill definition validated.'); })}>Validate</button></div>
       </form>
     </section> : chosen && record && <section className="panel">
-      <div className="panel-head"><h2>{chosen.definition.title}</h2><span className="mode">v{chosen.version} · {record.active === chosen.version ? 'Active' : chosen.status}</span></div>
+      <div className="panel-head"><h2>{chosen.definition.title}</h2><span className="mode">v{chosen.version} · {skillStatus(record,chosen).replace(/^./,letter => letter.toUpperCase())}</span></div>
       <div className="section-pad stack">
         <p>{chosen.definition.description}</p>
         <dl className="audit"><dt>Skill</dt><dd>{record.id}</dd><dt>Tools</dt><dd>{chosen.definition.toolIds.join(', ') || 'None'}</dd>
@@ -142,15 +171,31 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
           {chosen.status === 'draft' && <><button type="button" className="secondary" onClick={() => startDraft(chosen.definition,id,true)}>Edit draft</button>
             <button type="button" className="primary" disabled={busy} onClick={() => void lifecycle('approve')}>Approve version</button></>}
           {chosen.status === 'approved' && <><button type="button" disabled={busy} className="primary" onClick={() => void lifecycle(record.active === chosen.version ? 'deactivate' : 'activate')}>{record.active === chosen.version ? 'Deactivate' : record.active ? (record.versions.findIndex(item => item.version === record.active) < record.versions.indexOf(chosen) ? 'Roll back to this version' : 'Set active version') : 'Activate'}</button>
-            <button type="button" className="secondary" onClick={() => startDraft({...chosen.definition,version:nextVersion(record,chosen.version)},id,false)}>Create revision</button></>}
+            <button type="button" className="secondary" onClick={() => {
+              if (window.confirm('Retire this version? It will stay in history but cannot be activated again.')) void lifecycle('retire');
+            }}>Retire version</button></>}
+          {chosen.status !== 'draft' && <button type="button" className="secondary"
+            onClick={() => startDraft({...chosen.definition,version:nextVersion(record,chosen.version)},id,false)}>Create revision</button>}
           <button className="secondary" type="button" onClick={() => void perform(async () => setMarkdown((await api<{markdown:string}>('/api/studio/'+id+'/'+chosen.version+'/export')).markdown))}>Inspect SKILL.md</button>
         </div>
+        {record.versions.length > 1 && <label>Compare with another version
+          <select aria-label="Compare skill version" value={compareVersion} onChange={event => setCompareVersion(event.target.value)}>
+            <option value="">Select a version</option>{record.versions.filter(item => item.version !== chosen.version)
+              .map(item => <option key={item.version}>{item.version}</option>)}</select></label>}
+        {comparison && <div className="scroll"><table aria-label="Skill version comparison">
+          <thead><tr><th>Field</th><th>{chosen.version}</th><th>{comparison.version}</th></tr></thead>
+          <tbody>{(['title','description','domain','owner','roles','input','output','approvals','evaluation','toolIds','sourceIds','dependencies','instructions'] as const)
+            .map(field => <tr key={field}><th scope="row">{field}</th><td>{field === 'instructions'
+              ? <pre className="code-view">{chosen.definition.instructions}</pre> : String(chosen.definition[field] ?? '—')}</td>
+              <td>{field === 'instructions' ? <pre className="code-view">{comparison.definition.instructions}</pre>
+                : String(comparison.definition[field] ?? '—')}</td></tr>)}</tbody>
+        </table></div>}
         {markdown && <div><pre className="code-view">{markdown}</pre><button className="secondary" type="button" onClick={() => download('SKILL.md',markdown)}><Download size={15}/> Export SKILL.md</button></div>}
-        <form className="fixture-test" onSubmit={event => { event.preventDefault(); void perform(async () => {
+        {chosen.status !== 'retired' && <form className="fixture-test" onSubmit={event => { event.preventDefault(); void perform(async () => {
           setResult(await post('/api/studio/'+id+'/'+chosen.version+'/test',{ task:fixtureTask })); }); }}>
           <label>Fixture test task<input required maxLength={2400} value={fixtureTask} onChange={e => setFixtureTask(e.target.value)} placeholder="Try one representative task"/></label>
           <button type="submit" disabled={busy} className="secondary"><FlaskConical size={16}/> Test version</button>
-        </form>
+        </form>}
         {result?.section && <div className="result" role="status"><h3>Fixture test result</h3><p>{result.section.body}</p><small>Tools: {result.tools.join(', ') || 'None'}. This test exercises the configured workflow.</small></div>}
       </div>
     </section>}
@@ -161,7 +206,7 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
 }
 
 function toggle(items:string[], item:string, add:boolean) { return add ? [...items,item] : items.filter(value => value !== item); }
-const blankReference = { title:'', provenance:'', domain:'Marketing', body:'' };
+const blankReference = { title:'', provenance:'', domain:'Marketing', body:'', roles:[...roles] };
 export function Knowledge({ domains, initial, admin, refresh }: {
   domains:string[]; initial:Reference[]; admin:boolean; refresh:()=>Promise<void>;
 }) {
@@ -186,9 +231,10 @@ export function Knowledge({ domains, initial, admin, refresh }: {
   }
   function edit(reference?:Reference) {
     setSourceId(reference?.id ?? null);
-    setForm(reference ? { title:reference.title,provenance:reference.provenance,domain:reference.domain,body:reference.body } : blankReference);
+    setForm(reference ? { title:reference.title,provenance:reference.provenance,domain:reference.domain,body:reference.body,roles:reference.roles ?? [...roles] } : blankReference);
     setEditing(true);
   }
+  const latestPublished = new Map(rows.filter(row => row.status !== 'draft').slice().reverse().map(row => [row.id,row]));
   const matched = rows.filter(row => (!domain || row.domain === domain)
     && (row.title+' '+row.body+' '+row.provenance).toLowerCase().includes(query.toLowerCase()));
   return <div className="stack">
@@ -200,12 +246,17 @@ export function Knowledge({ domains, initial, admin, refresh }: {
         <label>Filter by domain<select aria-label="Filter by domain" value={domain} onChange={e => setDomain(e.target.value)}><option value="">All domains</option>{domains.map(item => <option key={item}>{item}</option>)}</select></label></div>
       {matched.map(row => <details key={row.id+'@'+row.version} className="library-item">
         <summary><span><strong>{row.title}</strong><small>{row.domain} · v{row.version} · {row.status}</small></span></summary>
-        <p><strong>Provenance</strong> {row.provenance}</p><p>{row.body}</p>
+        <p><strong>Provenance</strong> {row.provenance}</p><p><strong>Access roles</strong> {(row.roles ?? roles).join(', ')}</p>
+        {row.status !== 'archived' && <p>{row.body}</p>}
         {admin && <div className="actions">
           {row.status === 'draft' && <button className="primary" type="button" disabled={busy} onClick={() => void perform(async () => {
             await post('/api/references/'+row.id+'/'+row.version+'/approve'); setNotice('Reference version approved.');
           })}>Approve reference</button>}
-          <button type="button" className="secondary" onClick={() => edit(row)}>Create reference revision</button>
+          <button type="button" className="secondary" onClick={() => edit(row)}>{row.status === 'archived' ? 'Restore as draft' : 'Create reference revision'}</button>
+          {row.status === 'approved' && latestPublished.get(row.id)?.version === row.version &&
+            <button type="button" className="secondary" disabled={busy} onClick={() => void perform(async () => {
+              await post('/api/references/'+row.id+'/archive'); setNotice('Reference archived.');
+            })}>Archive reference</button>}
         </div>}
       </details>)}
       {!matched.length && <p className="section-pad muted">No references match your search.</p>}
@@ -225,12 +276,16 @@ export function Knowledge({ domains, initial, admin, refresh }: {
             if (!file) return;
             try {
               if (!/\.(txt|md)$/i.test(file.name) || file.size > 48000) throw new Error('Choose a .txt or .md file up to 48 KB.');
-              const content = await file.text();
+              const content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
               if (content.includes('\0') || content.length > 12000) throw new Error('Use plain text up to 12,000 characters.');
               setForm(current => ({ ...current, title:current.title || file.name, provenance:current.provenance || 'Local text import: '+file.name, body:content }));
             } catch (failure) { setError(message(failure)); }
           }}/></label>
         </div>
+        <fieldset><legend>Reference access roles</legend>
+          {roles.map(role => <label className="check" key={role}><input type="checkbox" checked={form.roles.includes(role)}
+            onChange={event => setForm({...form,roles:toggle(form.roles,role,event.target.checked)})}/>{role}</label>)}
+        </fieldset>
         <label>Reference text<textarea required rows={7} maxLength={12000} value={form.body} onChange={e => setForm({...form,body:e.target.value})}/></label>
         <button type="submit" className="primary" disabled={busy}>Save reference draft <ArrowRight size={16}/></button>
       </form></section>}
@@ -241,7 +296,8 @@ export function Tools({ tools, integrations }: { tools:RegistryTool[]; integrati
   return <div className="stack"><section className="panel"><div className="panel-head"><h2>Local tool registry</h2></div>
     {tools.map(tool => <details className="library-item" key={tool.id}><summary><span><strong>{tool.name}</strong><small>{tool.id} · {tool.access} · {tool.status}</small></span></summary>
       <p>{tool.description}</p><dl className="audit"><dt>Input schema</dt><dd>{JSON.stringify(tool.input)}</dd><dt>Output schema</dt><dd>{JSON.stringify(tool.output)}</dd>
-      <dt>Permissions</dt><dd>{tool.permissions.join(', ')}</dd><dt>Integration</dt><dd>{tool.integration}</dd><dt>Restrictions</dt><dd>{tool.restrictions}</dd><dt>Approval</dt><dd>{tool.approval}</dd></dl>
+      <dt>Permissions</dt><dd>{tool.permissions.join(', ')}</dd><dt>Integration</dt><dd>{tool.integration}</dd><dt>Restrictions</dt><dd>{tool.restrictions}</dd><dt>Approval</dt><dd>{tool.approval}</dd><dt>Scope</dt><dd>{tool.scope}</dd><dt>Limits</dt><dd>{tool.limits}</dd>
+      <dt>Audit</dt><dd>{tool.audit}</dd><dt>Errors</dt><dd>{tool.failures}</dd></dl>
     </details>)}</section><section className="panel"><div className="panel-head"><h2>Integration boundaries</h2></div>
     <table><thead><tr><th>System</th><th>Status</th></tr></thead><tbody>{integrations.map(item => <tr key={item.name}><td>{item.name}</td><td>{item.status}</td></tr>)}</tbody></table></section></div>;
 }

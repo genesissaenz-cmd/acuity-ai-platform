@@ -1,5 +1,6 @@
 import { migrateSqlite } from './db/sqlite-migrations.ts';
 import { DatabaseSync } from 'node:sqlite';
+import type { Assistant } from './governance.ts';
 import type { Skill } from './skills.ts';
 import type { Section, Source, Usage } from './provider.ts';
 
@@ -8,7 +9,7 @@ export type Run = {
   id: string; task: string; parentId: string | null; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   conversationId?:string; requestHash?:string; tenant?:string; actor?:string; provider?:string;
   retryReservation?:number;
-  plan?:Skill[]; contextTurns?:string[]; runApproval?:string; purpose?:'evaluation';
+  plan?:Skill[]; contextTurns?:string[]; runApproval?:string; purpose?:'evaluation'|'marketing-workflow'; assistant?:Assistant;
   transitions?:{ status:Run['status']; at:string }[];
   trace?:{ skill:string; tools:string[]; duration:number; retries?:number; failureCode?:string; status:'completed'|'failed'|'cancelled' }[];
   skills: string[]; invoked: string[]; tools: string[]; sources: Source[]; sections: Section[];
@@ -57,7 +58,7 @@ export class Store {
       .all(tenant,user,conversationId,limit).map(row => JSON.parse(String(row.payload)));
   }
 
-  reserve({ tenant, user }: Identity, run: Run, dailyCap: number) {
+  reserve({ tenant, user }: Identity, run: Run, dailyCap: number, limits?:{tenantRuns:number;userRuns:number;assistantRuns?:number;assistantSpend?:number}) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const duplicate = this.get({ tenant, user, role:'admin' },run.id);
@@ -71,7 +72,13 @@ export class Store {
       const active = Number(this.db.prepare("SELECT count(*) AS n FROM executions WHERE tenant=? AND started>=? AND json_extract(payload,'$.status') IN ('queued','running')")
         .get(tenant,new Date(Date.now()-120_000).toISOString())?.n ?? 0);
       const used = prior.reduce((sum, item) => sum + item.reservation, 0);
-      if (active >= 2 || (run.mode === 'openai' && used + run.reservation > dailyCap)) {
+      const profileRuns = run.assistant ? prior.filter(item => item.assistant?.id === run.assistant?.id) : [];
+      const quotaExceeded = limits && (prior.length >= limits.tenantRuns
+        || prior.filter(item => item.actor === user).length >= limits.userRuns
+        || (limits.assistantRuns !== undefined && profileRuns.length >= limits.assistantRuns)
+        || (run.mode === 'openai' && limits.assistantSpend !== undefined
+          && profileRuns.reduce((sum,item)=>sum+item.reservation,0)+run.reservation > limits.assistantSpend));
+      if (quotaExceeded || active >= 2 || (run.mode === 'openai' && used + run.reservation > dailyCap)) {
         this.db.exec('ROLLBACK');
         return false;
       }

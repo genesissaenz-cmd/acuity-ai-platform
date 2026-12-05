@@ -15,3 +15,5 @@ Develop locally in Codex using the existing toolkit. Replit is the intended firs
 - Keep work local and fixture-only until separately authorized. Deployment, external integrations, live inference, resource provisioning and spending each require explicit approval.
 
 See [hosting and migration decision](migrations/README.md) for current implementation and release gates.
+
+The consolidated V1 local controls use synthetic server-selected identities. Identity claims from a request cannot grant organization, role, assistant, knowledge, tool or skill access. Keep the fixtures and managed deployment adapters separate. Validate behavior with local SQLite and isolated PostgreSQL tests where applicable. See [trust boundaries](docs/security.md).

@@ -7,14 +7,15 @@ import { MAX_STEPS, skillKey } from './skills.ts';
 import type { Run } from './store.ts';
 
 export type Scenario = {
-  id:string; revision:number; title:string; skill:string; task:string; expectedText:string;
+  id:string; revision:number; title:string; skill:string; task:string; expectedText:string; assistantId?:string;
   expectedTools:string[]; expectedSources:string[]; maxSteps:number; updated:string;
 };
+export type HumanReview = { reviewer:string; rubric:'source-and-scope-v1'; decision:'approved'|'changes-requested'; rationale:string; at:string };
 export type Check = { name:string; passed:boolean; detail:string };
 export type EvaluationResult = {
   id:string; scenario:Scenario; skill:string; versionDigest:string; runId:string; status:'pass'|'fail';
   actor:string; started:string; suiteId:string; checks:Check[]; duration:number; mode:'deterministic fixture';
-  trace:NonNullable<Run['trace']>; error:string|null;
+  reviews?:HumanReview[]; assistant?:{id:string;version:number}; trace:NonNullable<Run['trace']>; error:string|null;
 };
 export type EvaluationVersions = { key:string; title:string; active:boolean }[];
 // Future model-assisted assessments and human review attach separate evidence.
@@ -97,14 +98,37 @@ export class EvaluationLab {
     const expectedText = typeof raw.expectedText === 'string' ? raw.expectedText.trim().slice(0,400) : '';
     const expectedTools = list(raw.expectedTools ?? [],'expected tools');
     const expectedSources = list(raw.expectedSources ?? [],'expected sources');
+    const assistantId=raw.assistantId ? required(raw.assistantId,64,'assistant identifier') : undefined;
+    if (assistantId && !this.jobs.governance?.assistant(this.jobs.identity,assistantId)) throw new CatalogError(403,'Assistant access is not available.');
     const current = id ? this.find(id) : null;
     const scenario:Scenario = {
-      id:id ?? randomUUID(),revision:(current?.revision ?? 0)+1,title,task,skill,expectedText,expectedTools,expectedSources,maxSteps,
+      id:id ?? randomUUID(),revision:(current?.revision ?? 0)+1,title,task,skill,assistantId,expectedText,expectedTools,expectedSources,maxSteps,
       updated:new Date().toISOString()
     };
     this.db.prepare('INSERT INTO evaluation_scenarios VALUES (?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET value=excluded.value')
       .run(tenant,scenario.id,JSON.stringify(scenario));
     return scenario;
+  }
+
+  review(resultId:string,raw:Record<string,unknown>) {
+    const tenant=this.tenant;
+    const rationale=required(raw?.rationale,1000,'review rationale');
+    if (raw?.decision!=='approved' && raw?.decision!=='changes-requested') throw new CatalogError(400,'Select a review decision.');
+    const review:HumanReview={ reviewer:this.jobs.identity.user,rubric:'source-and-scope-v1',decision:raw.decision,rationale,at:new Date().toISOString() };
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row=this.db.prepare('SELECT value FROM evaluation_results WHERE tenant=? AND id=?').get(tenant,resultId);
+      if (!row) throw new CatalogError(404,'Evaluation result not found.');
+      const result:EvaluationResult=JSON.parse(String(row.value));
+      if ((result.reviews?.length ?? 0)>=20) throw new CatalogError(409,'The review history limit was reached.');
+      (result.reviews ??= []).push(review);
+      this.db.prepare('UPDATE evaluation_results SET value=? WHERE tenant=? AND id=?').run(JSON.stringify(result),tenant,resultId);
+      this.db.prepare('INSERT INTO studio_audit VALUES (?,?)').run(tenant,JSON.stringify({
+        action:'evaluation.review',target:resultId,actor:review.reviewer,time:review.at
+      }));
+      this.db.exec('COMMIT');
+      return result;
+    } catch(error) { this.db.exec('ROLLBACK'); throw error; }
   }
 
   async run(raw:unknown) {
@@ -120,8 +144,11 @@ export class EvaluationLab {
       const scenario = this.find(id);
       const selected = typeof version === 'string' ? version : scenario.skill;
       if (selected.split('@')[0] !== scenario.skill.split('@')[0]) throw new CatalogError(400,'Compare versions of the same skill.');
-      const plan = planSkills(catalog,identity,scenario.task,selected,true);
-      if (plan.some(skill => skill.approvalRequired) && !approved) throw new CatalogError(403,'This workflow requires administrator approval for this run.');
+      const assistant=this.jobs.governance?.assistant(identity,scenario.assistantId ?? null);
+      const plan = planSkills(catalog,identity,scenario.task,selected,true,skill=>!this.jobs.governance
+        || this.jobs.governance.visibleSkill(identity,skill,assistant));
+      this.jobs.governance?.authorizePlan(identity,plan,assistant);
+      if ((assistant?.approval || plan.some(skill => skill.approvalRequired)) && !approved) throw new CatalogError(403,'This workflow requires administrator approval for this run.');
       return { scenario,selected,plan };
     });
     const suiteId = randomUUID();
@@ -131,7 +158,7 @@ export class EvaluationLab {
       const readState = () => JSON.stringify([catalog.records(identity),catalog.references(identity),catalog.conversations(identity)]);
       const before = readState();
       let scheduled;
-      try { scheduled = this.jobs.schedule({ task:scenario.task,plan,approved,evaluation:true }); }
+      try { scheduled = this.jobs.schedule({ task:scenario.task,plan,approved,evaluation:true,assistantId:scenario.assistantId }); }
       catch (error) {
         if (!(error instanceof CatalogError) || error.status !== 429 || !results.length) throw error;
         deferred.push(...jobs.slice(results.length).map(item => item.scenario.id));
@@ -158,8 +185,8 @@ export class EvaluationLab {
       if (scenario.expectedText) checks.push({ name:'Expected text', passed:run.sections.some(section =>
         section.body.toLowerCase().includes(scenario.expectedText.toLowerCase())), detail:'Expected text: '+scenario.expectedText });
       const result:EvaluationResult = { id:randomUUID(),scenario,skill:selected,
-        versionDigest:createHash('sha256').update(JSON.stringify(plan)).digest('hex'),
-        runId:run.id,status:checks.every(check => check.passed) ? 'pass' : 'fail',actor:identity.user,
+        versionDigest:createHash('sha256').update(JSON.stringify(run.assistant ? [plan,run.assistant] : plan)).digest('hex'),
+        runId:run.id,assistant:run.assistant ? {id:run.assistant.id,version:run.assistant.version}:undefined,status:checks.every(check => check.passed) ? 'pass' : 'fail',actor:identity.user,
         started:run.started,suiteId,checks,duration:run.duration,mode:'deterministic fixture',trace:run.trace ?? [],error:run.error };
       this.db.prepare('INSERT INTO evaluation_results VALUES (?,?,?,?)').run(tenant,result.id,scenario.id,JSON.stringify(result));
       results.push(result);

@@ -4,11 +4,11 @@ import type { EvaluationResult, EvaluationVersions, Scenario } from '../server/e
 import { api, download, message, post } from './client.ts';
 
 type LabData = { scenarios:Scenario[]; results:EvaluationResult[]; versions:EvaluationVersions; nextCursor:string|null };
-type Editor = { id:string|null; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
-const blank:Editor = { id:null,title:'',skill:'',task:'',expectedText:'',tools:'',sources:'',maxSteps:3 };
+type Editor = { assistantId:string; id:string|null; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
+const blank:Editor = { id:null,assistantId:'',title:'',skill:'',task:'',expectedText:'',tools:'',sources:'',maxSteps:3 };
 const split = (value:string) => value.split(',').map(text => text.trim()).filter(Boolean);
 
-export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
+export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void>; assistants?:{id:string;name:string;version:number}[] }) {
   const [data,setData] = useState<LabData|null>(null);
   const [editor,setEditor] = useState<Editor|null>(null);
   const [selected,setSelected] = useState<string[]>([]);
@@ -34,7 +34,7 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
     finally { setBusy(false); }
   }
   function edit(scenario?:Scenario) {
-    setEditor(scenario ? { id:scenario.id,title:scenario.title,skill:scenario.skill,task:scenario.task,
+    setEditor(scenario ? { id:scenario.id,assistantId:scenario.assistantId ?? '',title:scenario.title,skill:scenario.skill,task:scenario.task,
       expectedText:scenario.expectedText,tools:scenario.expectedTools.join(', '),sources:scenario.expectedSources.join(', '),
       maxSteps:scenario.maxSteps } : { ...blank,skill:data?.versions[0]?.key ?? '' });
   }
@@ -42,7 +42,7 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
     event.preventDefault();
     if (!editor) return;
     void action(async () => {
-      const request = { title:editor.title,skill:editor.skill,task:editor.task,expectedText:editor.expectedText,
+      const request = { title:editor.title,skill:editor.skill,assistantId:editor.assistantId,task:editor.task,expectedText:editor.expectedText,
         expectedTools:split(editor.tools),expectedSources:split(editor.sources),maxSteps:editor.maxSteps };
       const scenario = await post<Scenario>('/api/evaluations/scenarios'+(editor.id ? '/'+editor.id : ''),request);
       setEditor(null); setSelected([scenario.id]); setCompare('');
@@ -103,6 +103,8 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
           <label>Approved skill version<select aria-label="Approved skill version" required value={editor.skill} onChange={e => setEditor({...editor,skill:e.target.value})}>
             {data?.versions.map(item => <option key={item.key} value={item.key}>{item.title} · {item.key.split('@')[1]}{item.active ? ' · Active' : ''}</option>)}</select></label>
         </div>
+        {!!assistants.length && <label>Evaluation assistant<select aria-label="Evaluation assistant" value={editor.assistantId} onChange={e=>setEditor({...editor,assistantId:e.target.value})}>
+          <option value="">Shared runtime</option>{assistants.map(item=><option key={item.id} value={item.id}>{item.name} · v{item.version}</option>)}</select></label>}
         <label>Scenario task<textarea required rows={3} maxLength={2400} value={editor.task} onChange={e => setEditor({...editor,task:e.target.value})}/></label>
         <div className="form-grid">
           <label>Expected text<input maxLength={400} value={editor.expectedText} onChange={e => setEditor({...editor,expectedText:e.target.value})}/></label>
@@ -136,12 +138,27 @@ export function EvaluationLab({ onRun }: { onRun:()=>Promise<void> }) {
       <div className="panel-head"><h2>Result details</h2><button type="button" className="secondary" onClick={() => setResultId('')}>Close details</button></div>
       <div className="section-pad stack"><div>
         <h3>{result.scenario.title}</h3>
-        <p className="muted">{result.skill} · Ran as {result.mode} · {result.duration} ms</p>
+        <p className="muted">{result.skill}{result.assistant && ' · '+result.assistant.id+' v'+result.assistant.version} · Ran as {result.mode} · {result.duration} ms</p>
       </div>
       <dl className="audit"><dt>Execution ID</dt><dd>{result.runId}</dd><dt>Plan digest</dt><dd>{result.versionDigest}</dd></dl>
       {result.error && <p className="error">{result.error}</p>}
       <div className="scroll"><table className="evaluation-checks"><thead><tr><th>Assertion</th><th>Result</th><th>Observed</th></tr></thead>
         <tbody>{result.checks.map(check => <tr key={check.name}><td>{check.name}</td><td>{check.passed ? 'Pass' : 'Fail'}</td><td>{check.detail}</td></tr>)}</tbody></table></div>
+      <section className="stack"><div><h3>Human review</h3><p className="muted">Check source accuracy, institutional scope, tool permissions and suitability for review.</p></div>
+        {(result.reviews ?? []).map(review=><div className="notice" key={review.at}>{review.decision} · {review.reviewer} · {review.rationale}</div>)}
+        <form className="form" onSubmit={event=>{
+          event.preventDefault();
+          const form=event.currentTarget;
+          const fields=new FormData(form);
+          void action(async()=>{await post('/api/evaluations/results/'+result.id+'/reviews',{
+            decision:fields.get('decision'),rationale:fields.get('rationale')
+          });await reload();form.reset();setNotice('Human review recorded.');});
+        }}>
+          <label>Review decision<select name="decision" aria-label="Review decision"><option value="approved">Approved</option><option value="changes-requested">Changes requested</option></select></label>
+          <label>Review rationale<textarea name="rationale" required maxLength={1000} rows={2}/></label>
+          <button className="secondary" type="submit" disabled={busy}>Record review</button>
+        </form>
+      </section>
       {comparisons.length > 0 && <label>Compare retained result<select aria-label="Compare retained result"
         value={comparisonResultId} onChange={event => setComparisonResultId(event.target.value)}>
         <option value="">Select another version from this scenario revision</option>
