@@ -1,11 +1,13 @@
+import { filterAsync } from './async-filter.ts';
 import { CatalogError, type Catalog } from './catalog.ts';
 import { discover, MAX_STEPS, skillKey, type Skill } from './skills.ts';
 import type { Identity } from './store.ts';
 
-export function planSkills(catalog:Catalog, identity:Identity, task:string, selection:string, evaluation=false, eligible:(skill:Skill)=>boolean = () => true) {
-  const available = (evaluation ? catalog.records(identity).flatMap(record => record.versions
+export async function planSkills(catalog:Catalog, identity:Identity, task:string, selection:string, evaluation=false, eligible:(skill:Skill)=>boolean|Promise<boolean> = () => true) {
+  const candidates = evaluation ? (await catalog.records(identity)).flatMap(record => record.versions
     .filter(version => version.status === 'approved').map(version => catalog.asSkill(version)))
-    .filter(skill => skill.metadata.roles.split(', ').includes(identity.role)) : catalog.snapshot(identity)).filter(eligible);
+    .filter(skill => skill.metadata.roles.split(', ').includes(identity.role)) : await catalog.snapshot(identity);
+  const available=await filterAsync(candidates,eligible);
   const roots = selection === 'auto' ? discover(available,task) : available.filter(skill =>
     selection === skillKey(skill) || (!evaluation && selection === skill.name));
   if (!roots.length) {

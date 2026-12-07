@@ -1,3 +1,5 @@
+import { lifecycleMigration } from './lifecycle-migration.ts';
+import { collectionLimitsMigration } from './collection-limits-migration.ts';
 import type { DatabaseSync } from 'node:sqlite';
 
 const migrations = [
@@ -47,7 +49,9 @@ const migrations = [
     CREATE TABLE IF NOT EXISTS execution_cancellations (
       tenant TEXT NOT NULL, actor TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (tenant,actor,id)
     );
-  ` }
+  ` },
+  lifecycleMigration,
+  collectionLimitsMigration
 ];
 
 export function migrateSqlite(db:DatabaseSync) {

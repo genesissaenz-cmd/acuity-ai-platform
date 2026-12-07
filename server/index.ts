@@ -1,48 +1,61 @@
-import { fixtureConfig } from './config.ts';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createApp, demoIdentity } from './app.ts';
+import { fixtureConfig } from './config.ts';
+import { PostgresDatabase } from './db/postgres-database.ts';
+import { stdoutDiagnostics, telemetry } from './observability.ts';
 import { fixture } from './provider.ts';
 import { loadSkills } from './skills.ts';
-import { PostgresDatabase } from './db/postgres-bridge.ts';
 import { Store } from './store.ts';
 
-const { host,port,databasePath:path } = fixtureConfig(process.env);
-const provider = fixture;
+const { host,port,databasePath:path }=fixtureConfig(process.env);
+const log=telemetry(stdoutDiagnostics);
 process.umask(0o077);
 const backend=process.env.ACUITY_STORAGE ?? 'sqlite';
 if (backend!=='sqlite' && backend!=='postgres') throw new Error('Choose sqlite or postgres storage.');
 let store:Store;
 if (backend==='postgres') {
-  store=new Store(new PostgresDatabase(process.env.DATABASE_URL));
+  store=new Store(await PostgresDatabase.open(process.env.DATABASE_URL,{
+    ...PostgresDatabase.settings(process.env),diagnostic:event=>log.emit('warn',event)
+  }));
 } else {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  mkdirSync(dirname(path),{recursive:true,mode:0o700});
   store=new Store(path);
-  chmodSync(path, 0o600);
+  chmodSync(path,0o600);
 }
-store.seed(demoIdentity.tenant);
-const identity = {...demoIdentity,tenant:process.env.ACUITY_FIXTURE_TENANT ?? demoIdentity.tenant,
-  user:process.env.ACUITY_FIXTURE_USER ?? demoIdentity.user };
-const server=createApp(store, loadSkills(), provider,identity,process.env,true).listen(port, host, () => {
-  store.recover(true);
-  console.log('Acuity AI Sandbox V1.2 · http://' + host + ':' + port + ' · ' + provider.mode+' · '+backend);
+await store.seed(demoIdentity.tenant);
+await store.recover(true);
+const identity={...demoIdentity,tenant:process.env.ACUITY_FIXTURE_TENANT ?? demoIdentity.tenant,
+  user:process.env.ACUITY_FIXTURE_USER ?? demoIdentity.user};
+const app=createApp(store,loadSkills(),fixture,identity,process.env,true,undefined,stdoutDiagnostics);
+const server=app.listen(port,host,()=>log.emit('info','server_listening',{backend}));
+server.requestTimeout=15_000;
+server.headersTimeout=10_000;
+let stopping=false;
+let timer:ReturnType<typeof setTimeout>|undefined;
+let recovery:Promise<unknown>|undefined;
+function scheduleRecovery() {
+  if (stopping) return;
+  timer=setTimeout(()=>{
+    recovery=store.recover().then(count=>{
+      if (count) log.emit('warn','executions_recovered',{recovered:count});
+    }).catch(()=>log.emit('error','execution_recovery_unavailable')).finally(scheduleRecovery);
+  },15_000).unref();
+}
+scheduleRecovery();
+async function shutdown() {
+  if (stopping) return;
+  stopping=true;
+  clearTimeout(timer);
+  const closed=new Promise<void>(resolve=>server.close(()=>resolve()));
+  const deadline=setTimeout(()=>server.closeAllConnections(),5_000).unref();
+  await closed;
+  clearTimeout(deadline);
+  await app.locals.stopJobs();
+  await recovery;
+  await store.db.close();
+  log.emit('info','server_stopped',{backend});
+}
+for (const signal of ['SIGINT','SIGTERM'] as const) process.once(signal,()=>{
+  void shutdown().catch(()=>{log.emit('error','shutdown_failed');process.exitCode=1;});
 });
-
-const recovery=setInterval(()=>{
-  try { store.recover(); }
-  catch { console.error(JSON.stringify({level:'error',event:'execution_recovery_unavailable'})); }
-},15_000);
-recovery.unref();
-
-function shutdown() {
-  clearInterval(recovery);
-  server.close(()=>{
-    store.db.close();
-    process.exit(0);
-  });
-  setTimeout(()=>{
-    server.closeAllConnections();
-  },5_000).unref();
-}
-process.once('SIGINT',shutdown);
-process.once('SIGTERM',shutdown);

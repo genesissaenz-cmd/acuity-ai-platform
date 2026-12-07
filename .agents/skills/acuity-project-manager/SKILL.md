@@ -15,3 +15,5 @@ Use the consolidated V1 project record to prioritize complete fixture workflows 
 Record release evidence for the actual HTTP application on both database engines, a fresh checkout, and denied operations. Keep release readiness separate from authorization to transfer, connect, or deploy.
 
 For security and release audits, record evidence and residual risk by boundary. Verify identity provenance, tenant and actor negatives, stale-policy denial, execution races and recovery on the real application. Use public metadata only for dependency advisory refreshes. Record separate decisions for private source transfer and a hosted pilot, with unresolved gates explicit in PROJECT.md.
+
+For commercial hardening, verify transaction ownership, queue bounds, asynchronous authorization, lifecycle confirmation and provenance erasure through actual HTTP routes. Keep owner approvals, backup expiry and managed infrastructure evidence explicit in the closeout record.

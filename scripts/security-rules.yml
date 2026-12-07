@@ -1,0 +1,39 @@
+rules:
+  - id: acuity-server-network-dispatch
+    languages: [typescript, javascript]
+    message: Server network dispatch requires a separately reviewed adapter and egress policy.
+    severity: ERROR
+    paths:
+      include: [/server/]
+    pattern-either:
+      - pattern: fetch(...)
+      - pattern: globalThis.fetch(...)
+      - pattern: require("node:https")
+      - pattern: require("node:http")
+      - pattern: import {request as $REQUEST} from "node:https"
+      - pattern: import {request as $REQUEST} from "node:http"
+  - id: acuity-runtime-dynamic-code
+    languages: [typescript, javascript]
+    message: Keep executable code and process launches outside the application runtime.
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: require("node:child_process")
+      - pattern: import $METHOD from "node:child_process"
+      - pattern: import { $METHOD } from "node:child_process"
+      - pattern: import * as $MODULE from "node:child_process"
+  - id: acuity-browser-raw-html
+    languages: [typescript, javascript]
+    message: Render generated content as text with escaped React interpolation.
+    severity: ERROR
+    pattern-either:
+      - pattern: $TARGET.innerHTML = $VALUE
+      - pattern: $TARGET.outerHTML = $VALUE
+      - pattern: $TARGET.insertAdjacentHTML(...)
+      - pattern-regex: '\bdangerouslySetInnerHTML\s*='
+  - id: acuity-unrestricted-proxy-trust
+    languages: [typescript, javascript]
+    message: Proxy trust needs an explicit hosting boundary before installation.
+    severity: ERROR
+    pattern: $APP.set("trust proxy", true)

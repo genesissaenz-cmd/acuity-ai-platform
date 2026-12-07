@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Download, FlaskConical, Plus } from 'lucide-react';
 import type { EvaluationResult, EvaluationVersions, Scenario } from '../server/evaluation.ts';
 import { api, download, message, post } from './client.ts';
+import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
 
 type LabData = { scenarios:Scenario[]; results:EvaluationResult[]; versions:EvaluationVersions; nextCursor:string|null };
 type Editor = { workflow:boolean; forbiddenTools:string; assistantId:string; id:string|null; revision?:number; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
@@ -20,12 +21,15 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
-  async function reload(filter = historyFilter, before?:string) {
-    const query = new URLSearchParams();
-    if (filter) query.set('scenario',filter);
-    if (before) query.set('before',before);
-    const page = await api<LabData>('/api/evaluations?'+query);
-    setData(current => before && current ? { ...page,results:[...current.results,...page.results] } : page);
+  const scenariosPage=useCollectionPage<Scenario>('/api/evaluations/scenarios',Boolean(data));
+  const resultsPage=useCollectionPage<EvaluationResult>('/api/evaluations/results'+
+    (historyFilter?'?'+new URLSearchParams({scenario:historyFilter}):''),Boolean(data));
+  const scenarios=scenariosPage.items ?? (scenariosPage.firstPage ? data?.scenarios : []) ?? [];
+  const history=resultsPage.items ?? (!historyFilter && resultsPage.firstPage ? data?.results : []) ?? [];
+  async function reload() {
+    setData(await api<LabData>('/api/evaluations'));
+    scenariosPage.first();
+    resultsPage.first();
   }
   useEffect(() => { void reload().catch(failure => setError(message(failure))); },[]);
   async function action(work:()=>Promise<void>) {
@@ -59,15 +63,14 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
       });
       setResultId(results[0]?.id ?? '');
       setHistoryFilter('');
-      await reload('');
+      await reload();
       await onRun();
       setNotice(results.length+' '+(results.length === 1 ? 'evaluation' : 'evaluations')+' recorded.'+(deferred.length ? ' '+deferred.length+' deferred by the execution limit.' : ''));
     });
   }
-  const scenario = selected.length === 1 ? data?.scenarios.find(item => item.id === selected[0]) : undefined;
+  const scenario = selected.length === 1 ? scenarios.find(item=>item.id===selected[0]) : undefined;
   const comparable = data?.versions.filter(item => item.key.split('@')[0] === scenario?.skill.split('@')[0] && item.key !== scenario?.skill) ?? [];
-  const result = data?.results.find(item => item.id === resultId);
-  const history = data?.results ?? [];
+  const result = history.find(item => item.id === resultId);
   const comparisons = result ? history.filter(candidate => candidate.scenario.id === result.scenario.id
     && candidate.scenario.revision === result.scenario.revision && candidate.skill !== result.skill) : [];
   const comparisonResult = comparisons.find(candidate => candidate.id === comparisonResultId);
@@ -81,15 +84,16 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
         const result=await post<{added:number}>('/api/evaluations/marketing-pilot');
         await reload();setNotice(result.added+' pilot scenarios added.');
       })}>Install marketing pilot scenarios</button></div>
-      {data?.scenarios.length ? <div className="scroll"><table className="scenario-table"><thead><tr><th>Select</th><th>Scenario</th><th>Skill version</th><th>Step limit</th></tr></thead>
-        <tbody>{data.scenarios.map(item => <tr key={item.id}>
+      {scenarios.length ? <div className="scroll"><table className="scenario-table"><thead><tr><th>Select</th><th>Scenario</th><th>Skill version</th><th>Step limit</th></tr></thead>
+        <tbody>{scenarios.map(item => <tr key={item.id}>
           <td><input className="eval-checkbox" type="checkbox" disabled={busy} aria-label={'Select '+item.title}
             checked={selected.includes(item.id)} onChange={event => { setCompare('');setSelected(event.target.checked ? [...selected,item.id] : selected.filter(id => id !== item.id)); }}/></td>
           <td><button type="button" className="task-link" onClick={() => edit(item)}>{item.title}</button><small>Revision {item.revision}</small></td>
           <td>{item.skill}</td><td>{item.maxSteps}</td>
         </tr>)}</tbody></table></div>
       : <p className="section-pad muted">{data ? 'Create a scenario for an approved skill version.' : 'Loading evaluations…'}</p>}
-      {data?.scenarios.length ? <div className="section-pad evaluation-actions">
+      <CollectionNavigation {...scenariosPage}/>
+      {selected.length > 0 || scenarios.length ? <div className="section-pad evaluation-actions">
         <label className="check"><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)}/> Approve gated fixture steps for this run</label>
         <div className="actions"><button type="button" className="primary" disabled={!selected.length || selected.length > 10 || busy}
           onClick={() => void run(false)}><FlaskConical size={15}/>{selected.length > 1 ? 'Run selected suite' : 'Run selected scenario'}</button>
@@ -128,8 +132,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
         onChange={event => {
           const value = event.target.value;
           setHistoryFilter(value); setResultId('');
-          void action(() => reload(value));
-        }}><option value="">All scenarios</option>{data?.scenarios.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label></div>
+        }}><option value="">All scenarios</option>{scenarios.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label></div>
       {history.length ? <div className="scroll"><table className="evaluation-history"><thead><tr><th>Scenario</th><th>Version evaluated</th><th>Assertions</th><th>Run at</th></tr></thead>
         <tbody>{history.map(item => <tr key={item.id}>
           <td><button className="task-link" type="button" onClick={() => { setResultId(item.id); setComparisonResultId(''); }}>{item.scenario.title}</button><small>Scenario revision {item.scenario.revision}</small></td>
@@ -137,8 +140,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
           <td>{new Date(item.started).toLocaleString()}</td>
         </tr>)}</tbody></table></div>
       : <p className="section-pad muted">{historyFilter ? 'No results for this scenario.' : 'Run a scenario to record its deterministic assertions.'}</p>}
-      {data?.nextCursor && <div className="section-pad"><button className="secondary" type="button" disabled={busy}
-        onClick={() => void action(() => reload(historyFilter,data.nextCursor!))}>Load older results</button></div>}
+      <CollectionNavigation {...resultsPage} firstLabel="Latest results" nextLabel="Load older results"/>
     </section>
     {result && <section className="panel">
       <div className="panel-head"><h2>Result details</h2><button type="button" className="secondary" onClick={() => setResultId('')}>Close details</button></div>

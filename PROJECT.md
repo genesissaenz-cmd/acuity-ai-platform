@@ -146,3 +146,9 @@ The prioritized backlog is:
 2. Replace synchronous PostgreSQL bridge calls with asynchronous, bounded, transaction-affine repository operations. Validate pool behavior, database role separation and migration/restore against disposable databases before managed infrastructure.
 3. Validate managed identity and session revocation, HTTPS ingress, production tenant and field isolation, rate limiting, monitoring and security log custody. Set approved retention and deletion rules.
 4. Authorize provider, model and spending separately. Validate egress constraints, provider response and estimated versus billed usage, live evaluation and human review for consequential actions. Preserve the fixture and test modes.
+
+## Security closeout and commercial infrastructure hardening
+
+Continued from `04a34e5`. Application repositories now use asynchronous storage, a bounded PostgreSQL pool and connection-scoped tenant transactions. The blocking PostgreSQL worker bridge is removed. SQLite shares the same service logic through a serialized asynchronous adapter. Added signed scoped collection cursors, durable mutation quotas, request backpressure, explicit lifecycle confirmation and retention configuration, bounded institutional exports, offboarding tombstones, correlation logs, diagnostics and connection recovery checks.
+
+See [security closeout](docs/security-closeout.md) for findings AC-01 through AC-12, actual performance conditions, license and analysis records, and release gates. Private transfer continues to require owner confidentiality, branding, framework, license and author metadata approval. Hosted identity, ingress, database service permissions and TLS, backup expiry and restore, monitoring custody, sensitive-data policy and separately authorized live providers remain open.

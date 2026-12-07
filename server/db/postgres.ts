@@ -102,7 +102,7 @@ export class PostgresExecutionRepository implements ExecutionRepository {
   async reserve({tenant,user}:Identity,run:Run,dailyCap:number,limits?:AdmissionLimits):Promise<boolean|Run> {
     return pgTransaction(this.pool,async client => {
       // Coordinate with the HTTP store when validating a transferred database.
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('acuity:http-write',0))");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('acuity:tenant:' || $1,0))",[tenant]);
       const duplicate = (await client.query<StoredRun>(
         'SELECT payload FROM executions WHERE tenant=$1 AND actor=$2 AND id=$3',[tenant,user,run.id]
       )).rows[0];

@@ -1,0 +1,61 @@
+name: Manual security verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres@sha256:d755a91aff87574a57060f86ecc0d55f83ccb51ceec6ec6f904c1210d018d998 # PostgreSQL 16.16, linux/amd64
+        env:
+          POSTGRES_DB: acuity_fixture
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: local
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d acuity_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      ACUITY_MODE: fixture
+      OPENAI_API_KEY: ''
+      PW_CHANNEL: bundled
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.23.0
+          package-manager-cache: false
+      - name: Install locked dependencies with package scripts disabled
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the lockfile-selected Chromium revision
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Build and verify SQLite
+        run: npm run verify
+      - name: Verify PostgreSQL migrations and concurrency
+        env:
+          ACUITY_LOCAL_POSTGRES_URL: postgresql://fixture:local@127.0.0.1:5432/acuity_fixture
+        run: npm run test:postgres
+      - name: Verify PostgreSQL through the HTTP application
+        env:
+          ACUITY_BROWSER_POSTGRES_URL: postgresql://fixture:local@127.0.0.1:5432/acuity_fixture
+        run: npm run test:browser
+      - name: Verify history, license inventory and public advisory metadata
+        run: |
+          npm run security:inventory
+          node scripts/dependency-licenses.mjs --check
+          npm run security:advisories
+      - name: Run Semgrep Community Edition without network access
+        run: sh scripts/static-security.sh

@@ -3,7 +3,7 @@ import type { Skill } from './skills.ts';
 import type { Identity } from './store.ts';
 import { type Catalog, type Reference, CatalogError, tools } from './catalog.ts';
 
-export function lookup(catalog:Catalog, identity:Identity, skill:Skill, query:string, approved?:Reference[]) {
+export async function lookup(catalog:Catalog, identity:Identity, skill:Skill, query:string, approved?:Reference[]) {
   const references:Source[] = [];
   const invoked:string[] = [];
   const terms = query.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
@@ -19,7 +19,7 @@ export function lookup(catalog:Catalog, identity:Identity, skill:Skill, query:st
     }
     if (tool.id !== 'knowledge.lookup') continue;
     const selected = new Set(skill.sourceIds ?? []);
-    const matches = (approved ?? catalog.approved(identity)).filter(source =>
+    const matches = (approved ?? (await catalog.approved(identity))).filter(source =>
       selected.size ? selected.has(source.id) : source.domain === skill.metadata.domain)
       .filter(source => source.id !== 'demo-territory' || mentionsNorthbridge)
       .map(source => ({ source, score:terms.filter(term => (source.title+' '+source.body).toLowerCase().includes(term)).length }))

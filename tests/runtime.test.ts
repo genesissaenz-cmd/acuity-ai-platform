@@ -33,8 +33,8 @@ test('loads three versioned packages and discovers skills in workflow order', ()
 test('executes a combined task, attributes synthetic evidence, and persists scoped history and follow-ups', async t => {
   const path = pathForTest(t);
   const store = new Store(path);
-  t.after(() => store.db.close());
-  store.seed(demoIdentity.tenant);
+  t.after(async () => (await store.db.close()));
+  (await store.seed(demoIdentity.tenant));
   const api = await serve(t, store);
   const response = await api.post({ task:'Research Northbridge territory and plan a campaign with email copy', selection:'auto' });
   assert.equal(response.status, 201);
@@ -46,11 +46,11 @@ test('executes a combined task, attributes synthetic evidence, and persists scop
   assert.deepEqual(run.usage, []);
   assert.equal(run.reservation, 0);
   const reopened = new Store(path);
-  assert.equal(reopened.get(demoIdentity, run.id)?.status, 'completed');
-  assert.equal(reopened.get({ ...demoIdentity, user:'different-user' }, run.id), null);
-  assert.equal(reopened.get({ ...demoIdentity, tenant:'other-institution' }, run.id), null);
-  assert.equal(reopened.knowledge({ ...demoIdentity, tenant:'other-institution' }).length, 0);
-  reopened.db.close();
+  assert.equal((await reopened.get(demoIdentity, run.id))?.status, 'completed');
+  assert.equal((await reopened.get({ ...demoIdentity, user:'different-user' }, run.id)), null);
+  assert.equal((await reopened.get({ ...demoIdentity, tenant:'other-institution' }, run.id)), null);
+  assert.equal((await reopened.knowledge({ ...demoIdentity, tenant:'other-institution' })).length, 0);
+  (await reopened.db.close());
   const child = await api.post({ task:'Draft a second email', selection:'content-development', parentId:run.id });
   assert.equal((await child.json()).parentId, run.id);
   const other = await serve(t, store, fixture, { ...demoIdentity, tenant:'other-institution' });
@@ -59,7 +59,7 @@ test('executes a combined task, attributes synthetic evidence, and persists scop
 });
 test('validates requests, denies cross-origin writes and enforces roles', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const api = await serve(t, store);
   assert.equal((await api.post({ task:' ', selection:'auto' })).status, 400);
   assert.equal((await api.post({ task:'hello', selection:'arbitrary-script' })).status, 400);
@@ -71,7 +71,7 @@ test('validates requests, denies cross-origin writes and enforces roles', async 
 test('OpenAI adapter isolates the server key, records returned usage, and filters invented source IDs', async t => {
   const sentinel = 'test-key-must-never-reach-browser';
   const provider = createProvider({ ACUITY_MODE:'openai', OPENAI_API_KEY:sentinel, ACUITY_DAILY_USD:'1' }, async (url, init) => {
-    assert.equal(url, 'https://api.openai.com/v1/responses');
+    assert.equal(url, 'https://api.openai.com.acuity-mock.invalid/v1/responses');
     assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer ' + sentinel);
     const body = JSON.parse(String(init?.body));
     assert.equal(body.store, false);
@@ -81,8 +81,8 @@ test('OpenAI adapter isolates the server key, records returned usage, and filter
       output:[{ type:'message', content:[{ type:'output_text', text:JSON.stringify({ body:'Review-ready draft.', sourceIds:['demo-policy','made-up'] }) }] }] });
   });
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
-  store.seed(demoIdentity.tenant);
+  t.after(async () => (await store.db.close()));
+  (await store.seed(demoIdentity.tenant));
   const api = await serve(t, store, provider);
   const response = await api.post({ task:'Draft an email', selection:'auto' });
   const run: Run = await response.json();
@@ -93,7 +93,7 @@ test('OpenAI adapter isolates the server key, records returned usage, and filter
 });
 test('records sanitized provider failures and retains a conservative budget reservation', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const provider: Provider = { mode:'openai', model:'test', dailyCap:0.02, reservation:0.02,
     async run() { throw new Error('sensitive provider failure'); } };
   const api = await serve(t, store, provider);
@@ -106,7 +106,7 @@ test('records sanitized provider failures and retains a conservative budget rese
 });
 test('concurrent executions reserve budget before any provider work completes', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const releases = Promise.withResolvers<void>();
   const entered = Promise.withResolvers<void>();
   const provider: Provider = { mode:'openai', model:'test', dailyCap:0.02, reservation:0.02,
@@ -121,7 +121,7 @@ test('concurrent executions reserve budget before any provider work completes', 
 
 test('admin-only draft lifecycle, version rollback, approved references and tool traces', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const api = await serve(t,store);
   const call = (path:string, body:Record<string,unknown> = {}) => api.postTo(path,body);
   const asset = await (await call('/api/references',{ title:'Outreach rules', provenance:'Synthetic test', domain:'Parent',
@@ -169,7 +169,7 @@ test('admin-only draft lifecycle, version rollback, approved references and tool
 
 test('persistent conversation context, duplicate requests and access boundaries', async t => {
   const store = new Store(pathForTest(t));
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const api = await serve(t,store);
   const convo = await (await api.postTo('/api/conversations',{ title:'First planning session' })).json();
   await api.postTo('/api/conversations/'+convo.id+'/rename',{ title:'Updated plan' });
@@ -192,7 +192,7 @@ test('persistent conversation context, duplicate requests and access boundaries'
 
 test('interrupted executions can be cancelled and repeated request IDs do not execute again', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const entered = Promise.withResolvers<void>();
   const provider:Provider = { ...fixture,async run({ signal }) {
     entered.resolve();
@@ -210,7 +210,7 @@ test('interrupted executions can be cancelled and repeated request IDs do not ex
   const run = await (await pending).json();
   assert.equal(run.status,'cancelled');
   assert.equal(run.trace[0].status,'cancelled');
-  assert.equal(store.list(demoIdentity).length,1);
+  assert.equal((await store.list(demoIdentity)).length,1);
 });
 
 test('offline adapter is fail-closed and rejects missing credentials without transport use', () => {
@@ -269,7 +269,7 @@ async function publish(api:Awaited<ReturnType<typeof serve>>, id:string, definit
 
 test('data-driven dependency plan, approval gate and immutable execution snapshot', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const api = await serve(t,store);
   const marketer = await serve(t,store,fixture,{ ...demoIdentity,user:'synthetic-marketer',role:'marketer' });
   const skill = { ...complianceDraft,dependencies:['territory-intelligence@1.0.0'],approvalRequired:true };
@@ -297,8 +297,8 @@ test('data-driven dependency plan, approval gate and immutable execution snapsho
 
 test('background job deduplication and partial failure traces preserve successful steps', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
-  store.seed(demoIdentity.tenant);
+  t.after(async () => (await store.db.close()));
+  (await store.seed(demoIdentity.tenant));
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const provider:Provider = { ...fixture,async run(context) {
@@ -319,7 +319,7 @@ test('background job deduplication and partial failure traces preserve successfu
     const inProgress:Run = await (await api.post(body)).json();
     assert.equal(inProgress.status,'running');
     assert.equal(inProgress.sections.length,1);
-    assert.equal(store.list(demoIdentity).length,1);
+    assert.equal((await store.list(demoIdentity)).length,1);
   } finally { release.resolve(); }
   let result:Run;
   do {
@@ -336,9 +336,9 @@ test('background job deduplication and partial failure traces preserve successfu
 test('evaluation suites persist version-pinned outcomes, failures and tenant/role boundaries', async t => {
   const dbPath = pathForTest(t);
   const store = new Store(dbPath);
-  t.after(() => store.db.close());
-  store.seed(demoIdentity.tenant);
-  store.seed('synthetic-second-institution');
+  t.after(async () => (await store.db.close()));
+  (await store.seed(demoIdentity.tenant));
+  (await store.seed('synthetic-second-institution'));
   const api = await serve(t,store);
   const role = await serve(t,store,fixture,{ ...demoIdentity,user:'non-admin',role:'marketer' });
   const other = await serve(t,store,fixture,{ ...demoIdentity,tenant:'synthetic-second-institution',user:'second-admin' });
@@ -362,7 +362,7 @@ test('evaluation suites persist version-pinned outcomes, failures and tenant/rol
   assert.notEqual(comparison.results[0].versionDigest,suite.results[0].versionDigest);
   assert.equal((await api.postTo('/api/evaluations/scenarios/'+pass.id,{ ...definition,title:'Updated expectation' })).status,200);
   const secondStore = new Store(dbPath);
-  t.after(() => secondStore.db.close());
+  t.after(async () => (await secondStore.db.close()));
   const restarted = await serve(t,secondStore);
   const saved = await (await restarted.get('/api/evaluations')).json();
   assert.equal(saved.results.length,3);
@@ -372,7 +372,7 @@ test('evaluation suites persist version-pinned outcomes, failures and tenant/rol
 
 test('context is bounded and isolated between conversations and institutions', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const otherIdentity = { ...demoIdentity,tenant:'synthetic-school-b',user:'synthetic-user-b' };
   const initial = await serve(t,store);
   const other = await serve(t,store,fixture,otherIdentity);
@@ -407,26 +407,26 @@ test('timeout and startup recovery retain bounded terminal states',async t => {
   const { Catalog } = await import('../server/catalog.ts');
   const { execute } = await import('../server/runtime.ts');
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const catalog = new Catalog(store.db,skills);
   const provider:Provider = { ...fixture,async run() { return new Promise(() => {}); } };
   const queued:Run = { id:'timeout',task:'Draft email',parentId:null,status:'queued',skills:['content-development'],invoked:[],tools:[],sources:[],
     sections:[],usage:[],started:new Date().toISOString(),duration:0,error:null,mode:'fixture',reservation:0,plan:[skills[2]],trace:[] };
-  assert.equal(store.reserve(demoIdentity,queued,0),true);
+  assert.equal((await store.reserve(demoIdentity,queued,0)),true);
   await execute(queued,null,demoIdentity,catalog,store,provider,new AbortController().signal,12);
-  assert.equal(store.get(demoIdentity,queued.id)?.status,'failed');
-  assert.match(store.get(demoIdentity,queued.id)?.error ?? '',/time limit/);
+  assert.equal((await store.get(demoIdentity,queued.id))?.status,'failed');
+  assert.match((await store.get(demoIdentity,queued.id))?.error ?? '',/time limit/);
   const orphan:Run = { ...queued,id:'orphaned',status:'queued',reservation:0.03,error:null };
-  assert.equal(store.reserve(demoIdentity,orphan,0),true);
-  store.recover(true);
-  assert.equal(store.get(demoIdentity,orphan.id)?.reservation,0);
-  assert.equal(store.update(demoIdentity,{...orphan,status:'completed'}),false);
-  assert.match(store.get(demoIdentity,orphan.id)?.error ?? '',/interrupted/);
+  assert.equal((await store.reserve(demoIdentity,orphan,0)),true);
+  (await store.recover(true));
+  assert.equal((await store.get(demoIdentity,orphan.id))?.reservation,0);
+  assert.equal((await store.update(demoIdentity,{...orphan,status:'completed'})),false);
+  assert.match((await store.get(demoIdentity,orphan.id))?.error ?? '',/interrupted/);
 });
 
 test('failures at the first and last workflow steps retain exactly the completed prefix',async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   for (const failAt of [1,3]) {
     let calls = 0;
     const provider:Provider = { ...fixture,async run(context) {
@@ -454,14 +454,14 @@ test('SQLite migration adopts legacy records and is recorded once across reopen'
   legacy.close();
   const store = new Store(path);
   const api = await serve(t,store);
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const result = await (await api.get('/api/conversations/legacy')).json();
   assert.equal(result.conversation.title,'Previous local conversation');
   const reopened = new Store(path);
   try {
-    assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get()?.total,3);
-    assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM conversations').get()?.total,1);
-  } finally { reopened.db.close(); }
+    assert.equal((await reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get())?.total,5);
+    assert.equal((await reopened.db.prepare('SELECT count(*) AS total FROM conversations').get())?.total,1);
+  } finally { (await reopened.db.close()); }
 });
 
 test('environment configuration remains fail-closed and custom endpoints use only the mock transport', async () => {
@@ -485,23 +485,23 @@ test('admitted runs pin prior turns and reference revisions before dispatch', as
   const { Catalog } = await import('../server/catalog.ts');
   const { Jobs } = await import('../server/jobs.ts');
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const catalog = new Catalog(store.db,skills);
-  const conversation = catalog.saveConversation(demoIdentity,null,'Planning');
+  const conversation = (await catalog.saveConversation(demoIdentity,null,'Planning'));
   const baseJobs = new Jobs(store,catalog,demoIdentity,fixture);
-  const prior = await baseJobs.schedule({task:'First topic',plan:[skills[1]],conversationId:conversation.id}).done;
-  const reference = catalog.saveReference(demoIdentity,null,{title:'Northbridge guide',domain:'Marketing',provenance:'Synthetic',body:'INITIAL_MARKER'});
-  catalog.approveReference(demoIdentity,reference.id,1);
+  const prior = await (await baseJobs.schedule({task:'First topic',plan:[skills[1]],conversationId:conversation.id})).done;
+  const reference = (await catalog.saveReference(demoIdentity,null,{title:'Northbridge guide',domain:'Marketing',provenance:'Synthetic',body:'INITIAL_MARKER'}));
+  (await catalog.approveReference(demoIdentity,reference.id,1));
   let seen:Parameters<Provider['run']>[0]|undefined;
   const provider:Provider = {...fixture,async run(context) { seen=context; return fixture.run(context); }};
   const jobs = new Jobs(store,catalog,demoIdentity,provider);
   const chosen = {...skills[1],sourceIds:[reference.id]};
-  const admitted = jobs.schedule({task:'Review Northbridge guide',plan:[chosen],conversationId:conversation.id});
-  const next = catalog.saveReference(demoIdentity,reference.id,{title:'Northbridge guide',domain:'Marketing',provenance:'Synthetic',body:'LATER_MARKER'});
-  catalog.approveReference(demoIdentity,reference.id,next.version);
+  const admitted = (await jobs.schedule({task:'Review Northbridge guide',plan:[chosen],conversationId:conversation.id}));
+  const next = (await catalog.saveReference(demoIdentity,reference.id,{title:'Northbridge guide',domain:'Marketing',provenance:'Synthetic',body:'LATER_MARKER'}));
+  (await catalog.approveReference(demoIdentity,reference.id,next.version));
   const alternate:Run = {...prior,id:'later-completion',status:'queued',task:'UNRELATED_LATER_COMPLETION',started:new Date().toISOString()};
-  assert.equal(store.reserve(demoIdentity,alternate,0),true);
-  assert.equal(store.update(demoIdentity,{...alternate,status:'completed'}),true);
+  assert.equal((await store.reserve(demoIdentity,alternate,0)),true);
+  assert.equal((await store.update(demoIdentity,{...alternate,status:'completed'})),true);
   const result = await admitted.done;
   assert.deepEqual(result.contextTurns,[prior.id]);
   assert.match(seen?.history ?? '',/First topic/);
@@ -512,16 +512,16 @@ test('admitted runs pin prior turns and reference revisions before dispatch', as
 
 test('evaluation history pages keep a stable cursor and isolate tenants and roles', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const api = await serve(t,store);
   const other = await serve(t,store,fixture,{...demoIdentity,tenant:'second-institution'});
   const member = await serve(t,store,fixture,{...demoIdentity,user:'member',role:'marketer'});
   const insert = store.db.prepare('INSERT INTO evaluation_results VALUES (?, ?, ?, ?)');
-  for (let n=1;n<=104;n++) insert.run(demoIdentity.tenant,String(n),'example',JSON.stringify({id:String(n)}));
-  insert.run('second-institution','secret','example',JSON.stringify({id:'secret'}));
+  for (let n=1;n<=104;n++) await insert.run(demoIdentity.tenant,String(n),'example',JSON.stringify({id:String(n)}));
+  await insert.run('second-institution','secret','example',JSON.stringify({id:'secret'}));
   const first = await (await api.get('/api/evaluations?scenario=example')).json();
   assert.equal(first.results.length,100);
-  insert.run(demoIdentity.tenant,'new','example',JSON.stringify({id:'new'}));
+  await insert.run(demoIdentity.tenant,'new','example',JSON.stringify({id:'new'}));
   const query = '/api/evaluations?scenario=example&before='+first.nextCursor;
   const second = await (await api.get(query)).json();
   assert.deepEqual(second.results.map((entry:{id:string})=>entry.id),['4','3','2','1']);
@@ -533,7 +533,7 @@ test('evaluation history pages keep a stable cursor and isolate tenants and role
 
 test('usage in execution history stays inside the tenant and actor boundary', async t => {
   const store = new Store(':memory:');
-  t.after(() => store.db.close());
+  t.after(async () => (await store.db.close()));
   const issuer = { ...demoIdentity,user:'metered-operator' };
   const provider:Provider = { ...fixture,mode:'openai',reservation:0.01,dailyCap:1,async run(context) {
     const result = await fixture.run(context);

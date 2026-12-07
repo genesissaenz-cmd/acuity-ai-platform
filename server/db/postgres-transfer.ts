@@ -4,6 +4,7 @@ import { pgTransaction } from './postgres.ts';
 
 const tables = [
   { name:'institutions',columns:['id','value'] },
+  { name:'lifecycle_policies',columns:['tenant','value'] },
   { name:'institution_members',columns:['tenant','id','value'] },
   { name:'assistant_profiles',columns:['tenant','id','value'] },
   { name:'marketing_workflows',columns:['tenant','id','revision','value'] },
@@ -24,7 +25,7 @@ export async function transferSqliteFixtures(sourcePath:string,pool:Pool) {
     source.exec('BEGIN');
     const names = source.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()
       .map(row => String(row.name)).filter(name => name !== 'acuity_schema_migrations');
-    const unknown = names.filter(name => !tables.some(table => table.name === name));
+    const unknown = names.filter(name => name!=='request_quotas' && !tables.some(table => table.name === name));
     if (unknown.length) throw new Error('Source has tables without a PostgreSQL transfer mapping: '+unknown.join(', '));
     return await pgTransaction(pool,async client => {
       // Lock every mapped target table before checking that the destination is empty.

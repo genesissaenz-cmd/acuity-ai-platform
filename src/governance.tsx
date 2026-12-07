@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Assistant, Member, Organization } from '../server/governance.ts';
 import { api, message, post } from './client.ts';
+import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
+import { InstitutionLifecycle } from './lifecycle.tsx';
 
 type Profile = { id:string; active:number|null; versions:Assistant[] };
 type Data = { organization:Organization; organizations:Organization[]; members:Member[]; profiles:Profile[];
@@ -20,15 +22,22 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
   const [tenant,setTenant]=useState('');
   const [data,setData]=useState<Data|null>(null);
   const [edit,setEdit]=useState<string|null>(null);
+  const [memberSearch,setMemberSearch]=useState('');
   const [candidate,setCandidate]=useState<Assistant|null>(null);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
+  const tenantFilter=tenant?'?tenant='+encodeURIComponent(tenant):'';
+  const memberPage=useCollectionPage<Member>('/api/governance/members?'+new URLSearchParams({...(tenant?{tenant}:{}),search:memberSearch}),
+    page==='members'&&Boolean(data),150);
+  const auditPage=useCollectionPage<Data['audit'][number]>('/api/governance/audit'+tenantFilter,page!=='domains'&&Boolean(data));
+  const shownMembers=memberPage.items ?? (!tenant&&!memberSearch&&memberPage.firstPage ? data?.members : []) ?? [];
+  const shownAudit=auditPage.items ?? (!tenant&&auditPage.firstPage ? data?.audit : []) ?? [];
   async function load(target=tenant) { setData(await api<Data>('/api/governance'+(target ? '?tenant='+encodeURIComponent(target) : ''))); }
   useEffect(()=>{void load().catch(failure=>setError(message(failure)));},[]);
   async function action(work:()=>Promise<unknown>,label:string) {
     setBusy(true);setError('');setNotice('');
-    try { await work(); await load(); await refresh(); setNotice(label); }
+    try { await work(); await load(); memberPage.first(); auditPage.first(); await refresh(); setNotice(label); }
     catch(failure) { setError(message(failure)); }
     finally { setBusy(false); }
   }
@@ -53,7 +62,7 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
   }
   if(!data) return <p className={error?'error':'muted'} role={error?'alert':'status'}>{error || 'Loading institutional records…'}</p>;
   const org=edit ? data.organizations.find(item=>item.id===edit) : undefined;
-  const member=edit ? data.members.find(item=>item.user===edit) : undefined;
+  const member=edit ? shownMembers.find(item=>item.user===edit) : undefined;
   const profile=edit ? data.profiles.find(item=>item.id===edit) : undefined;
   const version=candidate ?? profile?.versions.at(-1);
   const choices=data.domains.map(item=>item.name);
@@ -71,12 +80,14 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
         value={data.organization.id} onChange={event=>{const target=event.target.value;setTenant(target);setEdit(null);void load(target).catch(failure=>setError(message(failure)));}}>
         {data.organizations.filter(item=>item.active).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label></div>}
+      {page==='members'&&<div className="section-pad"><label>Search memberships<input type="search" value={memberSearch}
+        onChange={event=>{setMemberSearch(event.target.value);setEdit(null);}}/></label></div>}
       <div className="section-pad"><button className="primary" type="button" onClick={()=>{setEdit('');setCandidate(null);}}>New {page==='institutions'?'institution':page==='members'?'membership':'assistant'}</button></div>
       <div className="scroll"><table><thead><tr><th>Name</th><th>Identifier</th><th>Status</th>{page==='assistants' && <th>Versions</th>}</tr></thead><tbody>
       {page==='institutions'&&data.organizations.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>setEdit(row.id)}>{row.name}</button></td><td>{row.id}</td><td>{row.active?'Active':'Inactive'}</td></tr>)}
-      {page==='members'&&data.members.map(row=><tr key={row.user}><td><button className="task-link" onClick={()=>setEdit(row.user)}>{row.name}</button><small>{permissionsLabel(data,row.role)}</small></td><td>{row.user}</td><td>{row.status}</td></tr>)}
+      {page==='members'&&shownMembers.map(row=><tr key={row.user}><td><button className="task-link" onClick={()=>setEdit(row.user)}>{row.name}</button><small>{permissionsLabel(data,row.role)}</small></td><td>{row.user}</td><td>{row.status}</td></tr>)}
       {page==='assistants'&&data.profiles.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>{setEdit(row.id);setCandidate(null);}}>{row.versions.at(-1)?.name}</button></td><td>{row.id}</td><td>{row.active?'Active v'+row.active:'Inactive'}</td><td>{row.versions.length}</td></tr>)}
-      </tbody></table></div></Panel>}
+      </tbody></table></div>{page==='members'&&<CollectionNavigation {...memberPage}/>}</Panel>}
     {page==='domains' && edit && <Panel title={edit+' configuration'}>
       {data.domains.filter(item=>item.name===edit).map(item=><div className="section-pad" key={item.name}>
         <dl className="audit"><dt>Active skills</dt><dd>{item.skills.join(', ') || 'None'}</dd><dt>Approved references</dt><dd>{item.references.join(', ') || 'None'}</dd>
@@ -158,8 +169,9 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
               <button className="secondary" type="button" onClick={()=>{setCandidate(item);setEdit('');}}>Duplicate</button></div></td></tr>)}
         </tbody></table></div></div>}
     </Panel>}
+    {page==='institutions' && <InstitutionLifecycle key={data.organization.id} tenant={data.organization.id}/>}
     {page!=='domains' && <Panel title="Administrative audit"><div className="scroll"><table><thead><tr><th>Action</th><th>Target</th><th>Operator</th></tr></thead><tbody>
-      {data.audit.map((item,index)=><tr key={index}><td>{item.action}</td><td>{item.target}</td><td>{item.actor}</td></tr>)}</tbody></table></div></Panel>}
+      {shownAudit.map((item,index)=><tr key={index}><td>{item.action}</td><td>{item.target}</td><td>{item.actor}</td></tr>)}</tbody></table></div><CollectionNavigation {...auditPage}/></Panel>}
   </div>;
 }
 function permissionsLabel(data:Data,role:string) { return role+' · '+(data.permissions[role]?.[0] ?? ''); }

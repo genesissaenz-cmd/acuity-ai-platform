@@ -3,6 +3,8 @@ import { ArrowRight, Download, FlaskConical, Plus, Upload } from 'lucide-react';
 import type { Audit, Definition, Reference, SkillRecord } from '../server/catalog.ts';
 import type { Result } from '../server/provider.ts';
 import { api, download, message, post } from './client.ts';
+import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
+import { ConfirmDeletion } from './lifecycle.tsx';
 
 type StudioData = { records:SkillRecord[]; references:Reference[]; audit:Audit[] };
 type RegistryTool = { id:string; name:string; description:string; access:string; integration:string; status:string;
@@ -42,7 +44,9 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
-  async function load() { setData(await api<StudioData>('/api/studio')); }
+  const auditPage=useCollectionPage<StudioData['audit'][number]>('/api/governance/audit',Boolean(data));
+  const displayedAudit=auditPage.items ?? (auditPage.firstPage ? data?.audit : []) ?? [];
+  async function load() { setData(await api<StudioData>('/api/studio')); auditPage.first(); }
   useEffect(() => { void load().catch(failure => setError(message(failure))); }, []);
   const record = data?.records.find(item => item.id === id);
   const chosen = record?.versions.find(item => item.version === (version || record.active))
@@ -202,9 +206,9 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
         {result?.section && <div className="result" role="status"><h3>Fixture test result</h3><p>{result.section.body}</p><small>Tools: {result.tools.join(', ') || 'None'}. This test exercises the configured workflow.</small></div>}
       </div>
     </section>}
-    {data && data.audit.length > 0 && <details className="panel library-item"><summary><strong>Recent governance activity</strong></summary><div className="scroll">
-      <table><thead><tr><th>Action</th><th>Target</th><th>Actor</th></tr></thead><tbody>{data.audit.map((entry,index) =>
-        <tr key={index}><td>{entry.action}</td><td>{entry.target}</td><td>{entry.actor}</td></tr>)}</tbody></table></div></details>}
+    {data && (displayedAudit.length>0 || !auditPage.firstPage) && <details className="panel library-item"><summary><strong>Recent governance activity</strong></summary><div className="scroll">
+      <table><thead><tr><th>Action</th><th>Target</th><th>Actor</th></tr></thead><tbody>{displayedAudit.map((entry,index) =>
+        <tr key={index}><td>{entry.action}</td><td>{entry.target}</td><td>{entry.actor}</td></tr>)}</tbody></table></div><CollectionNavigation {...auditPage}/></details>}
   </div>;
 }
 
@@ -213,7 +217,6 @@ const blankReference = { title:'', provenance:'', domain:'Marketing', body:'', r
 export function Knowledge({ domains, initial, admin, refresh }: {
   domains:string[]; initial:Reference[]; admin:boolean; refresh:()=>Promise<void>;
 }) {
-  const [rows,setRows] = useState(initial);
   const [query,setQuery] = useState('');
   const [domain,setDomain] = useState('');
   const [editing,setEditing] = useState(false);
@@ -222,13 +225,14 @@ export function Knowledge({ domains, initial, admin, refresh }: {
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
-  async function load() {
-    if (admin) setRows((await api<StudioData>('/api/studio')).references);
-  }
-  useEffect(() => { void load().catch(failure => setError(message(failure))); }, [admin]);
+  const filters=new URLSearchParams({search:query,view:admin?'history':'approved'});
+  if (domain) filters.set('domain',domain);
+  const page=useCollectionPage<Reference & {currentPublished?:boolean}>('/api/references?'+filters,true,150);
+  const matched:(Reference & {currentPublished?:boolean})[]=page.items ?? (!admin && page.firstPage && !query && !domain ? initial : []);
+
   async function perform(work:()=>Promise<void>) {
     setError(''); setNotice(''); setBusy(true);
-    try { await work(); await load(); await refresh(); }
+    try { await work(); page.first(); await refresh(); }
     catch (failure) { setError(message(failure)); }
     finally { setBusy(false); }
   }
@@ -237,9 +241,6 @@ export function Knowledge({ domains, initial, admin, refresh }: {
     setForm(reference ? { title:reference.title,provenance:reference.provenance,domain:reference.domain,body:reference.body,roles:reference.roles ?? [...roles] } : blankReference);
     setEditing(true);
   }
-  const latestPublished = new Map(rows.filter(row => row.status !== 'draft').slice().reverse().map(row => [row.id,row]));
-  const matched = rows.filter(row => (!domain || row.domain === domain)
-    && (row.title+' '+row.body+' '+row.provenance).toLowerCase().includes(query.toLowerCase()));
   return <div className="stack">
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
@@ -256,13 +257,17 @@ export function Knowledge({ domains, initial, admin, refresh }: {
             await post('/api/references/'+row.id+'/'+row.version+'/approve'); setNotice('Reference version approved.');
           })}>Approve reference</button>}
           <button type="button" className="secondary" onClick={() => edit(row)}>{row.status === 'archived' ? 'Restore as draft' : 'Create reference revision'}</button>
-          {row.status === 'approved' && latestPublished.get(row.id)?.version === row.version &&
+          {row.status === 'approved' && row.currentPublished &&
             <button type="button" className="secondary" disabled={busy} onClick={() => void perform(async () => {
               await post('/api/references/'+row.id+'/archive'); setNotice('Reference archived.');
             })}>Archive reference</button>}
+          {row.status==='archived' && row.currentPublished && /^[0-9a-f-]{36}$/i.test(row.id) &&
+            <ConfirmDeletion label="Delete reference" id={row.id} path={'/references/'+row.id+'/delete'} disabled={busy}
+              onDone={()=>perform(async()=>{setNotice('Reference permanently deleted.');})}/>}
         </div>}
       </details>)}
-      {!matched.length && <p className="section-pad muted">No references match your search.</p>}
+      {!matched.length && <p className="section-pad muted">{page.pending?'Loading references…':'No references match your search.'}</p>}
+      <CollectionNavigation {...page}/>
     </section>
     {editing && <section className="panel"><div className="panel-head"><h2>{sourceId ? 'New reference revision' : 'New reference'}</h2>
       <button type="button" className="secondary" onClick={() => setEditing(false)}>Close editor</button></div>

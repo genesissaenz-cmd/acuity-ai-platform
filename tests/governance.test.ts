@@ -23,7 +23,7 @@ const assistant={baseVersion:0,name:'Draft review assistant',description:'Synthe
   maxSteps:1,model:'fixture',approval:false,useHistory:true,dailyRuns:1,dailySpend:0};
 test('institutions, membership revocation, assistant runs and commercial-scope reporting stay tenant isolated',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const owner=await serve(t,store,'local-operator');
   const affiliate=await serve(t,store,'fixture-affiliate');
   const foreign=await serve(t,store,'local-operator','demo-satellite');
@@ -60,7 +60,7 @@ test('institutions, membership revocation, assistant runs and commercial-scope r
 
 test('assistant scope prevents cross-profile history and archived conversations stay read-only',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const owner=await serve(t,store,'local-operator');
   const convo=await (await owner.post('/api/conversations',{title:'Fixture workspace'})).json();
   const run=(task:string,assistantId?:string)=>owner.post('/api/runs',{task,selection:'auto',conversationId:convo.id,assistantId});
@@ -76,7 +76,7 @@ test('assistant scope prevents cross-profile history and archived conversations 
 
 test('assistant evaluations retain the exact configuration and reject capability widening',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const owner=await serve(t,store,'local-operator');
   const definition={title:'Scoped evaluation',task:'Draft email',skill:'content-development@1.0.0',
     assistantId:'marketing-assistant',maxSteps:1};
@@ -100,7 +100,7 @@ test('assistant evaluations retain the exact configuration and reject capability
 
 test('a reference cannot grant tool permissions or cause an institutional write',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const owner=await serve(t,store,'local-operator');
   const affiliate=await serve(t,store,'fixture-affiliate');
   const ref=await (await owner.post('/api/references',{title:'Synthetic Northbridge marketing exercise',domain:'Marketing',
@@ -120,7 +120,7 @@ test('a reference cannot grant tool permissions or cause an institutional write'
 
 test('publishing a new reference revision does not disclose previous source text or derived conversation turns',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const owner=await serve(t,store,'local-operator');
   const affiliate=await serve(t,store,'fixture-affiliate');
   const draft={title:'Synthetic controlled source',body:'A fixture marker used to evaluate policy against revision history.',
@@ -148,7 +148,7 @@ test('publishing a new reference revision does not disclose previous source text
 
 test('pinned policy is rechecked before publishing a running step',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const owner=await serve(t,store,'local-operator');
   const entered=Promise.withResolvers<void>();
   const release=Promise.withResolvers<void>();
@@ -174,7 +174,7 @@ test('pinned policy is rechecked before publishing a running step',async t=>{
 
 test('long conversation chains continue with bounded, readable provenance',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const affiliate=await serve(t,store,'fixture-affiliate');
   const conversation=await (await affiliate.post('/api/conversations',{title:'Long fixture conversation'})).json();
   const identity={tenant:demoIdentity.tenant,user:'fixture-affiliate',role:'marketer'} as const;
@@ -184,8 +184,8 @@ test('long conversation chains continue with bounded, readable provenance',async
     const id=randomUUID();
     const run={id,task:'Synthetic prior turn',status:'completed',conversationId:conversation.id,plan:[],
       sources:[],sections:[],contextTurns:preceding?[preceding]:[]};
-    store.db.prepare('INSERT INTO executions VALUES (?,?,?,?,?)')
-      .run(identity.tenant,identity.user,id,new Date(started+index).toISOString(),JSON.stringify(run));
+    (await store.db.prepare('INSERT INTO executions VALUES (?,?,?,?,?)')
+      .run(identity.tenant,identity.user,id,new Date(started+index).toISOString(),JSON.stringify(run)));
     preceding=id;
   }
   const response=await affiliate.post('/api/runs',{task:'Draft a follow up',selection:'content-development',

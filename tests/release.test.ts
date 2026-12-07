@@ -13,7 +13,7 @@ import { Store, type Run } from '../server/store.ts';
 import { readSkillArchive, writeSkillArchive } from '../server/skill-archive.ts';
 
 async function app(t:TestContext,user='local-operator',store=new Store(':memory:')) {
-  store.seed('demo-institution');
+  (await store.seed('demo-institution'));
   const server=createApp(store,loadSkills(),fixture,{tenant:'demo-institution',user,role:'admin'}, {},true).listen(0,'127.0.0.1');
   t.after(()=>{server.closeAllConnections();server.close();});
   await new Promise<void>(resolve=>server.once('listening',resolve));
@@ -25,7 +25,7 @@ async function app(t:TestContext,user='local-operator',store=new Store(':memory:
 
 test('attachment bytes are conversation-scoped and task progress exposes bounded fixture state',async t=>{
   const owner=await app(t);
-  t.after(()=>owner.store.db.close());
+  t.after(async ()=>(await owner.store.db.close()));
   const peer=await app(t,'fixture-affiliate',owner.store);
   const conversation=await (await owner.post('/api/conversations',{title:'Attachment fixture'})).json();
   const add='/api/conversations/'+conversation.id+'/attachments';
@@ -48,7 +48,7 @@ test('attachment bytes are conversation-scoped and task progress exposes bounded
 
 test('ZIP packages round-trip and refuse arbitrary extra contents',async t=>{
   const owner=await app(t);
-  t.after(()=>owner.store.db.close());
+  t.after(async ()=>(await owner.store.db.close()));
   const zip=await owner.get('/api/studio/content-development/1.0.0/export.zip');
   assert.equal(zip.status,200);
   assert.match(zip.headers.get('content-disposition') ?? '',/content-development\.zip/);
@@ -73,7 +73,7 @@ test('ZIP packages round-trip and refuse arbitrary extra contents',async t=>{
 
 test('pilot scenarios install once and the framework preserves the named departmental inventory',async t=>{
   const owner=await app(t);
-  t.after(()=>owner.store.db.close());
+  t.after(async ()=>(await owner.store.db.close()));
   assert.equal((await (await owner.post('/api/evaluations/marketing-pilot',{})).json()).added,10);
   assert.equal((await (await owner.post('/api/evaluations/marketing-pilot',{})).json()).added,0);
   const pilot=await (await owner.get('/api/evaluations')).json();
@@ -95,13 +95,13 @@ test('a replaceable authenticator requires a verified principal and cannot inher
       return req.get('authorization')==='Bearer release-fixture' ? {tenant:'demo-institution',user:'local-operator',fixtureOperator:true}:null;
     }
   }).listen(0,'127.0.0.1');
-  t.after(()=>{server.closeAllConnections();server.close();store.db.close();});
+  t.after(async ()=>{server.closeAllConnections();server.close();(await store.db.close());});
   await new Promise<void>(resolve=>server.once('listening',resolve));
   const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
   assert.equal((await fetch(base+'/api/bootstrap',{headers:{'x-user':'local-operator','x-role':'admin'}})).status,401);
   const headers={authorization:'Bearer release-fixture'};
   assert.equal((await fetch(base+'/api/governance',{headers})).status,403);
-  new Governance(store.db,new Catalog(store.db,loadSkills())).seed();
+  (await new Governance(store.db,new Catalog(store.db,loadSkills())).seed());
   assert.equal((await fetch(base+'/api/governance',{headers})).status,200);
   assert.equal((await fetch(base+'/api/governance?tenant=demo-satellite',{headers})).status,403);
   assert.equal((await fetch(base+'/api/governance/institutions/demo-satellite',{method:'POST',headers:{...headers,origin:base,'content-type':'application/json'},body:'{}'})).status,403);
@@ -120,38 +120,38 @@ test('fixture database configuration cannot override its loopback TCP destinatio
   assert.throws(()=>localPostgresUrl(root.replace(':5432','')),/loopback/);
 });
 
-test('an accepted cancellation wins over a late completion, and expired owners cannot publish',t=>{
+test('an accepted cancellation wins over a late completion, and expired owners cannot publish',async t=>{
   const store=new Store(':memory:');
-  t.after(()=>store.db.close());
+  t.after(async ()=>(await store.db.close()));
   const now=new Date();
   const run:Run={id:randomUUID(),task:'Fixture',parentId:null,status:'running',started:now.toISOString(),
     mode:'fixture',skills:[],invoked:[],tools:[],sources:[],sections:[],usage:[],reservation:0,duration:0,error:null,
     leaseOwner:'one',leaseUntil:new Date(+now+75_000).toISOString()};
-  assert.throws(()=>store.reserve(demoIdentity,run,0,undefined,()=>{
+  await assert.rejects(async ()=>(await store.reserve(demoIdentity,run,0,undefined,()=>{
     throw new Error('Synthetic business-record conflict.');
-  }),/business-record conflict/);
-  assert.equal(store.get(demoIdentity,run.id),null);
-  assert.equal(store.reserve(demoIdentity,run,0),true);
-  assert.equal(store.renew(demoIdentity,run.id,'second-worker'),false);
-  assert.equal(store.renew(demoIdentity,run.id,'one'),true);
-  assert.equal(store.requestCancellation(demoIdentity,run.id),true);
+  })),/business-record conflict/);
+  assert.equal((await store.get(demoIdentity,run.id)),null);
+  assert.equal((await store.reserve(demoIdentity,run,0)),true);
+  assert.equal((await store.renew(demoIdentity,run.id,'second-worker')),false);
+  assert.equal((await store.renew(demoIdentity,run.id,'one')),true);
+  assert.equal((await store.requestCancellation(demoIdentity,run.id)),true);
   const lateOutput={heading:'Fixture',body:'Late output',sourceIds:[]};
-  assert.equal(store.update(demoIdentity,{...run,status:'completed',sections:[lateOutput]}),false);
-  assert.equal(store.get(demoIdentity,run.id)?.status,'cancelled');
-  assert.deepEqual(store.get(demoIdentity,run.id)?.sections,[]);
-  assert.equal(store.requestCancellation(demoIdentity,run.id),false);
+  assert.equal((await store.update(demoIdentity,{...run,status:'completed',sections:[lateOutput]})),false);
+  assert.equal((await store.get(demoIdentity,run.id))?.status,'cancelled');
+  assert.deepEqual((await store.get(demoIdentity,run.id))?.sections,[]);
+  assert.equal((await store.requestCancellation(demoIdentity,run.id)),false);
 
   const expired={...run,id:randomUUID(),leaseUntil:new Date(+now-1000).toISOString()};
-  assert.equal(store.reserve(demoIdentity,expired,0),true);
-  assert.equal(store.renew(demoIdentity,expired.id,'one'),false);
-  assert.equal(store.update(demoIdentity,{...expired,status:'completed'}),false);
-  store.recover();
-  assert.equal(store.get(demoIdentity,expired.id)?.status,'failed');
+  assert.equal((await store.reserve(demoIdentity,expired,0)),true);
+  assert.equal((await store.renew(demoIdentity,expired.id,'one')),false);
+  assert.equal((await store.update(demoIdentity,{...expired,status:'completed'})),false);
+  (await store.recover());
+  assert.equal((await store.get(demoIdentity,expired.id))?.status,'failed');
 });
 
 test('attachment selection order is idempotent and JSON arrays are rejected',async t=>{
   const owner=await app(t);
-  t.after(()=>owner.store.db.close());
+  t.after(async ()=>(await owner.store.db.close()));
   const conversation=await (await owner.post('/api/conversations',{title:'Fixture'})).json();
   const endpoint='/api/conversations/'+conversation.id+'/attachments';
   const files=await Promise.all(['One.txt','Two.md'].map(name=>owner.post(endpoint,{name,content:'Synthetic fixture'}).then(reply=>reply.json())));
@@ -165,7 +165,7 @@ test('attachment selection order is idempotent and JSON arrays are rejected',asy
 
 test('evaluation editor rejects competing edits based on one revision',async t=>{
   const owner=await app(t);
-  t.after(()=>owner.store.db.close());
+  t.after(async ()=>(await owner.store.db.close()));
   const spec={title:'Fixture',task:'Draft email',skill:'content-development@1.0.0',maxSteps:1};
   const created=await (await owner.post('/api/evaluations/scenarios',spec)).json();
   const path='/api/evaluations/scenarios/'+created.id;

@@ -1,3 +1,4 @@
+import { filterAsync } from './async-filter.ts';
 import type { Section, Source } from './provider.ts';
 import type { Identity, Run, Store } from './store.ts';
 
@@ -6,11 +7,11 @@ export const CONTEXT_LIMITS = {
   sourceCount:5, sourceText:1000, priorText:600
 } as const;
 
-export function assembleContext(store:Store, identity:Identity, run:Run, parent:Run|null, eligible:(turn:Run)=>boolean=()=>true) {
-  const recent = run.conversationId ? store.recentConversationRuns(identity,run.conversationId,CONTEXT_LIMITS.turns+1)
+export async function assembleContext(store:Store, identity:Identity, run:Run, parent:Run|null, eligible:(turn:Run)=>boolean|Promise<boolean>=()=>true) {
+  const recent = run.conversationId ? (await store.recentConversationRuns(identity,run.conversationId,CONTEXT_LIMITS.turns+1))
     .filter(turn => turn.id !== parent?.id).slice(0,parent ? CONTEXT_LIMITS.turns-1 : CONTEXT_LIMITS.turns) : [];
   const turns = parent ? [parent,...recent] : recent;
-  const scoped = turns.filter(turn => turn.status === 'completed' && eligible(turn) && (turn.conversationId ?? null) === (run.conversationId ?? null)
+  const scoped = await filterAsync(turns,async turn => turn.status === 'completed' && (await eligible(turn)) && (turn.conversationId ?? null) === (run.conversationId ?? null)
     && (turn.assistant?.id ?? null)===(run.assistant?.id ?? null) && (turn.assistant?.version ?? null)===(run.assistant?.version ?? null)
     && (!turn.tenant || turn.tenant === identity.tenant) && (!turn.actor || turn.actor === identity.user));
   return {

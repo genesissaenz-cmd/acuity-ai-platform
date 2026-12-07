@@ -10,6 +10,8 @@ import { MarketingWorkflow } from './workflow.tsx';
 import { GovernanceConsole } from './governance.tsx';
 import { EvaluationLab } from './evaluation.tsx';
 import { api, post, message, download } from './client.ts';
+import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
+import { ConfirmDeletion } from './lifecycle.tsx';
 import './style.css';
 
 const pages = [
@@ -20,6 +22,7 @@ const pages = [
 type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
 type WorkspaceConversation=Omit<Conversation,'attachments'> & {attachments?:{id:string;name:string}[]};
+type ConversationDetail={conversation:WorkspaceConversation;runs:Run[];nextCursor?:string|null};
 type Data = { organization?:string; assistants?:{id:string;name:string;version:number;approval:boolean;domain:string}[]; skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:WorkspaceConversation[];
   settings: { mode: Run['mode']; model: string; dailyCap: number; role: string } };
 const resumeKey='acuity-pending-run';
@@ -102,11 +105,22 @@ function App() {
   const [conversationId,setConversationId] = useState('');
   const [conversationTitle,setConversationTitle] = useState('');
   const [editingConversation,setEditingConversation] = useState<'create'|'rename'|null>(null);
-  const [conversationRuns,setConversationRuns] = useState<Run[]>([]);
+  const [conversationDetail,setConversationDetail]=useState<ConversationDetail|null>(null);
+  const [olderTurns,setOlderTurns]=useState<string|null>(null);
+  const [loadingTurns,setLoadingTurns]=useState(false);
+  const displayedConversationId=useRef(conversationId);
+  displayedConversationId.current=conversationId;
   const [runApproval,setRunApproval] = useState(false);
   const submission = useRef<Pending|null>(readPending());
   const [conversationSearch,setConversationSearch]=useState('');
   const [showArchived,setShowArchived]=useState(false);
+  const conversations=useCollectionPage<WorkspaceConversation>('/api/conversations?'+new URLSearchParams({search:conversationSearch,
+    archived:showArchived?'all':'active'}),page==='workspace'&&Boolean(data),150);
+  const history=useCollectionPage<Run>('/api/runs',page==='history'&&Boolean(data));
+  const currentDetail=conversationDetail?.conversation.id===conversationId ? conversationDetail : null;
+  const activeConversation=currentDetail?.conversation
+    ?? conversations.items?.find(item=>item.id===conversationId) ?? data?.conversations.find(item=>item.id===conversationId);
+  const conversationRuns=currentDetail?.runs ?? [];
   const [assistantId,setAssistantId]=useState(()=>localStorage.getItem('acuity-workspace-assistant') ?? '');
   useEffect(()=>{ localStorage.setItem('acuity-workspace-assistant',assistantId); },[assistantId]);
   const [attachmentIds,setAttachmentIds]=useState<string[]>([]);
@@ -119,11 +133,11 @@ function App() {
   },[collapsed]);
   useEffect(() => {
     if (!conversationId) return;
-    let ignore = false;
-    void api<{ runs:Run[] }>('/api/conversations/'+conversationId).then(result => {
-      if (!ignore) setConversationRuns(result.runs);
-    }).catch(failure => { if (!ignore) setError(message(failure)); });
-    return () => { ignore = true; };
+    const controller=new AbortController();
+    void refreshConversation(conversationId,controller.signal).catch(failure=>{
+      if (!controller.signal.aborted) setError(message(failure));
+    });
+    return ()=>controller.abort();
   },[conversationId]);
   async function load() {
     try { setData(await api<Data>('/api/bootstrap')); setLoadError(''); }
@@ -159,11 +173,6 @@ function App() {
   useEffect(()=>{
     const remembered=submission.current;
     if (!remembered || !data) return;
-    if (!data.conversations.some(item=>item.id===remembered.destination)) {
-      submission.current=null;
-      sessionStorage.removeItem(resumeKey);
-      return;
-    }
     setConversationId(remembered.destination);
     setAssistantId(remembered.assistantId);
     setSelection(remembered.selection ?? 'auto');
@@ -178,7 +187,7 @@ function App() {
   },[Boolean(data)]);
   function chooseConversation(id:string) {
     previewRequest.current++;
-    setConversationId(id); setAttachmentIds([]);setPreview(null); setConversationRuns([]); setParentId(null); setTask(''); setCurrent(null); setError('');
+    setConversationId(id); setAttachmentIds([]);setPreview(null); setConversationDetail(null);setOlderTurns(null); setParentId(null); setTask(''); setCurrent(null); setError('');
   }
   async function saveConversation(event:FormEvent) {
     event.preventDefault();
@@ -186,7 +195,9 @@ function App() {
       const saved = await post<Conversation>(editingConversation === 'rename' ? '/api/conversations/'+conversationId+'/rename' : '/api/conversations',
         { title:conversationTitle });
       if (editingConversation === 'create') chooseConversation(saved.id);
+      else await refreshConversation(saved.id);
       setEditingConversation(null);
+      conversations.first();
       await load();
     } catch (failure) { setError(message(failure)); }
   }
@@ -241,9 +252,33 @@ function App() {
       sessionStorage.removeItem(resumeKey);
       if (run.status==='completed') { setTask('');setParentId(null);setAttachmentIds([]); }
     }
-    const timeline=await api<{runs:Run[]}>('/api/conversations/'+destination);
-    setConversationRuns(timeline.runs);
+    await refreshConversation(destination);
+    conversations.first();
+    history.first();
     await load();
+  }
+
+  async function refreshConversation(id:string,signal?:AbortSignal) {
+    const result=await api<ConversationDetail>('/api/conversations/'+encodeURIComponent(id),{signal});
+    if (!signal?.aborted && displayedConversationId.current===id) {
+      setConversationDetail(result);
+      setOlderTurns(null);
+    }
+  }
+
+  async function previousTurns(cursor:string) {
+    const id=conversationId;
+    setLoadingTurns(true);
+    try {
+      const result=await api<{items:Run[];nextCursor:string|null}>('/api/conversations/'+encodeURIComponent(id)+'/runs?cursor='+encodeURIComponent(cursor));
+      if (displayedConversationId.current===id) {
+        setConversationDetail(detail=>detail?.conversation.id===id
+          ? {...detail,runs:[...result.items].reverse(),nextCursor:result.nextCursor} : detail);
+        setOlderTurns(cursor);
+      }
+    } catch(error) {
+      if (displayedConversationId.current===id) setError(message(error));
+    } finally { setLoadingTurns(false); }
   }
 
   async function previewAttachment(id:string) {
@@ -321,9 +356,10 @@ function App() {
               </form>}
               <div className="section-pad"><label>Search conversations<input type="search" value={conversationSearch} onChange={event=>setConversationSearch(event.target.value)}/></label>
                 <label className="check"><input type="checkbox" checked={showArchived} onChange={event=>setShowArchived(event.target.checked)}/> Show archived</label></div>
-              {data.conversations.filter(item=>(showArchived || !item.archived) && item.title.toLowerCase().includes(conversationSearch.toLowerCase())).map(conversation => <button key={conversation.id} type="button" className={'example'+(conversation.id === conversationId ? ' current-conversation' : '')}
+              {(conversations.items ?? (conversations.firstPage && !conversationSearch && !showArchived ? data.conversations.filter(item=>!item.archived) : [])).map(conversation => <button key={conversation.id} type="button" className={'example'+(conversation.id === conversationId ? ' current-conversation' : '')}
                 aria-pressed={conversation.id === conversationId} disabled={busy} onClick={() => chooseConversation(conversation.id)}><MessageSquare size={15}/><span>{conversation.title}</span></button>)}
-              {!data.conversations.length && !editingConversation && <p className="section-pad muted">Your first task starts a conversation.</p>}
+              {conversations.items?.length===0 && !editingConversation && <p className="section-pad muted">{conversationSearch?'No conversations match your search.':'Your first task starts a conversation.'}</p>}
+              <CollectionNavigation {...conversations}/>
             </Panel>
             <Panel title="Example tasks">{examples.map(example => <button type="button" key={example} className="example" onClick={() => { setTask(example); document.getElementById('task')?.focus(); }}>{example}<ArrowRight size={16}/></button>)}</Panel>
             {!conversationId && data.runs.some(run => !run.conversationId) && <Panel title="Earlier workspace tasks">
@@ -331,20 +367,27 @@ function App() {
             </Panel>}
           </div>
           <div className="stack">
-            <Panel title={data.conversations.find(conversation => conversation.id === conversationId)?.title ?? 'New task'}
+            <Panel title={activeConversation?.title ?? 'New task'}
               action={conversationId && <button type="button" className="secondary" disabled={busy}
-                onClick={() => { setConversationTitle(data.conversations.find(item => item.id === conversationId)?.title ?? ''); setEditingConversation('rename'); }}>Rename</button>}>
+                onClick={() => { setConversationTitle(activeConversation?.title ?? ''); setEditingConversation('rename'); }}>Rename</button>}>
               {conversationRuns.length > 0 && <div className="timeline" aria-label="Conversation history">{conversationRuns.map(run =>
                 <details className="conversation-turn" key={run.id} open={current?.id === run.id || undefined}>
                   <summary><span>{run.task}</span><Status run={run}/></summary>
                   <RunDetails run={run} compact follow={() => { setParentId(run.id); document.getElementById('task')?.focus(); }}/>
                   <div className="section-pad"><button className="text-link inline-button" type="button" onClick={() => openRun(run)}>Inspect execution <ArrowRight size={15}/></button></div>
                 </details>)}</div>}
+              <CollectionNavigation firstPage={!olderTurns} pending={loadingTurns} hasNext={Boolean(currentDetail?.nextCursor)}
+                firstLabel="Latest turns" nextLabel="Older turns" first={()=>void refreshConversation(conversationId).catch(error=>setError(message(error)))}
+                next={()=>{if (currentDetail?.nextCursor) void previousTurns(currentDetail.nextCursor);}}/>
               <form onSubmit={submit} className="form">
                 {conversationId && <button className="secondary" type="button" disabled={busy} onClick={()=>void post('/api/conversations/'+conversationId+'/archive',
-                  {archived:!data.conversations.find(item=>item.id===conversationId)?.archived}).then(load).catch(error=>setError(message(error)))}>
-                  {data.conversations.find(item=>item.id===conversationId)?.archived?'Restore conversation':'Archive conversation'}</button>}
-                {conversationId && !data.conversations.find(item=>item.id===conversationId)?.archived &&
+                  {archived:!activeConversation?.archived}).then(async()=>{await refreshConversation(conversationId);conversations.first();await load();}).catch(error=>setError(message(error)))}>
+                  {activeConversation?.archived?'Restore conversation':'Archive conversation'}</button>}
+                {activeConversation && <ConfirmDeletion key={conversationId} label="Delete conversation" id={conversationId}
+                  path={'/conversations/'+conversationId+'/delete'} disabled={busy} onDone={()=>{
+                    chooseConversation('');conversations.first();history.first();void load();
+                  }}/>}
+                {conversationId && !activeConversation?.archived &&
                   <details><summary>Text attachments</summary>
                     <label>Attach UTF-8 text or Markdown<input type="file" accept=".txt,.md" disabled={busy} onChange={event=>{
                       const file=event.target.files?.[0];event.target.value='';
@@ -352,13 +395,20 @@ function App() {
                       void (async()=>{
                         if (file.size>9600) throw new Error('Choose a text file up to 2,400 characters.');
                         const content=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-                        await post('/api/conversations/'+conversationId+'/attachments',{name:file.name,content}); await load();
+                        await post('/api/conversations/'+conversationId+'/attachments',{name:file.name,content}); await refreshConversation(conversationId); await load();
                       })().catch(error=>setError(message(error)));
                     }}/></label>
-                    {(data.conversations.find(item=>item.id===conversationId)?.attachments ?? []).map(item=><div className="actions" key={item.id}>
+                    {(activeConversation?.attachments ?? []).map(item=><div className="actions" key={item.id}>
                       <label className="check"><input type="checkbox" checked={attachmentIds.includes(item.id)} disabled={busy || (!attachmentIds.includes(item.id) && attachmentIds.length>=2)}
                       onChange={event=>setAttachmentIds(event.target.checked?[...attachmentIds,item.id]:attachmentIds.filter(id=>id!==item.id))}/>{item.name}</label>
                       <button type="button" className="secondary" onClick={()=>void previewAttachment(item.id)}>Preview</button>
+                      <ConfirmDeletion label="Delete attachment" id={item.id}
+                        path={'/conversations/'+conversationId+'/attachments/'+item.id+'/delete'} disabled={busy}
+                        onDone={()=>{
+                          setAttachmentIds(items=>items.filter(id=>id!==item.id));setPreview(null);setCurrent(null);setParentId(null);
+                          previewRequest.current++;history.first();void load();
+                          void refreshConversation(conversationId).catch(error=>setError(message(error)));
+                        }}/>
                     </div>)}
                     {preview?.conversation===conversationId && <div><strong>{preview.name}</strong><pre className="code-view">{preview.text}</pre></div>}
                   </details>}
@@ -375,7 +425,7 @@ function App() {
                 {data.settings.role === 'admin' && (data.skills.some(skill => skill.approvalRequired) || data.assistants?.some(assistant=>assistant.id===assistantId && assistant.approval)) && <label className="check">
                   <input type="checkbox" checked={runApproval} onChange={event => setRunApproval(event.target.checked)}/> Approve gated skills for this run</label>}
                 {error && <p className="error" role="alert">{error}</p>}
-                <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim() || Boolean(data.conversations.find(item=>item.id===conversationId)?.archived)}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
+                <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim() || Boolean(activeConversation?.archived)}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
                   {pendingRun && !cancelled && <button className="secondary" type="button" onClick={cancelRun}>Cancel execution</button>}</div>
                 {busy && <span role="status">{cancelled ? 'Cancellation requested.' : 'Execution is in progress.'}</span>}
               </form>
@@ -393,7 +443,7 @@ function App() {
         {page === 'domains' && (!data.organization || data.settings.role!=='admin') && <Panel title="Institutional domains"><div className="scroll"><table><thead><tr><th>Domain</th><th>Active skills</th><th>Development</th></tr></thead>
           <tbody>{data.domains.map(domain => <tr key={domain}><td>{domain}</td><td>{data.skills.filter(skill => skill.metadata.domain === domain).length}</td><td>{domain === 'Marketing' ? 'Initial focus' : 'Available for configuration'}</td></tr>)}</tbody>
         </table></div></Panel>}
-        {page === 'history' && <div className="stack"><Panel title="Execution log"><RunList runs={data.runs} open={openRun}/></Panel>
+        {page === 'history' && <div className="stack"><Panel title="Execution log"><RunList runs={history.items ?? (history.firstPage ? data.runs : [])} open={openRun}/><CollectionNavigation {...history}/></Panel>
           {current && <Panel title="Execution details" action={<button className="icon-button" aria-label="Close execution details" onClick={() => setCurrent(null)} type="button"><X size={19}/></button>}><RunDetails run={current}/></Panel>}</div>}
         {page === 'usage' && <div className="stack"><div className="metrics usage-metrics">
           <Metric icon={<Activity size={18}/>} label="Fixture executions" value={String(data.runs.filter(run => run.mode === 'fixture').length)} note="No model charges"/>

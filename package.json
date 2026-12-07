@@ -3,15 +3,17 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node --test tests/runtime.test.ts tests/governance.test.ts tests/skill-governance.test.ts tests/workflow.test.ts tests/release.test.ts",
+    "test": "node --test tests/*.test.ts",
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "test:browser": "playwright test",
-    "test:postgres": "node --test tests/postgres.test.ts",
+    "test:postgres": "node --test tests/postgres.test.ts tests/postgres-resilience.test.ts",
     "postgres:fixtures": "node scripts/postgres-fixtures.ts",
     "verify": "npm run build && npm test && npm run test:browser",
     "security:inventory": "node scripts/security-inventory.mjs",
-    "security:advisories": "node scripts/public-dependency-audit.mjs"
+    "security:advisories": "node scripts/public-dependency-audit.mjs",
+    "security:licenses": "node scripts/dependency-licenses.mjs --check",
+    "security:static": "sh scripts/static-security.sh"
   },
   "keywords": [],
   "author": "",

@@ -35,7 +35,7 @@ async function postgres(t:TestContext) {
 test('PostgreSQL versions, concurrent migration, tenant foreign keys and rollback',{skip},async t => {
   const pool = await postgres(t);
   const updates = await Promise.all([migratePostgres(pool),migratePostgres(pool)]);
-  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5]);
+  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5,6,7]);
   assert.deepEqual(await migratePostgres(pool),[]);
   await pool.query("INSERT INTO institutions VALUES ('a','{}'), ('b','{}')");
   await pool.query("INSERT INTO institution_members VALUES ('a','member','{}'), ('b','member','{}')");
@@ -80,16 +80,16 @@ test('SQLite fixture transfer preserves historical records, rejects repeats, and
   const path = join(directory,'fixtures.sqlite');
   const source = new Store(path);
   const historical = sample(first,'historical',{status:'completed',sections:[{heading:'Synthetic result',body:'Test only',sourceIds:['demo-policy']}]});
-  source.seed(first.tenant);
-  assert.equal(source.reserve(first,historical,0),true);
-  source.db.prepare('INSERT INTO conversations VALUES (?,?,?,?)')
-    .run(first.tenant,first.user,'conversation',JSON.stringify({id:'conversation',title:'Synthetic plan'}));
-  source.db.prepare('INSERT INTO studio_audit VALUES (?,?)').run(first.tenant,'{"action":"fixture.created"}');
-  source.db.prepare('INSERT INTO evaluation_results VALUES (?,?,?,?)').run(first.tenant,'result','scenario','{"status":"pass"}');
+  (await source.seed(first.tenant));
+  (await source.db.prepare('INSERT INTO conversations VALUES (?,?,?,?)')
+    .run(first.tenant,first.user,'conversation',JSON.stringify({id:'conversation',title:'Synthetic plan'})));
+  assert.equal((await source.reserve(first,historical,0)),true);
+  (await source.db.prepare('INSERT INTO studio_audit VALUES (?,?)').run(first.tenant,'{"action":"fixture.created"}'));
+  (await source.db.prepare('INSERT INTO evaluation_results VALUES (?,?,?,?)').run(first.tenant,'result','scenario','{"status":"pass"}'));
   await assert.rejects(transferSqliteFixtures(path,pool),{code:'23503'});
   assert.equal((await pool.query('SELECT count(*)::integer AS n FROM executions')).rows[0].n,0);
-  source.db.prepare('INSERT INTO evaluation_scenarios VALUES (?,?,?)').run(first.tenant,'scenario','{"revision":1}');
-  source.db.close();
+  (await source.db.prepare('INSERT INTO evaluation_scenarios VALUES (?,?,?)').run(first.tenant,'scenario','{"revision":1}'));
+  (await source.db.close());
   const counts = await transferSqliteFixtures(path,pool);
   assert.equal(counts.executions,1);
   assert.equal(counts.knowledge,2);

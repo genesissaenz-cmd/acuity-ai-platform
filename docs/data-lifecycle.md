@@ -1,0 +1,23 @@
+# Data lifecycle and privacy
+
+The local sandbox accepts synthetic fixture data. Authorize real institutional data, classification, permissions, and approved retention separately.
+
+| Operation | Authorization and effect |
+| --- | --- |
+| Delete one conversation | The current owner confirms the conversation’s identifier. The operation removes the conversation, its attachments, and text from associated executions. A minimal ledger entry preserves identity, execution timing, step identifiers, status, authorized usage, and known source revision identifiers. |
+| Delete one attachment | The current owner confirms the attachment’s identifier. The operation removes that attachment from its conversation and scrubs execution text in explicitly associated runs and subsequent turns that used them. Unrelated attachments and independent turns remain. |
+| Archive a reference | A tenant administrator ends active retrieval while maintaining its revisions. An administrator can restore access through a new approved revision. |
+| Delete a reference | A tenant administrator confirms the reference’s identifier. A published reference must first be archived. A draft with no published revision can be deleted directly. The operation removes all stored revisions and scrubs content in source-linked executions and subsequent context-derived runs. Built-in fixture documents are immutable through deletion. |
+| Set and apply retention | A tenant administrator confirms the current tenant’s identifier. Conversation and reference retention periods are independently disabled by default. The administrator can set whole days and explicitly apply the saved policy. The operation only considers records with an archive timestamp and an elapsed period, and processes up to 25 candidates of each type per request. Previously archived records without timestamps require manual review. |
+| Export institutional records | A tenant administrator confirms the current tenant’s identifier, selects an approved collection, and downloads JSON pages. The operation records an audit event and returns up to 25 rows and about 1 MiB of serialized record data. Private conversations, attachments, prompts and output bodies are excluded. The execution collection contains operational ledger fields only. |
+| Offboard a tenant | A tenant administrator confirms the current tenant’s identifier. When runs are inactive, the operation removes tenant application records and memberships. It retains an inactive institution identifier to prevent reseeding, and pseudonymizes old audit actors and targets while preserving event records and timestamps. Other institutions are unaffected. |
+
+Deletion, retention and offboarding run inside tenant-scoped transactions. Individual deletion refuses affected active executions. Reference deletion and tenant offboarding wait for tenant executions to finish or be cancelled before proceeding. Retention skips busy candidates. The UI requires typed confirmation for permanent operations.
+
+## Operator responsibilities
+
+- Confirm that source retention, audit obligations, preservation holds, export permissions and proof of deletion have been approved before enabling institutional storage. A fixture export does not authorize access to another user’s private workspace.
+- Stop relevant scheduled work and finish or cancel active runs before deleting affected records. Verify the object is absent from current views and its removal event is present in the audit trail. Repeat retention when the response indicates another batch may exist.
+- The application removes active database records or scrubs associated snapshots. Copies already delivered to a browser or export recipient, manually pasted copies, operating system files, database write-ahead records, replication slots, storage snapshots and backups are managed outside the application. Treat those copies as separate controlled records.
+- Before a managed restore, record intended data removals in an authorized control record. Restore into an isolated database, reapply the authorized removals and offboarding to the restored state, recheck tenant boundaries, then release access. Set backup, log, export and replica expiry under the approved institutional schedule. Record the last surviving backup’s expiry and the authority responsible for verification.
+- Retention currently runs on administrator request. Add automated scheduling only after institutional policy and execution ownership are approved. Large data migrations and offboards need separately tested resumable procedures and operational monitoring. Keep hosted backups and security event custody on the hosted release checklist.
