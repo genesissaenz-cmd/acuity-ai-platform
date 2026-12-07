@@ -9,7 +9,7 @@ export async function readSkillArchive(value:unknown) {
   if (typeof value!=='string' || value.length>64_000 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(value)) throw fail();
   const bytes=Buffer.from(value,'base64');
   if (bytes.length>LIMIT) throw fail();
-  return new Promise<string>((resolve,reject)=>{
+  return new Promise<{markdown:string;folder?:string}>((resolve,reject)=>{
     yauzl.fromBuffer(bytes,{lazyEntries:true,strictFileNames:true,validateEntrySizes:true},(error,zip)=>{
       if (error || !zip) { reject(fail());return; }
       const stop=()=>{zip.close();reject(fail());};
@@ -43,7 +43,7 @@ export async function readSkillArchive(value:unknown) {
           });
         });
       });
-      zip.on('end',()=>markdown!==undefined && (!folder || folder===pathRoot) ? resolve(markdown):reject(fail()));
+      zip.on('end',()=>markdown!==undefined && (!folder || folder===pathRoot) ? resolve({markdown,folder:pathRoot}):reject(fail()));
       zip.readEntry();
     });
   });

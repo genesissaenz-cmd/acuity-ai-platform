@@ -151,53 +151,57 @@ export class MarketingWorkflows {
       '. Research the territory, plan campaign strategy and draft marketing content for local human review.';
     const requestId = record.executeId && !existing ? record.executeId : randomUUID();
     const execution = this.jobs.schedule({ task,plan,requestId,requestHash:'marketing-workflow:'+record.id+':'+requestId,approved:granted,
-      assistantId:record.assistantId ?? undefined,purpose:'marketing-workflow' });
-    record.executeId = requestId;
-    record.review = null;
-    this.audit(record,'execution requested',requestId);
-    this.update(record,revision);
+      assistantId:record.assistantId ?? undefined,purpose:'marketing-workflow',onReserve:()=>{
+        this.authorize();
+        record.executeId=requestId;
+        record.review=null;
+        this.audit(record,'execution requested',requestId);
+        this.update(record,revision);
+      } });
     await execution.done;
     return this.view(record);
   }
 
   act(id:string,action:string,raw:unknown) {
-    const { record,revision } = this.get(id);
-    const run = this.execution(record);
-    const stamp = new Date().toISOString();
-    switch (action) {
-      case 'review': {
-        if (this.identity.role !== 'admin') throw new CatalogError(403,'Only an administrator may review the draft.');
-        const decision = (raw as { decision?:unknown }|undefined)?.decision;
-        if (decision !== 'approve' && decision !== 'revise') throw new CatalogError(400,'Choose a review decision.');
-        if (run?.status !== 'completed' || record.review?.executionId === run.id) {
-          throw new CatalogError(409,'A completed, unreviewed draft is required.');
+    return this.jobs.store.transaction(()=>{
+      const { record,revision } = this.get(id);
+      const run = this.execution(record);
+      const stamp = new Date().toISOString();
+      switch (action) {
+        case 'review': {
+          if (this.identity.role !== 'admin') throw new CatalogError(403,'Only an administrator may review the draft.');
+          const decision = (raw as { decision?:unknown }|undefined)?.decision;
+          if (decision !== 'approve' && decision !== 'revise') throw new CatalogError(400,'Choose a review decision.');
+          if (run?.status !== 'completed' || record.review?.executionId === run.id) {
+            throw new CatalogError(409,'A completed, unreviewed draft is required.');
+          }
+          record.review = { decision,by:this.identity.user,executionId:run.id,at:stamp };
+          this.audit(record,decision === 'approve' ? 'approved' : 'changes requested',run.id);
+          break;
         }
-        record.review = { decision,by:this.identity.user,executionId:run.id,at:stamp };
-        this.audit(record,decision === 'approve' ? 'approved' : 'changes requested',run.id);
-        break;
+        case 'referral':
+          if (record.referralId) return this.view(record);
+          if (record.review?.decision !== 'approve' || record.review.executionId !== run?.id) {
+            throw new CatalogError(409,'Human approval is required before issuing a referral.');
+          }
+          record.referralId = 'DEMO-'+record.id.toUpperCase();
+          this.audit(record,'referral issued');
+          break;
+        case 'inquiry':
+        case 'enrollment':
+          if (!record.referralId || (action === 'enrollment' && !record.events.some(event => event.kind === 'inquiry'))) {
+            throw new CatalogError(409,'Issue a referral and record its mock inquiry before recording an enrollment.');
+          }
+          if (record.events.some(event => event.kind === action)) return this.view(record);
+          record.events.push({ id:record.id+':'+action,kind:action,adapter:'local enrollment fixture',referralId:record.referralId,recordedAt:stamp });
+          this.audit(record,action === 'inquiry' ? 'mock inquiry recorded' : 'mock enrollment recorded');
+          break;
+        default:
+          throw new CatalogError(404,'Unknown workflow action.');
       }
-      case 'referral':
-        if (record.referralId) return this.view(record);
-        if (record.review?.decision !== 'approve' || record.review.executionId !== run?.id) {
-          throw new CatalogError(409,'Human approval is required before issuing a referral.');
-        }
-        record.referralId = 'DEMO-'+record.id.toUpperCase();
-        this.audit(record,'referral issued');
-        break;
-      case 'inquiry':
-      case 'enrollment':
-        if (!record.referralId || (action === 'enrollment' && !record.events.some(event => event.kind === 'inquiry'))) {
-          throw new CatalogError(409,'Issue a referral and record its mock inquiry before recording an enrollment.');
-        }
-        if (record.events.some(event => event.kind === action)) return this.view(record);
-        record.events.push({ id:record.id+':'+action,kind:action,adapter:'local enrollment fixture',referralId:record.referralId,recordedAt:stamp });
-        this.audit(record,action === 'inquiry' ? 'mock inquiry recorded' : 'mock enrollment recorded');
-        break;
-      default:
-        throw new CatalogError(404,'Unknown workflow action.');
-    }
-    this.update(record,revision);
-    return this.view(record);
+      this.update(record,revision);
+      return this.view(record);
+    });
   }
 }
 

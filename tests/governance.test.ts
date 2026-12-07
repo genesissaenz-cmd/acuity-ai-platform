@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
@@ -30,6 +31,7 @@ test('institutions, membership revocation, assistant runs and commercial-scope r
   assert.equal(overview.domains.length,7);
   assert.equal(overview.domains.reduce((sum:number,item:{functions:number})=>sum+item.functions,0),82);
   assert.equal((await affiliate.post('/api/governance/members/fixture-affiliate',{...member,role:'admin'})).status,403);
+  assert.equal((await owner.post('/api/governance/members/fixture-affiliate',{...member,role:['admin']})).status,400);
   assert.equal((await owner.post('/api/governance/members/local-operator',{...member,role:'viewer'})).status,403);
   assert.equal((await owner.post('/api/governance/institutions/training-satellite',{...overview.organization,
     name:'Training Satellite',description:'Synthetic testing institution'})).status,200);
@@ -114,4 +116,82 @@ test('a reference cannot grant tool permissions or cause an institutional write'
   assert.equal(run.sources[0].id,ref.id);
   assert.equal((await affiliate.get('/api/governance')).status,403);
   assert.equal((await (await owner.get('/api/marketing-workflows')).json()).campaigns.length,0);
+});
+
+test('publishing a new reference revision does not disclose previous source text or derived conversation turns',async t=>{
+  const store=new Store(':memory:');
+  t.after(()=>store.db.close());
+  const owner=await serve(t,store,'local-operator');
+  const affiliate=await serve(t,store,'fixture-affiliate');
+  const draft={title:'Synthetic controlled source',body:'A fixture marker used to evaluate policy against revision history.',
+    domain:'Marketing',provenance:'Synthetic fixture',roles:['admin','marketer']};
+  const reference=await (await owner.post('/api/references',draft)).json();
+  const url='/api/references/'+reference.id;
+  assert.equal((await owner.post(url+'/1/approve',{})).status,200);
+  const conversation=await (await affiliate.post('/api/conversations',{title:'Source revision fixture'})).json();
+  const run=(task:string,parentId?:string)=>affiliate.post('/api/runs',{task,selection:'content-development',conversationId:conversation.id,parentId});
+  const first=await (await run('Draft controlled source email')).json();
+  assert.ok(first.sources.some((source:{id:string;version:number})=>source.id===reference.id && source.version===1));
+  const following=await (await run('Draft a follow up',first.id)).json();
+  assert.deepEqual(following.contextTurns,[first.id]);
+  for (const version of [2,3]) {
+    const revision=await owner.post(url+'/revise',{...draft,body:'New synthetic source revision',roles:version===2?['admin']:draft.roles});
+    assert.equal(revision.status,201);
+    assert.equal((await owner.post(url+'/'+version+'/approve',{})).status,200);
+    assert.equal((await affiliate.get('/api/runs/'+first.id)).status,404);
+    assert.equal((await affiliate.get('/api/runs/'+following.id)).status,404);
+  }
+  const current=await (await run('Draft controlled source email again')).json();
+  assert.deepEqual(current.contextTurns,[]);
+  assert.ok(current.sources.some((source:{id:string;version:number})=>source.id===reference.id && source.version===3));
+});
+
+test('pinned policy is rechecked before publishing a running step',async t=>{
+  const store=new Store(':memory:');
+  t.after(()=>store.db.close());
+  const owner=await serve(t,store,'local-operator');
+  const entered=Promise.withResolvers<void>();
+  const release=Promise.withResolvers<void>();
+  const server=createApp(store,skills,{...fixture,async run(context){
+    entered.resolve();
+    await release.promise;
+    return fixture.run(context);
+  }},demoIdentity,{},true).listen(0,'127.0.0.1');
+  t.after(()=>{release.resolve();server.closeAllConnections();server.close();});
+  await new Promise<void>(resolve=>server.once('listening',resolve));
+  const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+  const reply=fetch(base+'/api/runs',{method:'POST',headers:{origin:base,'content-type':'application/json'},
+    body:JSON.stringify({task:'Draft email',selection:'content-development'})});
+  await entered.promise;
+  try {
+    assert.equal((await owner.post('/api/studio/content-development/1.0.0/deactivate',{})).status,200);
+  } finally { release.resolve(); }
+  const result=await (await reply).json();
+  assert.equal(result.status,'failed');
+  assert.deepEqual(result.sections,[]);
+  assert.equal(result.trace[0].failureCode,'authorization');
+});
+
+test('long conversation chains continue with bounded, readable provenance',async t=>{
+  const store=new Store(':memory:');
+  t.after(()=>store.db.close());
+  const affiliate=await serve(t,store,'fixture-affiliate');
+  const conversation=await (await affiliate.post('/api/conversations',{title:'Long fixture conversation'})).json();
+  const identity={tenant:demoIdentity.tenant,user:'fixture-affiliate',role:'marketer'} as const;
+  let preceding:string|undefined;
+  const started=Date.now()-200_000;
+  for (let index=0;index<40;index++) {
+    const id=randomUUID();
+    const run={id,task:'Synthetic prior turn',status:'completed',conversationId:conversation.id,plan:[],
+      sources:[],sections:[],contextTurns:preceding?[preceding]:[]};
+    store.db.prepare('INSERT INTO executions VALUES (?,?,?,?,?)')
+      .run(identity.tenant,identity.user,id,new Date(started+index).toISOString(),JSON.stringify(run));
+    preceding=id;
+  }
+  const response=await affiliate.post('/api/runs',{task:'Draft a follow up',selection:'content-development',
+    conversationId:conversation.id,parentId:preceding});
+  assert.equal(response.status,201);
+  const run=await response.json();
+  assert.deepEqual(run.contextTurns,[]);
+  assert.equal((await affiliate.get('/api/runs/'+run.id)).status,200);
 });

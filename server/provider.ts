@@ -1,6 +1,6 @@
 import type { Skill } from './skills.ts';
 
-export type Source = { id: string; title: string; kind: string; body: string; origin?:'knowledge.lookup'|'synthetic.lookup' };
+export type Source = { id: string; title: string; kind: string; body: string; version?:number; origin?:'knowledge.lookup'|'synthetic.lookup' };
 export type Section = { heading: string; body: string; sourceIds: string[] };
 export type Usage = { model: string; input: number; output: number; estimate: number; rateDate: string; cached?:number };
 export type Result = { section: Section | null; usage: Usage | null; retries?:number };
@@ -59,8 +59,9 @@ export function createProvider(env = process.env, request?: typeof fetch): Provi
   const outputRate = Number(env.ACUITY_OUTPUT_USD_PER_MTOK ?? (!customModel || model === 'gpt-5.4-mini' ? '4.5' : ''));
   const rateDate = env.ACUITY_RATE_DATE ?? '2026-12-04';
   const dailyCap = Number(env.ACUITY_DAILY_USD);
+  const effectiveDate=new Date(rateDate+'T00:00:00.000Z');
   if (!key || ![inputRate, outputRate, dailyCap].every(value => Number.isFinite(value) && value > 0)
-    || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate) || (model !== 'gpt-5.4-mini' && !env.ACUITY_RATE_DATE)) {
+    || !Number.isFinite(effectiveDate.getTime()) || effectiveDate.toISOString().slice(0,10)!==rateDate || (model !== 'gpt-5.4-mini' && !env.ACUITY_RATE_DATE)) {
     throw new Error('OpenAI mode requires a server API key, a positive daily cap, and dated model rates.');
   }
   const maxOutput = 1200;
@@ -75,7 +76,7 @@ export function createProvider(env = process.env, request?: typeof fetch): Provi
       const input = JSON.stringify({ task, assistant, sources, attachments, prior: prior.map(section => ({ ...section, body: section.body.slice(0, 900) })), history });
       if (Buffer.byteLength(instructions + input) > maxBytes) throw new Error('Context limit reached.');
       const send = () => request(endpoint.href, {
-        method: 'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000),
+        method: 'POST', redirect:'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000),
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, instructions, input, store: false, max_output_tokens: maxOutput,
           text: { format: { type: 'json_schema', name: 'skill_result', strict: true,

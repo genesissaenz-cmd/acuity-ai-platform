@@ -87,6 +87,10 @@ export class EvaluationLab {
   }
 
   save(id:string|null,raw:Record<string,unknown>) {
+    return this.jobs.store.transaction(()=>this.saveScenario(id,raw));
+  }
+
+  private saveScenario(id:string|null,raw:Record<string,unknown>) {
     const tenant = this.tenant;
     const skill = required(raw?.skill,100,'skill version');
     if (!this.versions().some(version => version.key === skill)) throw new CatalogError(400,'Select an approved skill version.');
@@ -102,6 +106,9 @@ export class EvaluationLab {
     const assistantId=raw.assistantId ? required(raw.assistantId,64,'assistant identifier') : undefined;
     if (assistantId && !this.jobs.governance?.assistant(this.jobs.identity,assistantId)) throw new CatalogError(403,'Assistant access is not available.');
     const current = id ? this.find(id) : null;
+    if (current && raw.baseRevision!==undefined && current.revision!==raw.baseRevision) {
+      throw new CatalogError(409,'Refresh the scenario before editing the latest revision.');
+    }
     const scenario:Scenario = {
       id:id ?? randomUUID(),revision:(current?.revision ?? 0)+1,title,task,skill,assistantId,workflow:raw.workflow===true,forbiddenTools:list(raw.forbiddenTools ?? [],'forbidden tools'),expectedText,expectedTools,expectedSources,maxSteps,
       updated:new Date().toISOString()
@@ -112,21 +119,23 @@ export class EvaluationLab {
   }
 
   installMarketingPilot() {
-    const {tenant}=this.jobs.identity;
-    this.jobs.catalog.requireAdmin(this.jobs.identity);
-    const results=[];
-    const versions=new Set(this.versions().map(item=>item.key));
-    for (const entry of marketingPilot) {
-      const title='Marketing pilot · '+entry.key;
-      const existing=this.db.prepare("SELECT 1 FROM evaluation_scenarios WHERE tenant=? AND json_extract(value,'$.title')=?").get(tenant,title);
-      if (existing || !versions.has(entry.skill)) continue;
-      results.push(this.save(null,{
-        ...entry,title,maxSteps:3,expectedTools:['knowledge.lookup'],
-        assistantId:'assistantId' in entry && this.jobs.governance?.assistants(this.jobs.identity).some(item=>item.id===entry.assistantId)
-          ? entry.assistantId : undefined
-      }));
-    }
-    return { added:results.length };
+    return this.jobs.store.transaction(()=>{
+      const {tenant}=this.jobs.identity;
+      this.jobs.catalog.requireAdmin(this.jobs.identity);
+      const results=[];
+      const versions=new Set(this.versions().map(item=>item.key));
+      for (const entry of marketingPilot) {
+        const title='Marketing pilot · '+entry.key;
+        const existing=this.db.prepare("SELECT 1 FROM evaluation_scenarios WHERE tenant=? AND json_extract(value,'$.title')=?").get(tenant,title);
+        if (existing || !versions.has(entry.skill)) continue;
+        results.push(this.saveScenario(null,{
+          ...entry,title,maxSteps:3,expectedTools:['knowledge.lookup'],
+          assistantId:'assistantId' in entry && this.jobs.governance?.assistants(this.jobs.identity).some(item=>item.id===entry.assistantId)
+            ? entry.assistantId : undefined
+        }));
+      }
+      return { added:results.length };
+    });
   }
 
   review(resultId:string,raw:Record<string,unknown>) {

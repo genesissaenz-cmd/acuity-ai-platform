@@ -1,7 +1,9 @@
+import { localPostgresUrl } from './local-url.ts';
 import { MessageChannel, Worker, receiveMessageOnPort } from 'node:worker_threads';
 import type { Database, Row, Value } from './database.ts';
 
 export function postgresSql(sql:string) {
+  if (sql==="SELECT unixepoch('subsec') * 1000 AS clock") return 'SELECT extract(epoch FROM clock_timestamp()) * 1000 AS clock';
   const ignore = /^INSERT OR IGNORE INTO /i.test(sql);
   let index=0;
   const translated=sql.replace(/^INSERT OR IGNORE INTO /i,'INSERT INTO ')
@@ -21,7 +23,8 @@ export class PostgresDatabase implements Database {
   private readonly channel = new MessageChannel();
   private readonly worker:Worker;
   private closed=false;
-  constructor(connectionString:string) {
+  constructor(value:string|undefined) {
+    const connectionString=localPostgresUrl(value);
     this.worker=new Worker(new URL('./postgres-worker.ts',import.meta.url),{
       workerData:{connectionString,port:this.channel.port2},transferList:[this.channel.port2]
     });

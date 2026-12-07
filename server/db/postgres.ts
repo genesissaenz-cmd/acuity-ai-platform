@@ -98,10 +98,11 @@ export class PostgresExecutionRepository implements ExecutionRepository {
     )).rows);
   }
 
+  // Standalone compatibility repository used by migration verification only.
   async reserve({tenant,user}:Identity,run:Run,dailyCap:number,limits?:AdmissionLimits):Promise<boolean|Run> {
     return pgTransaction(this.pool,async client => {
-      // Serialize budget and capacity checks across transactions for this tenant.
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('acuity:admission:' || $1,0))",[tenant]);
+      // Coordinate with the HTTP store when validating a transferred database.
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('acuity:http-write',0))");
       const duplicate = (await client.query<StoredRun>(
         'SELECT payload FROM executions WHERE tenant=$1 AND actor=$2 AND id=$3',[tenant,user,run.id]
       )).rows[0];
@@ -139,13 +140,14 @@ export class PostgresExecutionRepository implements ExecutionRepository {
 
   async update({tenant,user}:Identity,run:Run) {
     const result = await this.pool.query(`UPDATE executions SET payload=$1::jsonb
-      WHERE tenant=$2 AND actor=$3 AND id=$4 AND payload ->> 'status' IN ('queued','running')`,
+      WHERE tenant=$2 AND actor=$3 AND id=$4 AND payload ->> 'status' IN ('queued','running')
+      AND payload ->> 'leaseOwner' IS NULL`,
       [JSON.stringify(run),tenant,user,run.id]);
     return result.rowCount === 1;
   }
 
   async recover(startup=false) {
-    // Online recovery requires a single worker until the application has worker leases.
+    // HTTP-owned leases are recovered only by the application Store.
     const now = new Date();
     const cutoff = new Date(now.getTime()+(startup ? 1 : -120_000));
     await this.pool.query(`UPDATE executions
@@ -157,7 +159,8 @@ export class PostgresExecutionRepository implements ExecutionRepository {
       ) || CASE WHEN jsonb_typeof(payload -> 'transitions')='array'
         THEN jsonb_build_object('transitions',(payload -> 'transitions') ||
           jsonb_build_array(jsonb_build_object('status','failed','at',$2::text))) ELSE '{}'::jsonb END
-      WHERE started < $1::timestamptz AND payload ->> 'status' IN ('queued','running')`,
+      WHERE started < $1::timestamptz AND payload ->> 'status' IN ('queued','running')
+        AND payload ->> 'leaseOwner' IS NULL`,
       [cutoff.toISOString(),now.toISOString()]);
   }
 

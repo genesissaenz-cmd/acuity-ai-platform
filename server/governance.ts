@@ -1,6 +1,7 @@
+import type { Source } from './provider.ts';
 import { institutionalFramework } from './institutional-framework.ts';
 import type { Database } from './db/database.ts';
-import { CatalogError, domains, tools, type Catalog } from './catalog.ts';
+import { CatalogError, domains, tools, type Catalog, type Reference } from './catalog.ts';
 import type { Identity, Run } from './store.ts';
 import { skillKey, type Skill } from './skills.ts';
 
@@ -134,7 +135,8 @@ export class Governance {
     this.admin(identity);
     const { org } = this.resolve(identity.tenant,identity.user);
     const organizations=identity.fixtureOperator ? this.db.prepare('SELECT value FROM institutions ORDER BY id').all()
-      .map(row => JSON.parse(String(row.value)) as Organization) : [org];
+      .map(row => JSON.parse(String(row.value)) as Organization)
+      .filter(item=>this.isInstitutionAdmin(item.id,identity.user)) : [org];
     const catalog=this.catalog.records(identity);
     const references=this.catalog.approved(identity);
     const executions=this.db.prepare(`SELECT DISTINCT execution.id, json_extract(step.value,'$.metadata.domain') AS domain
@@ -149,26 +151,29 @@ export class Governance {
       profiles:this.list<Profile>('assistant_profiles',identity.tenant),domains:registry,permissions,
       audit:this.catalog.audit(identity) };
   }
+  private isInstitutionAdmin(tenant:string,user:string) {
+    const member=this.get<Member>('institution_members',tenant,user);
+    return member?.status==='active' && member.role==='admin';
+  }
   saveOrganization(identity:Identity,key:string,raw:Record<string,unknown>) {
-    this.admin(identity); id(key);
-    const existing=this.organization(key);
-    if (key !== identity.tenant && identity.user !== 'local-operator') throw new CatalogError(403,'Institution administration is restricted.');
-    if (typeof raw.active !== 'boolean' || (identity.tenant===key && !raw.active)) throw new CatalogError(400,'The current institution must remain active.');
-    const org:Organization={ id:key,name:text(raw.name,'organization name'),description:text(raw.description,'description',1000),
-      governance:text(raw.governance,'governance policy',1500),active:raw.active,domains:validDomains(raw.domains),
-      skills:array(raw.skills,'skill policy',true),tools:array(raw.tools,'tool policy',true),
-      references:array(raw.references,'reference policy',true),domainDetails:existing?.domainDetails,frameworkAssignments:existing?.frameworkAssignments,dailyRuns:runCap(raw.dailyRuns),dailySpend:cap(raw.dailySpend) };
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return this.transaction(()=>{
+      this.admin(identity); id(key);
+      if (key!==identity.tenant && !identity.fixtureOperator) throw new CatalogError(403,'Institution administration is restricted.');
+      const existing=this.organization(key);
+      if (existing && key!==identity.tenant && !this.isInstitutionAdmin(key,identity.user)) throw new CatalogError(403,'Institution administration is restricted.');
+      if (typeof raw.active !== 'boolean' || (identity.tenant===key && !raw.active)) throw new CatalogError(400,'The current institution must remain active.');
+      const org:Organization={ id:key,name:text(raw.name,'organization name'),description:text(raw.description,'description',1000),
+        governance:text(raw.governance,'governance policy',1500),active:raw.active,domains:validDomains(raw.domains),
+        skills:array(raw.skills,'skill policy',true),tools:array(raw.tools,'tool policy',true),
+        references:array(raw.references,'reference policy',true),domainDetails:existing?.domainDetails,frameworkAssignments:existing?.frameworkAssignments,dailyRuns:runCap(raw.dailyRuns),dailySpend:cap(raw.dailySpend) };
       this.db.prepare('INSERT INTO institutions VALUES (?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(org));
       if (!existing) {
         const current=this.resolve(identity.tenant,identity.user).member;
         this.save('institution_members',key,identity.user,{...current,domains:[...domains]},true);
       }
       this.audit(key,identity.user,'institution.save',key);
-      this.db.exec('COMMIT');
-    } catch(error) { this.db.exec('ROLLBACK'); throw error; }
-    return org;
+      return org;
+    });
   }
   saveDomain(identity:Identity,domain:string,raw:Record<string,unknown>) {
     return this.transaction(()=>{
@@ -186,43 +191,44 @@ export class Governance {
     });
   }
   assignFramework(identity:Identity,key:string,raw:Record<string,unknown>) {
-    this.admin(identity);
-    const [domain,kind,indexText,...rest]=key.split(':');
-    const entry=institutionalFramework[domain];
-    const maximum=kind==='position' ? entry?.positions : kind==='function' ? entry?.functions.length : undefined;
-    const index=Number(indexText);
-    if (rest.length || !maximum || !/^\d+$/.test(indexText ?? '') || index<1 || index>maximum) {
-      throw new CatalogError(400,'Choose a registered departmental function or manager position.');
-    }
-    const user=raw?.user ?? null;
-    const assistant=raw?.assistant ?? null;
-    if (user!==null && (typeof user!=='string' || !this.get<Member>('institution_members',identity.tenant,user)?.domains.includes(domain))) {
-      throw new CatalogError(400,'Select a member assigned to this domain.');
-    }
-    if (assistant!==null && (typeof assistant!=='string' ||
-      !this.get<Profile>('assistant_profiles',identity.tenant,assistant)?.versions.some(version=>version.domain===domain))) {
-      throw new CatalogError(400,'Select an assistant assigned to this domain.');
-    }
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return this.transaction(()=>{
+      this.admin(identity);
+      const [domain,kind,indexText,...rest]=key.split(':');
+      const entry=Object.hasOwn(institutionalFramework,domain) ? institutionalFramework[domain] : undefined;
+      const maximum=kind==='position' ? entry?.positions : kind==='function' ? entry?.functions.length : undefined;
+      const index=Number(indexText);
+      if (rest.length || !maximum || String(index)!==indexText || index<1 || index>maximum) {
+        throw new CatalogError(400,'Choose a registered departmental function or manager position.');
+      }
+      const user=raw?.user ?? null;
+      const assistant=raw?.assistant ?? null;
+      if (user!==null && (typeof user!=='string' || !this.get<Member>('institution_members',identity.tenant,user)?.domains.includes(domain))) {
+        throw new CatalogError(400,'Select a member assigned to this domain.');
+      }
+      if (assistant!==null && (typeof assistant!=='string' ||
+        !this.get<Profile>('assistant_profiles',identity.tenant,assistant)?.versions.some(version=>version.domain===domain))) {
+        throw new CatalogError(400,'Select an assistant assigned to this domain.');
+      }
       const {org}=this.resolve(identity.tenant,identity.user);
       org.frameworkAssignments={...org.frameworkAssignments,[key]:{user,assistant}};
       this.db.prepare('UPDATE institutions SET value=? WHERE id=?').run(JSON.stringify(org),org.id);
       this.audit(org.id,identity.user,'framework.assignment',key);
-      this.db.exec('COMMIT');
       return org;
-    } catch(error) {this.db.exec('ROLLBACK');throw error;}
+    });
   }
   saveMember(identity:Identity,key:string,raw:Record<string,unknown>) {
-    this.admin(identity); id(key);
-    if (key === identity.user) throw new CatalogError(403,'An administrator cannot edit their own membership.');
-    if (!roles.includes(String(raw.role)) || !['active','inactive','suspended'].includes(String(raw.status))) throw new CatalogError(400,'Invalid role or membership status.');
-    const member:Member={user:key,name:text(raw.name,'name'),role:raw.role as Member['role'],status:raw.status as Status,
-      domains:validDomains(raw.domains),skills:array(raw.skills,'skill assignment',true),tools:array(raw.tools,'tool assignment',true),
-      references:array(raw.references,'reference assignment',true),dailyRuns:runCap(raw.dailyRuns)};
-    this.save('institution_members',identity.tenant,key,member);
-    this.audit(identity.tenant,identity.user,'membership.save',key);
-    return member;
+    return this.transaction(()=>{
+      this.admin(identity); id(key);
+      if (key === identity.user) throw new CatalogError(403,'An administrator cannot edit their own membership.');
+      if (typeof raw.role!=='string' || !roles.includes(raw.role) || typeof raw.status!=='string'
+          || !['active','inactive','suspended'].includes(raw.status)) throw new CatalogError(400,'Invalid role or membership status.');
+      const member:Member={user:key,name:text(raw.name,'name'),role:raw.role as Member['role'],status:raw.status as Status,
+        domains:validDomains(raw.domains),skills:array(raw.skills,'skill assignment',true),tools:array(raw.tools,'tool assignment',true),
+        references:array(raw.references,'reference assignment',true),dailyRuns:runCap(raw.dailyRuns)};
+      this.save('institution_members',identity.tenant,key,member);
+      this.audit(identity.tenant,identity.user,'membership.save',key);
+      return member;
+    });
   }
   saveAssistant(identity:Identity,key:string,raw:Record<string,unknown>) {
     return this.transaction(()=>{
@@ -295,12 +301,44 @@ export class Governance {
     const {org,member}=this.resolve(identity.tenant,identity.user);
     return allowed(org.tools,tool) && allowed(member.tools,tool) && (!assistant || assistant.tools.includes(tool));
   }
+  canUseSources(identity:Identity,sources:Source[],current:Reference[],assistant?:Assistant) {
+    return sources.every(source=>source.origin==='synthetic.lookup' ? this.visibleTool(identity,source.origin,assistant)
+      : this.visibleTool(identity,'knowledge.lookup',assistant) && current.some(reference=>
+        reference.id===source.id && reference.version===source.version && this.visibleReference(identity,reference,assistant)));
+  }
   canUseRun(identity:Identity,run:Run,assistant?:Assistant) {
+    return this.canUseHistory(identity,[run],assistant);
+  }
+  canUseHistory(identity:Identity,turns:Run[],assistant?:Assistant,limit=100) {
     const current=this.catalog.approved(identity);
-    return (run.plan ?? []).every(skill=>skill.metadata.roles.split(', ').includes(identity.role) && this.visibleSkill(identity,skill,assistant)
-      && (skill.toolIds ?? []).every(tool=>this.visibleTool(identity,tool,assistant)))
-      && run.sources.every(source=>source.origin==='synthetic.lookup' ? this.visibleTool(identity,source.origin,assistant)
-        : current.some(reference=>reference.id===source.id && this.visibleReference(identity,reference,assistant)));
+    const assistants=this.assistants(identity);
+    const visited=new Set<string>();
+    const remaining=[...turns];
+    while (remaining.length) {
+      const turn=remaining.pop()!;
+      if (visited.has(turn.id)) continue;
+      // A pathological history must fail closed rather than consume the whole worker.
+      if (visited.size>=limit) return false;
+      visited.add(turn.id);
+      const pinned=turn.assistant;
+      const eligible=pinned ? assistants.find(item=>item.id===pinned.id && item.version===pinned.version) : undefined;
+      if (pinned && !eligible) return false;
+      const profile=assistant ?? eligible;
+      if (!(turn.plan ?? []).every(skill=>skill.metadata.roles.split(', ').includes(identity.role)
+        && this.visibleSkill(identity,skill,profile) && (skill.toolIds ?? ['knowledge.lookup']).every(tool=>this.visibleTool(identity,tool,profile)))
+        || !this.canUseSources(identity,turn.sources,current,profile)) return false;
+      for (const id of turn.contextTurns ?? []) {
+        if (visited.has(id)) continue;
+        const row=this.db.prepare('SELECT payload FROM executions WHERE tenant=? AND actor=? AND id=?')
+          .get(identity.tenant,identity.user,id);
+        if (!row) return false;
+        const previous=JSON.parse(String(row.payload)) as Run;
+        if (previous.status!=='completed' || previous.conversationId!==turn.conversationId
+            || previous.assistant?.id!==pinned?.id || previous.assistant?.version!==pinned?.version) return false;
+        remaining.push(previous);
+      }
+    }
+    return true;
   }
   authorizePlan(identity:Identity,plan:Skill[],assistant?:Assistant) {
     if (assistant && plan.length>assistant.maxSteps) throw new CatalogError(403,'Assistant execution limit exceeded.');

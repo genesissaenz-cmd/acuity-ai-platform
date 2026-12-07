@@ -26,7 +26,7 @@ export class Jobs {
   }
 
   schedule(options:{ task:string; plan:Skill[]; parent?:Run|null; conversationId?:string; requestId?:string;
-    requestHash?:string; approved?:boolean; evaluation?:boolean; assistantId?:string; attachments?:Attachment[]; purpose?:Run['purpose'] }) {
+    requestHash?:string; approved?:boolean; evaluation?:boolean; assistantId?:string; attachments?:Attachment[]; purpose?:Run['purpose']; onReserve?:()=>void }) {
     const { identity,store,catalog } = this;
     const { task,plan,parent=null,conversationId,requestId,requestHash,approved,evaluation } = options;
     const existing = requestId && store.get(identity,requestId);
@@ -48,16 +48,23 @@ export class Jobs {
       started,duration:0,error:null,mode:provider.mode,reservation:provider.reservation*plan.length,
       transitions:[{ status:'queued',at:started }],runApproval:approved && identity.role === 'admin' ? identity.user : undefined,
       assistant,attachments:options.attachments?.map(attachmentSummary),purpose:evaluation ? 'evaluation' : options.purpose };
-    const context = assistant?.useHistory===false ? { query:task,history:'',turnIds:[] } : assembleContext(store,identity,run,parent,turn=>!this.governance || this.governance.canUseRun(identity,turn,assistant));
+    const eligible=(turn:Run)=>!this.governance || this.governance.canUseRun(identity,turn,assistant);
+    const emptyContext={ query:task,history:'',turnIds:[] };
+    const candidate = assistant?.useHistory===false ? emptyContext : assembleContext(store,identity,run,parent,eligible);
+    const historyAllowed=(ids:string[])=>{
+      if (!this.governance || !ids.length) return true;
+      const turns=ids.map(id=>store.get(identity,id));
+      return turns.every(turn=>turn!==null) && this.governance.canUseHistory(identity,turns,assistant,39);
+    };
+    const context=historyAllowed(candidate.turnIds) ? candidate : emptyContext;
     run.contextTurns = context.turnIds;
     const references = plan.some(skill => (skill.toolIds ?? ['knowledge.lookup']).includes('knowledge.lookup'))
       ? catalog.approved(identity).filter(source => !this.governance || this.governance.visibleReference(identity,source,assistant)) : [];
     const scope=this.governance?.resolve(identity.tenant,identity.user);
     const ownershipKey=JSON.stringify([identity.tenant,identity.user,run.id]);
     run.leaseOwner=this.workerId;
-    run.leaseUntil=new Date(Date.now()+75_000).toISOString();
     const reserved = store.reserve(identity,run,scope ? Math.min(provider.dailyCap,scope.org.dailySpend) : provider.dailyCap,
-      scope ? {tenantRuns:scope.org.dailyRuns,userRuns:scope.member.dailyRuns,assistantRuns:assistant?.dailyRuns,assistantSpend:assistant?.dailySpend} : undefined);
+      scope ? {tenantRuns:scope.org.dailyRuns,userRuns:scope.member.dailyRuns,assistantRuns:assistant?.dailyRuns,assistantSpend:assistant?.dailySpend} : undefined,options.onReserve);
     if (!reserved) throw new CatalogError(429,'Execution limit reached. Try again after current runs finish or the UTC budget resets.');
     if (reserved !== true) {
       if (reserved.requestHash !== requestHash) throw new CatalogError(409,'This request identifier was already used for a different task.');
@@ -70,23 +77,41 @@ export class Jobs {
         const checkCancellation=()=>{
           try {
             if (store.cancelRequested(identity,run.id)) controller.abort();
-          } catch { controller.abort(); }
+          } catch { controller.abort(new CatalogError(503,'Execution storage is unavailable.')); }
         };
         checkCancellation();
         const poll=setInterval(checkCancellation,300);
         poll.unref();
+        const heartbeat=setInterval(()=>{
+          try {
+            if (!store.renew(identity,run.id,this.workerId)) {
+              if (store.cancelRequested(identity,run.id)) controller.abort();
+              else controller.abort(new CatalogError(503,'Execution ownership expired.'));
+            }
+          } catch { controller.abort(new CatalogError(503,'Execution storage is unavailable.')); }
+        },15_000);
+        heartbeat.unref();
         void execute(run,parent,identity,catalog,store,provider,controller.signal,STEP_TIMEOUT_MS,{ context,references,attachments:options.attachments,
-          authorize: this.governance ? (skill) => {
+          authorize: this.governance ? (skill,sources) => {
             this.governance!.authorizePlan(identity,[skill],assistant);
+            if ((assistant?.approval || skill.approvalRequired) && (run.runApproval!==identity.user || identity.role!=='admin')) {
+              throw new CatalogError(403,'Run approval is no longer valid.');
+            }
+            if (!historyAllowed(context.turnIds)) throw new CatalogError(403,'A previous turn is no longer available for this execution.');
             const available = catalog.records(identity).find(item=>item.id===skill.name);
-            if (!available?.versions.some(version => version.version===skill.metadata.version && version.status==='approved')) {
+            if ((!evaluation && available?.active!==skill.metadata.version) ||
+              !available?.versions.some(version => version.version===skill.metadata.version && version.status==='approved')) {
               throw new CatalogError(403,'The pinned skill version is no longer approved.');
             }
-            const current = new Set(catalog.approved(identity).filter(item=>this.governance!.visibleReference(identity,item,assistant)).map(item=>item.id));
-            return references.filter(source=>current.has(source.id) && this.governance!.visibleReference(identity,source,assistant));
+            const current=catalog.approved(identity);
+            if (!this.governance!.canUseSources(identity,sources,current,assistant)) {
+              throw new CatalogError(403,'A reference is no longer available for this execution.');
+            }
+            return references.filter(source=>this.governance!.canUseSources(identity,[source],current,assistant));
           } : undefined })
-          .then(() => resolve(store.get(identity,run.id) ?? run),reject)
-          .finally(() => { clearInterval(poll);this.controllers.delete(ownershipKey); });
+          .then(() => store.get(identity,run.id) ?? run)
+          .then(resolve,reject)
+          .finally(() => { clearInterval(poll);clearInterval(heartbeat);this.controllers.delete(ownershipKey); });
       });
     });
     return { run,duplicate:false,done };

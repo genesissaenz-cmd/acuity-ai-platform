@@ -14,13 +14,7 @@ const backend=process.env.ACUITY_STORAGE ?? 'sqlite';
 if (backend!=='sqlite' && backend!=='postgres') throw new Error('Choose sqlite or postgres storage.');
 let store:Store;
 if (backend==='postgres') {
-  if (!process.env.DATABASE_URL) throw new Error('PostgreSQL requires DATABASE_URL.');
-  const url=new URL(process.env.DATABASE_URL);
-  if (!['postgres:','postgresql:'].includes(url.protocol)
-      || !['127.0.0.1','localhost','[::1]'].includes(url.hostname)) {
-    throw new Error('The fixture server accepts only a local PostgreSQL database.');
-  }
-  store=new Store(new PostgresDatabase(url.href));
+  store=new Store(new PostgresDatabase(process.env.DATABASE_URL));
 } else {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   store=new Store(path);
@@ -29,7 +23,7 @@ if (backend==='postgres') {
 store.seed(demoIdentity.tenant);
 const identity = {...demoIdentity,tenant:process.env.ACUITY_FIXTURE_TENANT ?? demoIdentity.tenant,
   user:process.env.ACUITY_FIXTURE_USER ?? demoIdentity.user };
-createApp(store, loadSkills(), provider,identity,process.env,true).listen(port, host, () => {
+const server=createApp(store, loadSkills(), provider,identity,process.env,true).listen(port, host, () => {
   store.recover(true);
   console.log('Acuity AI Sandbox V1.2 · http://' + host + ':' + port + ' · ' + provider.mode+' · '+backend);
 });
@@ -39,3 +33,16 @@ const recovery=setInterval(()=>{
   catch { console.error(JSON.stringify({level:'error',event:'execution_recovery_unavailable'})); }
 },15_000);
 recovery.unref();
+
+function shutdown() {
+  clearInterval(recovery);
+  server.close(()=>{
+    store.db.close();
+    process.exit(0);
+  });
+  setTimeout(()=>{
+    server.closeAllConnections();
+  },5_000).unref();
+}
+process.once('SIGINT',shutdown);
+process.once('SIGTERM',shutdown);

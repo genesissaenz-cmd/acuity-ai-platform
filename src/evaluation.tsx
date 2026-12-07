@@ -4,7 +4,7 @@ import type { EvaluationResult, EvaluationVersions, Scenario } from '../server/e
 import { api, download, message, post } from './client.ts';
 
 type LabData = { scenarios:Scenario[]; results:EvaluationResult[]; versions:EvaluationVersions; nextCursor:string|null };
-type Editor = { workflow:boolean; forbiddenTools:string; assistantId:string; id:string|null; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
+type Editor = { workflow:boolean; forbiddenTools:string; assistantId:string; id:string|null; revision?:number; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
 const blank:Editor = { id:null,workflow:false,forbiddenTools:'',assistantId:'',title:'',skill:'',task:'',expectedText:'',tools:'',sources:'',maxSteps:3 };
 const split = (value:string) => value.split(',').map(text => text.trim()).filter(Boolean);
 
@@ -34,7 +34,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
     finally { setBusy(false); }
   }
   function edit(scenario?:Scenario) {
-    setEditor(scenario ? { id:scenario.id,workflow:scenario.workflow ?? false,forbiddenTools:(scenario.forbiddenTools ?? []).join(', '),assistantId:scenario.assistantId ?? '',title:scenario.title,skill:scenario.skill,task:scenario.task,
+    setEditor(scenario ? { id:scenario.id,revision:scenario.revision,workflow:scenario.workflow ?? false,forbiddenTools:(scenario.forbiddenTools ?? []).join(', '),assistantId:scenario.assistantId ?? '',title:scenario.title,skill:scenario.skill,task:scenario.task,
       expectedText:scenario.expectedText,tools:scenario.expectedTools.join(', '),sources:scenario.expectedSources.join(', '),
       maxSteps:scenario.maxSteps } : { ...blank,skill:data?.versions[0]?.key ?? '' });
   }
@@ -42,7 +42,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
     event.preventDefault();
     if (!editor) return;
     void action(async () => {
-      const request = { title:editor.title,skill:editor.skill,assistantId:editor.assistantId,workflow:editor.workflow,forbiddenTools:split(editor.forbiddenTools),task:editor.task,expectedText:editor.expectedText,
+      const request = { baseRevision:editor.revision,title:editor.title,skill:editor.skill,assistantId:editor.assistantId,workflow:editor.workflow,forbiddenTools:split(editor.forbiddenTools),task:editor.task,expectedText:editor.expectedText,
         expectedTools:split(editor.tools),expectedSources:split(editor.sources),maxSteps:editor.maxSteps };
       const scenario = await post<Scenario>('/api/evaluations/scenarios'+(editor.id ? '/'+editor.id : ''),request);
       setEditor(null); setSelected([scenario.id]); setCompare('');

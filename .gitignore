@@ -13,3 +13,8 @@ test-results/
 *.p12
 *.pfx
 *.dump
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sql.gz

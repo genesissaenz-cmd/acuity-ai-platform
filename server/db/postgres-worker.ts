@@ -15,6 +15,7 @@ port.on('message',async({action,sql,parameters,wake}:{action:string;sql:string;p
   try {
     if (action==='init') await migratePostgres(pool);
     if (action==='begin') {
+      if (transaction) throw new Error('An application transaction is already active.');
       const client=await pool.connect();
       try {
         await client.query('BEGIN');
@@ -28,13 +29,17 @@ port.on('message',async({action,sql,parameters,wake}:{action:string;sql:string;p
     let rows:unknown[]=[];
     let changes=0;
     if (action==='query') {
+      let failed=false;
       try {
         const result=await (transaction ?? pool).query(sql,parameters);
         rows=result.rows;
         changes=result.rowCount ?? 0;
+      } catch(error) {
+        failed=true;
+        throw error;
       } finally {
         if (sql==='COMMIT' || sql==='ROLLBACK') {
-          transaction?.release();
+          transaction?.release(failed);
           transaction=undefined;
         }
       }

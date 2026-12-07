@@ -5,17 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Pool } from 'pg';
+import { localPostgresUrl } from '../server/db/local-url.ts';
 import { migratePostgres, PostgresExecutionRepository } from '../server/db/postgres.ts';
 import { transferSqliteFixtures } from '../server/db/postgres-transfer.ts';
 import { Store, type Identity, type Run } from '../server/store.ts';
 
-const connectionString = process.env.ACUITY_LOCAL_POSTGRES_URL;
-if (connectionString) {
-  const url = new URL(connectionString);
-  if (!['postgres:','postgresql:'].includes(url.protocol) || !['localhost','127.0.0.1','[::1]'].includes(url.hostname)) {
-    throw new Error('PostgreSQL fixture tests require a loopback server.');
-  }
-}
+const connectionString = process.env.ACUITY_LOCAL_POSTGRES_URL ? localPostgresUrl(process.env.ACUITY_LOCAL_POSTGRES_URL) : undefined;
 const skip = connectionString ? false : 'Set ACUITY_LOCAL_POSTGRES_URL for PostgreSQL server tests.';
 const first = { tenant:'fixture-alpha',user:'operator',role:'admin' } satisfies Identity;
 const second = { ...first,tenant:'fixture-beta' };
@@ -143,9 +138,9 @@ test('PostgreSQL HTTP workers share leases and recover an expired owner after te
   const schema=(await pool.query<{name:string}>('SELECT current_schema() AS name')).rows[0].name;
   const url=new URL(connectionString!);
   url.searchParams.set('options','-c search_path='+schema);
-  const start=async(pending:boolean)=>{
+  const start=async(pending:boolean,tenant='demo-institution',user='local-operator')=>{
     const child=fork(new URL('./fixtures/pg-http-worker.ts',import.meta.url),[],{
-      env:{...process.env,NODE_ENV:'test',ACUITY_LOCAL_POSTGRES_URL:url.href,TEST_PENDING_WORKER:String(Number(pending))},
+      env:{...process.env,NODE_ENV:'test',ACUITY_LOCAL_POSTGRES_URL:url.href,TEST_PENDING_WORKER:String(Number(pending)),TEST_FIXTURE_TENANT:tenant,TEST_FIXTURE_USER:user},
       stdio:['ignore','ignore','inherit','ipc']
     });
     const stop=async()=>{
@@ -188,6 +183,52 @@ test('PostgreSQL HTTP workers share leases and recover an expired owner after te
   assert.equal(recovered.status,'failed');
   assert.match(recovered.error,/interrupted/);
   assert.equal(recovered.sections.length,0);
+  const satellite=await start(false,'demo-satellite','fixture-affiliate');
+  const sameActor=await start(false);
+  const campaign=await (await peer.post('/api/marketing-workflows',{title:'Concurrent fixture',territory:'Northbridge'})).json();
+  const drafts=await Promise.all([peer,sameActor].map(client=>client.post('/api/marketing-workflows/'+campaign.id+'/draft',{})));
+  assert.ok(drafts.every(reply=>[200,409].includes(reply.status)));
+  assert.ok(drafts.some(reply=>reply.status===200));
+  assert.equal((await pool.query(`SELECT count(*)::integer AS n FROM executions
+    WHERE payload ->> 'purpose'='marketing-workflow'`)).rows[0].n,1);
+  const racing=await start(true);
+  const clocks:number[]=[];
+  const timed=async<T>(request:()=>Promise<T>)=>{
+    const start=performance.now();
+    try { return await request(); } finally { clocks.push(performance.now()-start); }
+  };
+  const tests=[peer,satellite];
+  const conversations=await Promise.all(tests.map((client,i)=>client.post('/api/conversations',{title:'Synthetic fixture '+i}).then(res=>res.json())));
+  const conversationPath=(index:number)=>'/api/conversations/'+conversations[index].id;
+  const uploads=await Promise.all(tests.map((client,i)=>timed(()=>client.post(conversationPath(i)+'/attachments',{
+    name:'fixture.md',content:'文'.repeat(2400)
+  }))));
+  assert.deepEqual(uploads.map(response=>response.status),[201,201]);
+  for (let batch=0;batch<5;batch++) {
+    const requests=await Promise.all(Array.from({length:8},(_,index)=>timed(async()=>{
+      const response=await tests[index%2].get(index%3 ? '/api/bootstrap' : '/api/ready');
+      await response.json();
+      return response.status;
+    })));
+    assert.ok(requests.every(status=>status===200));
+  }
+  const anchor=randomUUID();
+  const acceptedAgain=await racing.post('/api/runs',{...body,requestId:anchor});
+  assert.equal(acceptedAgain.status,202);
+  const sameTenant=await racing.post('/api/runs',{...body,requestId:randomUUID()});
+  assert.equal(sameTenant.status,202);
+  const competitor=await Promise.all([
+    timed(()=>peer.post('/api/runs',{...body,requestId:randomUUID()})),
+    timed(()=>satellite.post('/api/runs',{...body,requestId:randomUUID(),background:false}))
+  ]);
+  assert.deepEqual(competitor.map(response=>response.status),[429,201]);
+  assert.equal((await satellite.get('/api/runs/'+anchor)).status,404);
+  assert.equal((await satellite.get(conversationPath(0))).status,404);
+  clocks.sort((a,b)=>a-b);
+  t.diagnostic(JSON.stringify({timedRequests:clocks.length,maxConcurrentReads:8,uploadCharacters:2400,
+    p50Ms:+clocks[Math.ceil(clocks.length*.5)-1].toFixed(1),p95Ms:+clocks[Math.ceil(clocks.length*.95)-1].toFixed(1),
+    maxMs:+clocks.at(-1)!.toFixed(1)}));
+
 });
 
 test('native PostgreSQL database snapshot restore retains historical fixture records',{skip},async t=>{

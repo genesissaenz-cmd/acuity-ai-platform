@@ -27,10 +27,11 @@ const attachmentSafe=(item:Conversation)=>({...item,attachments:item.attachments
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function createApp(store: Store, skills: Skill[], provider: Provider, initialIdentity = demoIdentity, env = process.env, managedFixture=false, authentication?:AuthenticationProvider) {
+  if (env.NODE_ENV==='production' && !authentication) throw new Error('Production requires institutional authentication.');
   const app = express();
   const catalog = new Catalog(store.db,skills);
   const governance=managedFixture ? new Governance(store.db,catalog) : undefined;
-  governance?.seed();
+  if (!authentication) governance?.seed();
   if (authentication && !governance) throw new Error('An authentication provider requires membership resolution.');
   const authenticator=authentication ?? (governance ? fixtureAuthentication(initialIdentity,env) : undefined);
   const session=new AsyncLocalStorage<Principal>();
@@ -48,6 +49,8 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
   const jobs = new Jobs(store,catalog,identity,provider,governance);
   const lab = new EvaluationLab(jobs);
   const canReadRun=(run:Run) => !governance || identity.role==='admin' || governance.canUseRun(identity,run);
+  const eventStreams=new Map<string,number>();
+  let activeStreams=0;
   app.disable('x-powered-by');
   app.use((req,res,next) => {
     res.set({ 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer',
@@ -65,7 +68,14 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
     if (!['GET','HEAD'].includes(req.method) && (req.get('origin') !== 'http://'+req.get('host') || !req.is('application/json'))) {
       res.status(403).json({ error:'Use the sandbox origin and JSON for this request.' }); return;
     }
-    (req.path === '/runs' ? runJson : studioJson)(req,res,next);
+    (req.path === '/runs' ? runJson : studioJson)(req,res,error=>{
+      if (error) { next(error); return; }
+      if (!['GET','HEAD'].includes(req.method) && (req.body!==undefined && (!req.body || typeof req.body!=='object' || Array.isArray(req.body)))) {
+        res.status(400).json({error:'Send a JSON object for this request.'}); return;
+      }
+      req.body ??= {};
+      next();
+    });
   });
   app.get('/api/ready',(_req,res) => { store.db.prepare('SELECT 1').get();res.json({status:'ready',mode:provider.mode}); });
   app.get('/api/health',(_req,res) => res.json({ status:'ok',mode:'fixture' }));
@@ -130,8 +140,8 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
   });
   app.post('/api/studio/import',async(req,res) => {
     catalog.requireAdmin(identity);
-    const markdown=req.body?.archive ? await readSkillArchive(req.body.archive) : req.body?.markdown;
-    res.status(201).json(catalog.importSkill(identity,markdown));
+    const archive=req.body.archive===undefined ? undefined : await readSkillArchive(req.body.archive);
+    res.status(201).json(catalog.importSkill(identity,archive?.markdown ?? req.body.markdown,archive?.folder));
   });
   app.post('/api/references/:id/archive',(req,res) => res.status(201).json(catalog.archiveReference(identity,req.params.id)));
   app.post('/api/studio/validate',(req,res) => res.json(catalog.validate(identity,req.body)));
@@ -179,6 +189,20 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
       return run;
     };
     const initial=read();
+    const active=['queued','running'].includes(initial.status);
+    if (active) {
+      const key=JSON.stringify([identity.tenant,identity.user]);
+      const count=eventStreams.get(key) ?? 0;
+      if (count>=4 || activeStreams>=32) throw new CatalogError(429,'Too many open progress streams.');
+      eventStreams.set(key,count+1);
+      activeStreams++;
+      res.once('close',()=>{
+        const remaining=(eventStreams.get(key) ?? 1)-1;
+        if (remaining) eventStreams.set(key,remaining);
+        else eventStreams.delete(key);
+        activeStreams--;
+      });
+    }
     res.set({'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Accel-Buffering':'no'});
     res.flushHeaders();
     let last='';
@@ -219,7 +243,8 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
       || [parentId,conversationId,requestId].some(id => id !== null && (typeof id !== 'string' || !uuid.test(id)))) {
       throw new CatalogError(400,'Enter a task of 1 to 2,400 characters and select a supported skill.');
     }
-    const requestHash = createHash('sha256').update(JSON.stringify([task.trim(),selection,parentId,conversationId,...(approved ? [true] : []),...(assistantId ? ['assistant',assistantId] : []),...(attachmentIds.length ? [attachmentIds] : [])])).digest('hex');
+    const orderedAttachments=[...attachmentIds].sort();
+    const requestHash = createHash('sha256').update(JSON.stringify([task.trim(),selection,parentId,conversationId,...(approved ? [true] : []),...(assistantId ? ['assistant',assistantId] : []),...(orderedAttachments.length ? [orderedAttachments] : [])])).digest('hex');
     const existing = requestId && store.get(identity,requestId);
     if (existing) {
       if (!canReadRun(existing)) throw new CatalogError(404,'Execution not found.');
@@ -244,7 +269,11 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
     if (background && !job.duplicate) {
       void job.done.catch(error => console.error('Execution persistence failed.',error instanceof Error ? error.name : 'Error'));
       res.status(202).json(publicRun(job.run,identity));
-    } else res.status(job.duplicate ? 200 : 201).json(publicRun(await job.done,identity));
+    } else {
+      const completed=await job.done;
+      if (!canReadRun(completed)) throw new CatalogError(404,'Execution not found.');
+      res.status(job.duplicate ? 200 : 201).json(publicRun(completed,identity));
+    }
   });
   app.use('/api',(_req,res) => res.status(404).json({ error:'Endpoint not found.' }));
   app.use(express.static(resolve(projectRoot,'dist')));

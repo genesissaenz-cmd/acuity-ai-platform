@@ -8,7 +8,10 @@
     "start": "node --env-file-if-exists=.env server/index.ts",
     "test:browser": "playwright test",
     "test:postgres": "node --test tests/postgres.test.ts",
-    "postgres:fixtures": "node scripts/postgres-fixtures.ts"
+    "postgres:fixtures": "node scripts/postgres-fixtures.ts",
+    "verify": "npm run build && npm test && npm run test:browser",
+    "security:inventory": "node scripts/security-inventory.mjs",
+    "security:advisories": "node scripts/public-dependency-audit.mjs"
   },
   "keywords": [],
   "author": "",

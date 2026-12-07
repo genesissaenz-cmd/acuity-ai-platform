@@ -110,7 +110,8 @@ function App() {
   const [assistantId,setAssistantId]=useState(()=>localStorage.getItem('acuity-workspace-assistant') ?? '');
   useEffect(()=>{ localStorage.setItem('acuity-workspace-assistant',assistantId); },[assistantId]);
   const [attachmentIds,setAttachmentIds]=useState<string[]>([]);
-  const [preview,setPreview]=useState<{name:string;text:string}|null>(null);
+  const [preview,setPreview]=useState<{conversation:string;name:string;text:string}|null>(null);
+  const previewRequest=useRef(0);
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
   useEffect(() => {
@@ -168,12 +169,15 @@ function App() {
     setSelection(remembered.selection ?? 'auto');
     setParentId(remembered.parentId ?? null);
     setAttachmentIds(remembered.attachmentIds ?? []);
-    void api<Run>('/api/runs/'+remembered.id).then(run=>{
-      if (submission.current?.id===remembered.id) setCurrent(run);
-    }).catch(()=>{ /* An interrupted request may never have reached the server. */ });
+    setBusy(true);
+    setPendingRun(remembered.id);
+    void api<Run>('/api/runs/'+remembered.id,{signal:AbortSignal.timeout(10_000)}).then(run=>watchRun(run,remembered.destination,true))
+      .catch(()=>{ /* Retain the request ID for safe retry if the request never arrived. */ })
+      .finally(()=>{setBusy(false);setPendingRun('');});
   // Restore once when the initial server data becomes available.
   },[Boolean(data)]);
   function chooseConversation(id:string) {
+    previewRequest.current++;
     setConversationId(id); setAttachmentIds([]);setPreview(null); setConversationRuns([]); setParentId(null); setTask(''); setCurrent(null); setError('');
   }
   async function saveConversation(event:FormEvent) {
@@ -207,7 +211,7 @@ function App() {
         destination = created.id;
         setConversationId(destination);
       }
-      const key = await requestFingerprint([destination,task.trim(),selection,parentId,assistantId,attachmentIds]);
+      const key = await requestFingerprint([destination,task.trim(),selection,parentId,assistantId,[...attachmentIds].sort()]);
       const remembered = submission.current;
       const retry = remembered?.key === key && (!runApproval || remembered.approved);
       const requestId = retry ? remembered.id : crypto.randomUUID();
@@ -216,21 +220,40 @@ function App() {
       sessionStorage.setItem(resumeKey,JSON.stringify(submission.current));
       setPendingRun(requestId);
       setRunApproval(false);
-      let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval,assistantId:assistantId || null,attachmentIds });
-      while (run.status === 'queued' || run.status === 'running') {
-        setCurrent(run);
-        await new Promise(resolve => setTimeout(resolve,250));
-        run = await api<Run>('/api/runs/'+requestId);
-      }
-      setCurrent(run);
-      const timeline = await api<{ runs:Run[] }>('/api/conversations/'+destination);
-      setConversationRuns(timeline.runs);
-      submission.current = null;
-      sessionStorage.removeItem(resumeKey);
-      if (run.status === 'completed') { setTask(''); setParentId(null);setAttachmentIds([]); }
-      await load();
+      const run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval,assistantId:assistantId || null,attachmentIds });
+      await watchRun(run,destination);
     } catch (failure) { setError(message(failure)); }
     finally { setBusy(false); setPendingRun(''); }
+  }
+
+  async function watchRun(initial:Run,destination:string,recovering=false) {
+    let run=initial;
+    const deadline=Date.now()+75_000;
+    while (run.status==='queued' || run.status==='running') {
+      setCurrent(run);
+      if (Date.now()>deadline) throw new Error('Progress is temporarily unavailable. Reopen the workspace to check the execution.');
+      await new Promise(resolve=>setTimeout(resolve,350));
+      run=await api<Run>('/api/runs/'+initial.id,{signal:AbortSignal.timeout(10_000)});
+    }
+    setCurrent(run);
+    if (!recovering) {
+      submission.current=null;
+      sessionStorage.removeItem(resumeKey);
+      if (run.status==='completed') { setTask('');setParentId(null);setAttachmentIds([]); }
+    }
+    const timeline=await api<{runs:Run[]}>('/api/conversations/'+destination);
+    setConversationRuns(timeline.runs);
+    await load();
+  }
+
+  async function previewAttachment(id:string) {
+    const request=++previewRequest.current;
+    try {
+      const result=await api<{name:string;text:string}>('/api/conversations/'+conversationId+'/attachments/'+id);
+      if (request===previewRequest.current) setPreview({...result,conversation:conversationId});
+    } catch(error) {
+      if (request===previewRequest.current) setError(message(error));
+    }
   }
 
   function openRun(run: Run) { setCurrent(run); location.hash = 'history'; }
@@ -335,10 +358,9 @@ function App() {
                     {(data.conversations.find(item=>item.id===conversationId)?.attachments ?? []).map(item=><div className="actions" key={item.id}>
                       <label className="check"><input type="checkbox" checked={attachmentIds.includes(item.id)} disabled={busy || (!attachmentIds.includes(item.id) && attachmentIds.length>=2)}
                       onChange={event=>setAttachmentIds(event.target.checked?[...attachmentIds,item.id]:attachmentIds.filter(id=>id!==item.id))}/>{item.name}</label>
-                      <button type="button" className="secondary" onClick={()=>void api<{name:string;text:string}>('/api/conversations/'+conversationId+'/attachments/'+item.id)
-                        .then(setPreview).catch(error=>setError(message(error)))}>Preview</button>
+                      <button type="button" className="secondary" onClick={()=>void previewAttachment(item.id)}>Preview</button>
                     </div>)}
-                    {preview && <div><strong>{preview.name}</strong><pre className="code-view">{preview.text}</pre></div>}
+                    {preview?.conversation===conversationId && <div><strong>{preview.name}</strong><pre className="code-view">{preview.text}</pre></div>}
                   </details>}
                 <label htmlFor="task">Task brief</label><textarea id="task" name="task" required maxLength={2400} rows={4} value={task}
                   onChange={event => setTask(event.target.value)} placeholder={conversationRuns.length ? 'Send a follow-up…' : 'Describe the territory, campaign goal, or draft you need…'}/>

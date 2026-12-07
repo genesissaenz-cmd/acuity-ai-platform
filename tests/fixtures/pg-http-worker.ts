@@ -14,7 +14,8 @@ const provider=process.env.TEST_PENDING_WORKER==='1' ? {
   ...fixture,
   async run() { return new Promise<never>(()=>{}); }
 } : fixture;
-const server=createApp(store,loadSkills(),provider,undefined,process.env,true).listen(0,'127.0.0.1',()=>{
+const identity={tenant:process.env.TEST_FIXTURE_TENANT ?? 'demo-institution',user:process.env.TEST_FIXTURE_USER ?? 'local-operator',role:'admin'} as const;
+const server=createApp(store,loadSkills(),provider,identity,process.env,true).listen(0,'127.0.0.1',()=>{
   store.recover(true);
   const address=server.address();
   if (address && typeof address!=='string') process.send?.(address.port);

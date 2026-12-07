@@ -153,12 +153,13 @@ export class Catalog {
     };
   }
 
-  importSkill(identity:Identity, markdown:unknown) {
+  importSkill(identity:Identity, markdown:unknown, folder?:string) {
     this.requireAdmin(identity);
     let document;
     try { document = parseSkillDocument(markdown); }
     catch (failure) { throw new CatalogError(400,failure instanceof Error ? failure.message : 'Invalid SKILL.md.'); }
     const { name,description,instructions,metadata } = document;
+    check(!folder || folder===name,'The skill directory must match the SKILL.md name.');
     check(metadata.approvalRequired === undefined || ['true','false'].includes(metadata.approvalRequired),'Provide a valid approval flag.');
     const definition = {
       description,instructions,title:metadata.title,domain:metadata.domain,owner:metadata.owner,version:metadata.version,
@@ -174,6 +175,7 @@ export class Catalog {
     check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 64 && typeof version === 'string' && validVersion(version) && version.length <= 32,
       'Use a lowercase skill identifier and a valid version.');
     return this.transaction(() => {
+      this.requireAdmin(identity);
       const record = this.records(identity).find(item => item.id === id)
         ?? { id, origin:'studio' as const, active:null, versions:[] };
       const existing = record.versions.find(item => item.version === version);
@@ -235,6 +237,7 @@ export class Catalog {
   archiveReference(identity:Identity,id:string) {
     this.requireAdmin(identity);
     return this.transaction(() => {
+      this.requireAdmin(identity);
       const current = this.publishedReferences(identity).find(source => source.id === id);
       check(current,'Approved reference not found.',404);
       check(current.status === 'approved','This reference is already archived.',409);
@@ -249,6 +252,7 @@ export class Catalog {
   saveReference(identity:Identity, id:string|null, raw:Record<string,unknown>) {
     this.requireAdmin(identity);
     return this.transaction(() => {
+      this.requireAdmin(identity);
       const domain = text(raw?.domain,40);
       check(isDomain(domain),'Choose an institutional domain.');
       const existing = id ? this.references(identity).filter(source => source.id === id) : [];
@@ -273,6 +277,7 @@ export class Catalog {
   approveReference(identity:Identity,id:string,version:number) {
     this.requireAdmin(identity);
     return this.transaction(() => {
+      this.requireAdmin(identity);
       const reference = this.references(identity).find(source => source.id === id && source.version === version);
       check(reference,'Reference version not found.',404);
       check(reference.status === 'draft','This reference is already approved.',409);

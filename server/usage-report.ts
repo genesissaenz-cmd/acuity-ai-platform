@@ -7,8 +7,10 @@ export function usageReport(store:Store,tenant:string,dimension:unknown,since:un
     || typeof since!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(since) || Number.isNaN(Date.parse(since))) {
     throw new CatalogError(400,'Choose a valid usage grouping and start date.');
   }
+  const start=new Date(since+'T00:00:00.000Z');
+  if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0,10)!==since) throw new CatalogError(400,'Choose a valid start date.');
   const rows=store.db.prepare('SELECT actor,payload FROM executions WHERE tenant=? AND started>=? ORDER BY started DESC LIMIT 10001')
-    .all(tenant,since);
+    .all(tenant,start.toISOString());
   type Total={ label:string; executions:number; fixture:number; input:number;output:number;cached:number;
     estimated:number;reserved:number;tools:number;retries:number;failures:number;duration:number };
   const totals=new Map<string,Total>();
@@ -29,5 +31,5 @@ export function usageReport(store:Store,tenant:string,dimension:unknown,since:un
       totals.set(label,total);
     }
   }
-  return { groups:[...totals.values()],capped:rows.length>10000,scope:tenant };
+  return { groups:[...totals.values()],capped:rows.length>10000,scope:tenant,groupsOverlap:['domain','skill','model'].includes(dimension) };
 }
