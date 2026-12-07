@@ -11,3 +11,5 @@ Implement, review and verify through the normal entry point. Record concrete tes
 Follow the standing Codex development and Replit hosting decision in AGENTS.md. Continue the existing roadmap with Linux-portable code, repeatable fixture tests and clear database, authentication, authorization and provider boundaries. Consult official Replit documentation for material hosting decisions. Record migration and verification evidence and defer managed services until separately authorized.
 
 Use the consolidated V1 project record to prioritize complete fixture workflows over hosted scaffolding. Verify the workflow through its normal interface and exercise denied operations directly on the backend. State exactly which repositories and migrations have passed actual PostgreSQL tests and which application routes still use SQLite.
+
+Record release evidence for the actual HTTP application on both database engines, a fresh checkout, and denied operations. Keep release readiness separate from authorization to transfer, connect, or deploy.

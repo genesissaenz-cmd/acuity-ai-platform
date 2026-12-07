@@ -4,8 +4,8 @@ import type { EvaluationResult, EvaluationVersions, Scenario } from '../server/e
 import { api, download, message, post } from './client.ts';
 
 type LabData = { scenarios:Scenario[]; results:EvaluationResult[]; versions:EvaluationVersions; nextCursor:string|null };
-type Editor = { assistantId:string; id:string|null; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
-const blank:Editor = { id:null,assistantId:'',title:'',skill:'',task:'',expectedText:'',tools:'',sources:'',maxSteps:3 };
+type Editor = { workflow:boolean; forbiddenTools:string; assistantId:string; id:string|null; title:string; skill:string; task:string; expectedText:string; tools:string; sources:string; maxSteps:number };
+const blank:Editor = { id:null,workflow:false,forbiddenTools:'',assistantId:'',title:'',skill:'',task:'',expectedText:'',tools:'',sources:'',maxSteps:3 };
 const split = (value:string) => value.split(',').map(text => text.trim()).filter(Boolean);
 
 export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void>; assistants?:{id:string;name:string;version:number}[] }) {
@@ -34,7 +34,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
     finally { setBusy(false); }
   }
   function edit(scenario?:Scenario) {
-    setEditor(scenario ? { id:scenario.id,assistantId:scenario.assistantId ?? '',title:scenario.title,skill:scenario.skill,task:scenario.task,
+    setEditor(scenario ? { id:scenario.id,workflow:scenario.workflow ?? false,forbiddenTools:(scenario.forbiddenTools ?? []).join(', '),assistantId:scenario.assistantId ?? '',title:scenario.title,skill:scenario.skill,task:scenario.task,
       expectedText:scenario.expectedText,tools:scenario.expectedTools.join(', '),sources:scenario.expectedSources.join(', '),
       maxSteps:scenario.maxSteps } : { ...blank,skill:data?.versions[0]?.key ?? '' });
   }
@@ -42,7 +42,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
     event.preventDefault();
     if (!editor) return;
     void action(async () => {
-      const request = { title:editor.title,skill:editor.skill,assistantId:editor.assistantId,task:editor.task,expectedText:editor.expectedText,
+      const request = { title:editor.title,skill:editor.skill,assistantId:editor.assistantId,workflow:editor.workflow,forbiddenTools:split(editor.forbiddenTools),task:editor.task,expectedText:editor.expectedText,
         expectedTools:split(editor.tools),expectedSources:split(editor.sources),maxSteps:editor.maxSteps };
       const scenario = await post<Scenario>('/api/evaluations/scenarios'+(editor.id ? '/'+editor.id : ''),request);
       setEditor(null); setSelected([scenario.id]); setCompare('');
@@ -77,6 +77,10 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
     <section className="panel">
       <div className="panel-head"><h2>Evaluation scenarios</h2>
         <button className="primary" type="button" disabled={busy || !data?.versions.length} onClick={() => edit()}><Plus size={15}/> New scenario</button></div>
+      <div className="section-pad"><button type="button" className="secondary" disabled={busy} onClick={()=>void action(async()=>{
+        const result=await post<{added:number}>('/api/evaluations/marketing-pilot');
+        await reload();setNotice(result.added+' pilot scenarios added.');
+      })}>Install marketing pilot scenarios</button></div>
       {data?.scenarios.length ? <div className="scroll"><table className="scenario-table"><thead><tr><th>Select</th><th>Scenario</th><th>Skill version</th><th>Step limit</th></tr></thead>
         <tbody>{data.scenarios.map(item => <tr key={item.id}>
           <td><input className="eval-checkbox" type="checkbox" disabled={busy} aria-label={'Select '+item.title}
@@ -112,6 +116,8 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
           <label>Expected source IDs<input value={editor.sources} placeholder="demo-territory" onChange={e => setEditor({...editor,sources:e.target.value})}/></label>
           <label>Maximum steps<input type="number" min={1} max={3} required value={editor.maxSteps} onChange={e => setEditor({...editor,maxSteps:Number(e.target.value)})}/></label>
         </div>
+        <label className="check"><input type="checkbox" checked={editor.workflow} onChange={e=>setEditor({...editor,workflow:e.target.checked})}/> Discover a workflow that includes the selected skill version</label>
+        <label>Forbidden tools<input value={editor.forbiddenTools} onChange={e=>setEditor({...editor,forbiddenTools:e.target.value})}/></label>
         <p className="muted">Separate multiple tools or source IDs with commas. Leave an expected field blank to skip that specific assertion.</p>
         <button className="primary" type="submit" disabled={busy}>Save scenario</button>
       </form>

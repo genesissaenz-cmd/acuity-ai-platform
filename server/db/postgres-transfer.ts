@@ -8,6 +8,7 @@ const tables = [
   { name:'assistant_profiles',columns:['tenant','id','value'] },
   { name:'marketing_workflows',columns:['tenant','id','revision','value'] },
   { name:'executions',columns:['tenant','actor','id','started','payload'] },
+  { name:'execution_cancellations',columns:['tenant','actor','id'] },
   { name:'knowledge',columns:['tenant','id','title','kind','body'] },
   { name:'studio_skills',columns:['tenant','id','value'] },
   { name:'studio_references',columns:['tenant','id','version','value'] },

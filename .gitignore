@@ -10,3 +10,6 @@ test-results/
 *.pem
 *.key
 .DS_Store
+*.p12
+*.pfx
+*.dump

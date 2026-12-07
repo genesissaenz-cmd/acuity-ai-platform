@@ -40,7 +40,7 @@ async function postgres(t:TestContext) {
 test('PostgreSQL versions, concurrent migration, tenant foreign keys and rollback',{skip},async t => {
   const pool = await postgres(t);
   const updates = await Promise.all([migratePostgres(pool),migratePostgres(pool)]);
-  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3]);
+  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5]);
   assert.deepEqual(await migratePostgres(pool),[]);
   await pool.query("INSERT INTO institutions VALUES ('a','{}'), ('b','{}')");
   await pool.query("INSERT INTO institution_members VALUES ('a','member','{}'), ('b','member','{}')");
@@ -134,4 +134,90 @@ test('PostgreSQL institution, member, and assistant quotas survive concurrent ad
   assert.equal((await repo.get(first,pending.id))?.reservation,0);
   assert.equal((await repo.get(peer,running.id))?.reservation,0.2);
   assert.equal(await repo.reserve(first,sample(first,'org-exhausted'),0,limited),false);
+});
+
+test('PostgreSQL HTTP workers share leases and recover an expired owner after termination',{skip},async t=>{
+  const { fork }=await import('node:child_process');
+  const pool=await postgres(t);
+  await migratePostgres(pool);
+  const schema=(await pool.query<{name:string}>('SELECT current_schema() AS name')).rows[0].name;
+  const url=new URL(connectionString!);
+  url.searchParams.set('options','-c search_path='+schema);
+  const start=async(pending:boolean)=>{
+    const child=fork(new URL('./fixtures/pg-http-worker.ts',import.meta.url),[],{
+      env:{...process.env,NODE_ENV:'test',ACUITY_LOCAL_POSTGRES_URL:url.href,TEST_PENDING_WORKER:String(Number(pending))},
+      stdio:['ignore','ignore','inherit','ipc']
+    });
+    const stop=async()=>{
+      if (child.exitCode!==null || child.signalCode!==null) return;
+      await new Promise<void>(resolve=>{child.once('exit',()=>resolve());child.kill();});
+    };
+    t.after(stop);
+    const port=await new Promise<number>((resolve,reject)=>{
+      child.once('message',value=>resolve(Number(value)));
+      child.once('exit',()=>reject(new Error('HTTP fixture worker exited during startup.')));
+      child.once('error',reject);
+    });
+    const base='http://127.0.0.1:'+port;
+    return {stop,get:(path:string)=>fetch(base+path),
+      post:(path:string,body:unknown)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify(body)})};
+  };
+  const worker=await start(true);
+  const requestId=randomUUID();
+  const body={task:'Draft a Northbridge email',selection:'content-development',background:true,requestId};
+  const accepted=await worker.post('/api/runs',body);
+  assert.equal(accepted.status,202);
+  const peer=await start(false);
+  const duplicate=await peer.post('/api/runs',body);
+  assert.equal(duplicate.status,200);
+  assert.equal((await duplicate.json()).id,requestId);
+  assert.equal((await pool.query('SELECT count(*)::integer AS n FROM executions')).rows[0].n,1);
+  assert.equal((await peer.post('/api/runs/'+requestId+'/cancel',{})).status,202);
+  await new Promise(resolve=>setTimeout(resolve,450));
+  assert.equal((await (await peer.get('/api/runs/'+requestId)).json()).status,'cancelled');
+  const interruptedId=randomUUID();
+  assert.equal((await worker.post('/api/runs',{...body,requestId:interruptedId})).status,202);
+
+  await worker.stop();
+  const before=await (await peer.get('/api/runs/'+interruptedId)).json();
+  assert.ok(['queued','running'].includes(before.status));
+  await pool.query("UPDATE executions SET payload=jsonb_set(payload,'{leaseUntil}',to_jsonb($1::text)) WHERE id=$2",
+    [new Date(Date.now()-1000).toISOString(),interruptedId]);
+  assert.equal((await peer.get('/api/bootstrap')).status,200);
+  const recovered=await (await peer.get('/api/runs/'+interruptedId)).json();
+  assert.equal(recovered.status,'failed');
+  assert.match(recovered.error,/interrupted/);
+  assert.equal(recovered.sections.length,0);
+});
+
+test('native PostgreSQL database snapshot restore retains historical fixture records',{skip},async t=>{
+  const base=new URL(connectionString!);
+  const key='acuity_snapshot_'+randomUUID().replaceAll('-','');
+  const origin=key+'_src';
+  const restored=key+'_restore';
+  const admin=new Pool({connectionString,connectionTimeoutMillis:4000});
+  t.after(async()=>{
+    try {
+      await admin.query('DROP DATABASE IF EXISTS '+restored+' WITH (FORCE)');
+      await admin.query('DROP DATABASE IF EXISTS '+origin+' WITH (FORCE)');
+    } finally {await admin.end();}
+  });
+  await admin.query('CREATE DATABASE '+origin);
+  base.pathname='/'+origin;
+  const source=new Pool({connectionString:base.href,connectionTimeoutMillis:4000});
+  const identity={tenant:'restore-institution',user:'restore-user',role:'admin'} as const;
+  try {
+    await migratePostgres(source);
+    const run=sample(identity,'preserved-execution',{status:'completed',task:'Historical synthetic task'});
+    assert.equal(await new PostgresExecutionRepository(source).reserve(identity,run,0),true);
+  } finally {await source.end();}
+  await admin.query('CREATE DATABASE '+restored+' TEMPLATE '+origin);
+  base.pathname='/'+restored;
+  const copy=new Pool({connectionString:base.href,connectionTimeoutMillis:4000});
+  try {
+    assert.deepEqual(await migratePostgres(copy),[]);
+    const run=await new PostgresExecutionRepository(copy).get(identity,'preserved-execution');
+    assert.equal(run?.task,'Historical synthetic task');
+    assert.equal(run?.status,'completed');
+  } finally {await copy.end();}
 });

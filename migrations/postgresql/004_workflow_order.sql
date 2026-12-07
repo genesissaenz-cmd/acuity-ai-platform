@@ -1,0 +1,1 @@
+ALTER TABLE marketing_workflows ADD COLUMN sequence bigint GENERATED ALWAYS AS IDENTITY UNIQUE;

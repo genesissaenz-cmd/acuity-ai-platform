@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: {
     command: 'node server/index.ts',
     url:baseURL,
-    env: { PORT:String(port), ACUITY_HOST:'127.0.0.1', NODE_ENV: 'test', ACUITY_MODE: 'openai', OPENAI_API_KEY: '', ACUITY_DB: join(mkdtempSync(join(tmpdir(), 'acuity-browser-')), 'browser.sqlite') }
+    env: { ACUITY_STORAGE:process.env.ACUITY_BROWSER_POSTGRES_URL?'postgres':'sqlite', DATABASE_URL:process.env.ACUITY_BROWSER_POSTGRES_URL ?? '', PORT:String(port), ACUITY_HOST:'127.0.0.1', NODE_ENV: 'test', ACUITY_MODE: 'openai', OPENAI_API_KEY: '', ACUITY_DB: join(mkdtempSync(join(tmpdir(), 'acuity-browser-')), 'browser.sqlite') }
   },
   workers: 1
 });

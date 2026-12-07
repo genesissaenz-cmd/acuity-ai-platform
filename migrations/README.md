@@ -6,10 +6,10 @@ The local entry point remains loopback-only and fixture-only. A hosted entry poi
 
 ## Database migration and verification
 
-- SQLite remains the application runtime. The PostgreSQL implementation provides a version ledger, an execution repository, and an explicit SQLite fixture transfer. The full PostgreSQL catalog, institution, workflow and Evaluation Lab repositories and the HTTP storage selection are still required before managed cutover.
-- PostgreSQL migrations preserve tenant and actor keys, historical JSON payloads and insertion order. They add tenant-scoped evaluation and institution foreign keys. The execution repository coordinates per-tenant capacity and spending in a transaction and scopes execution reads by tenant and actor. Multi-worker recovery still requires a lease design.
+- SQLite is the default. Set `ACUITY_STORAGE=postgres` and a loopback `DATABASE_URL` to run the same HTTP application and services against PostgreSQL. The local entry point runs migrations on startup.
+- PostgreSQL migrations preserve tenant and actor keys, historical JSON payloads and insertion order. They add tenant-scoped evaluation and institution foreign keys. Admission is transactional. The HTTP runtime persists a bounded owner lease with each job, lets peer workers request cancellation, and fails expired jobs with their retained partial results.
 - The fixture transfer reads an existing SQLite file in a snapshot and inserts only allowlisted application tables into an empty PostgreSQL target under one transaction. An unknown table or column, an occupied target, or a failing constraint prevents partial imports. The command prints counts without historical contents.
-- Local validation used a disposable native PostgreSQL 16 process on loopback with synthetic fixtures. It exercised migrations and reruns, foreign keys and uniqueness, concurrent reservations and quotas, reads across tenant and actor boundaries, terminal-state recovery, and SQLite transfer and rollback.
+- Local validation used a disposable native PostgreSQL 16 process on loopback with synthetic fixtures. It exercised the real HTTP app, migrations, constraints, concurrent admission, cross-worker cancellation and process termination, historical SQLite fixture transfer and rollback, and PostgreSQL database-level snapshot restore. The tests use an isolated database or temporary schemas.
 
 With an empty, disposable local PostgreSQL database and a loopback connection URL in `ACUITY_LOCAL_POSTGRES_URL`:
 
@@ -20,6 +20,8 @@ npm run postgres:fixtures -- transfer-fixtures /path/to/synthetic.sqlite
 ```
 
 The server tests use unique temporary schemas and require permission to create them. The test suite reports a skip without the local URL. Keep synthetic snapshots outside Git. Production data imports require a reviewed source, schema and tenant mapping, row counts and restore rehearsal.
+
+The HTTP adapter uses one PostgreSQL connection per server process through a bounded worker bridge. This keeps transaction behavior shared with SQLite. Network latency blocks that process's current request while its database statement finishes. Measure throughput under hosted latency and move to asynchronous pooled repositories before higher-volume hosting. Do not mix legacy isolated repository admissions and HTTP admissions in the same running deployment. The fixture entry point rejects production mode and non-loopback database hosts.
 
 ## Replit handoff checklist
 

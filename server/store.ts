@@ -1,14 +1,16 @@
 import { migrateSqlite } from './db/sqlite-migrations.ts';
+import type { Database } from './db/database.ts';
 import { DatabaseSync } from 'node:sqlite';
 import type { Assistant } from './governance.ts';
 import type { Skill } from './skills.ts';
 import type { Section, Source, Usage } from './provider.ts';
 
-export type Identity = { tenant: string; user: string; role: 'admin' | 'marketer' | 'viewer' };
+export type Identity = { tenant: string; user: string; role: 'admin' | 'marketer' | 'viewer'; fixtureOperator?:boolean };
 export type Run = {
   id: string; task: string; parentId: string | null; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   conversationId?:string; requestHash?:string; tenant?:string; actor?:string; provider?:string;
-  retryReservation?:number;
+  attachments?:{id:string;name:string}[];
+  retryReservation?:number; leaseOwner?:string; leaseUntil?:string;
   plan?:Skill[]; contextTurns?:string[]; runApproval?:string; purpose?:'evaluation'|'marketing-workflow'; assistant?:Assistant;
   transitions?:{ status:Run['status']; at:string }[];
   trace?:{ skill:string; tools:string[]; duration:number; retries?:number; failureCode?:string; status:'completed'|'failed'|'cancelled' }[];
@@ -18,12 +20,14 @@ export type Run = {
 };
 
 export class Store {
-  db: DatabaseSync;
+  db: Database;
 
-  constructor(path: string) {
-    this.db = new DatabaseSync(path);
-    this.db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
-    migrateSqlite(this.db);
+  constructor(path: string | Database) {
+    if (typeof path !== 'string') { this.db=path; return; }
+    const db=new DatabaseSync(path);
+    db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
+    migrateSqlite(db);
+    this.db=db;
   }
 
   seed(tenant: string) {
@@ -91,14 +95,29 @@ export class Store {
     }
   }
 
+  requestCancellation(identity:Identity,id:string) {
+    const change=this.db.prepare(`INSERT INTO execution_cancellations (tenant,actor,id)
+      SELECT tenant,actor,id FROM executions WHERE tenant=? AND actor=? AND id=?
+      AND json_extract(payload,'$.status') IN ('queued','running') ON CONFLICT (tenant,actor,id) DO NOTHING`)
+      .run(identity.tenant,identity.user,id);
+    return Boolean(change.changes) || this.cancelRequested(identity,id);
+  }
+
+  cancelRequested(identity:Identity,id:string) {
+    return Boolean(this.db.prepare('SELECT 1 FROM execution_cancellations WHERE tenant=? AND actor=? AND id=?')
+      .get(identity.tenant,identity.user,id));
+  }
+
   update({ tenant,user }:Identity, run:Run) {
-    return this.db.prepare("UPDATE executions SET payload=? WHERE tenant=? AND actor=? AND id=? AND json_extract(payload,'$.status') IN ('queued','running')")
-      .run(JSON.stringify(run),tenant,user,run.id).changes === 1;
+    return this.db.prepare("UPDATE executions SET payload=? WHERE tenant=? AND actor=? AND id=? AND json_extract(payload,'$.status') IN ('queued','running') AND COALESCE(json_extract(payload,'$.leaseOwner'),'')=?")
+      .run(JSON.stringify(run),tenant,user,run.id,run.leaseOwner ?? '').changes === 1;
   }
 
   recover(startup=false) {
-    const rows = this.db.prepare("SELECT tenant, actor, payload FROM executions WHERE json_extract(payload, '$.status') IN ('queued','running') AND started < ?")
-      .all(new Date(startup ? Date.now()+1 : Date.now()-120_000).toISOString());
+    const rows = this.db.prepare(`SELECT tenant, actor, payload FROM executions WHERE json_extract(payload, '$.status') IN ('queued','running')
+      AND COALESCE(json_extract(payload,'$.leaseUntil'), '') < ? AND
+      (json_extract(payload,'$.leaseUntil') IS NOT NULL OR started < ?)`)
+      .all(new Date().toISOString(),new Date(startup ? Date.now()+1 : Date.now()-120_000).toISOString());
     for (const row of rows) {
       const run: Run = JSON.parse(String(row.payload));
       if (run.status === 'queued') run.reservation = 0;

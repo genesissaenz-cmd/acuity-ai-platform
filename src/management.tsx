@@ -85,9 +85,12 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
     if (!file) return;
     setImporting(true);
     await perform(async () => {
-      if (!/^skill(?: \(\d+\))?\.md$/i.test(file.name) || file.size > 48000) throw new Error('Choose a UTF-8 SKILL.md file up to 48 KB.');
-      const markdown = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-      const imported = await post<SkillRecord>('/api/studio/import',{ markdown });
+      const zip=/\.zip$/i.test(file.name);
+      if ((!zip && !/^skill(?: \(\d+\))?\.md$/i.test(file.name)) || file.size > 48000) throw new Error('Choose a UTF-8 SKILL.md or skill ZIP up to 48 KB.');
+      const buffer=await file.arrayBuffer();
+      const payload=zip ? { archive:btoa(String.fromCharCode(...new Uint8Array(buffer))) }
+        : { markdown:new TextDecoder('utf-8',{fatal:true}).decode(buffer) };
+      const imported = await post<SkillRecord>('/api/studio/import',payload);
       select(imported.id,imported.versions[0]?.version);
       await load(); await refresh();
       setNotice('SKILL.md imported as a draft.');
@@ -108,7 +111,7 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
   return <div className="stack">
     <section className="panel">
       <div className="panel-head"><h2>Skill registry</h2><div className="actions">
-        <input ref={importInput} type="file" accept=".md,text/markdown" hidden aria-label="Choose SKILL.md" onChange={event => void importFile(event)}/>
+        <input ref={importInput} type="file" accept=".md,.zip,text/markdown,application/zip" hidden aria-label="Choose SKILL.md" onChange={event => void importFile(event)}/>
         <button type="button" className="secondary" disabled={busy || importing} onClick={() => importInput.current?.click()}><Upload size={16}/> Import SKILL.md</button>
         <button type="button" className="primary" onClick={() => startDraft(newDraft(),'',false)}><Plus size={16}/> New draft</button>
       </div></div>
@@ -190,7 +193,7 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
               <td>{field === 'instructions' ? <pre className="code-view">{comparison.definition.instructions}</pre>
                 : String(comparison.definition[field] ?? '—')}</td></tr>)}</tbody>
         </table></div>}
-        {markdown && <div><pre className="code-view">{markdown}</pre><button className="secondary" type="button" onClick={() => download('SKILL.md',markdown)}><Download size={15}/> Export SKILL.md</button></div>}
+        {markdown && <div><pre className="code-view">{markdown}</pre><button className="secondary" type="button" onClick={() => download('SKILL.md',markdown)}><Download size={15}/> Export SKILL.md</button> <a className="secondary" href={'/api/studio/'+id+'/'+chosen.version+'/export.zip'}><Download size={15}/> Export ZIP</a></div>}
         {chosen.status !== 'retired' && <form className="fixture-test" onSubmit={event => { event.preventDefault(); void perform(async () => {
           setResult(await post('/api/studio/'+id+'/'+chosen.version+'/test',{ task:fixtureTask })); }); }}>
           <label>Fixture test task<input required maxLength={2400} value={fixtureTask} onChange={e => setFixtureTask(e.target.value)} placeholder="Try one representative task"/></label>

@@ -459,7 +459,7 @@ test('SQLite migration adopts legacy records and is recorded once across reopen'
   assert.equal(result.conversation.title,'Previous local conversation');
   const reopened = new Store(path);
   try {
-    assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get()?.total,2);
+    assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get()?.total,3);
     assert.equal(reopened.db.prepare('SELECT count(*) AS total FROM conversations').get()?.total,1);
   } finally { reopened.db.close(); }
 });

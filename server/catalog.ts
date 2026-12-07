@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
 import { metadataList, parseSkillDocument } from './skill-document.ts';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Attachment } from './attachments.ts';
+import type { Database } from './db/database.ts';
 import type { Identity } from './store.ts';
 import type { Skill } from './skills.ts';
 
@@ -24,7 +25,7 @@ export type Reference = { id: string; version:number; title:string; body:string;
 export type Definition = Skill['metadata'] & { description:string; instructions:string; sourceIds:string[]; toolIds:string[]; dependencies?:string[]; approvalRequired?:boolean };
 export type Version = { id:string; version:string; definition:Definition; status:'draft'|'approved'|'retired'; created:string };
 export type SkillRecord = { id:string; active:string|null; origin:'repository'|'studio'; versions:Version[] };
-export type Conversation = { archived?:boolean; id:string; title:string; created:string };
+export type Conversation = { attachments?:Attachment[]; archived?:boolean; id:string; title:string; created:string };
 export type Audit = { action:string; target:string; actor:string; time:string };
 type Row = { value:string };
 export class CatalogError extends Error {
@@ -42,9 +43,9 @@ const isDomain = (domain:string) => domains.some(value => value === domain);
 const validVersion = (value:string) => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value);
 
 export class Catalog {
-  db: DatabaseSync;
+  db: Database;
   seed: Skill[];
-  constructor(db:DatabaseSync, seed:Skill[]) {
+  constructor(db:Database, seed:Skill[]) {
     this.db = db;
     this.seed = seed;
   }
@@ -294,27 +295,31 @@ export class Catalog {
   }
 
   archiveConversation(identity:Identity,id:string,archived:unknown) {
-    check(typeof archived === 'boolean','Provide an archive state.');
-    const current=this.conversation(identity,id);
-    check(current,'Conversation not found.',404);
-    current.archived=archived;
-    this.db.prepare('UPDATE conversations SET value=? WHERE tenant=? AND actor=? AND id=?')
-      .run(JSON.stringify(current),identity.tenant,identity.user,id);
-    return current;
-  }
-
-  saveConversation(identity:Identity,id:string|null,title:unknown) {
-    const value = text(title,120);
-    if (id) {
-      const current = this.conversation(identity,id);
+    return this.transaction(()=>{
+      check(typeof archived === 'boolean','Provide an archive state.');
+      const current=this.conversation(identity,id);
       check(current,'Conversation not found.',404);
-      current.title = value;
+      current.archived=archived;
       this.db.prepare('UPDATE conversations SET value=? WHERE tenant=? AND actor=? AND id=?')
         .run(JSON.stringify(current),identity.tenant,identity.user,id);
       return current;
-    }
-    const conversation:Conversation = { id:randomUUID(),title:value,created:new Date().toISOString() };
-    this.db.prepare('INSERT INTO conversations VALUES (?,?,?,?)').run(identity.tenant,identity.user,conversation.id,JSON.stringify(conversation));
-    return conversation;
+    });
   }
+  saveConversation(identity:Identity,id:string|null,title:unknown) {
+    return this.transaction(()=>{
+      const value = text(title,120);
+      if (id) {
+        const current = this.conversation(identity,id);
+        check(current,'Conversation not found.',404);
+        current.title = value;
+        this.db.prepare('UPDATE conversations SET value=? WHERE tenant=? AND actor=? AND id=?')
+          .run(JSON.stringify(current),identity.tenant,identity.user,id);
+        return current;
+      }
+      const conversation:Conversation = { id:randomUUID(),title:value,created:new Date().toISOString() };
+      this.db.prepare('INSERT INTO conversations VALUES (?,?,?,?)').run(identity.tenant,identity.user,conversation.id,JSON.stringify(conversation));
+      return conversation;
+    });
+  }
+
 }

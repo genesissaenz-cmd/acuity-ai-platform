@@ -4,7 +4,7 @@ import { api, message, post } from './client.ts';
 
 type Profile = { id:string; active:number|null; versions:Assistant[] };
 type Data = { organization:Organization; organizations:Organization[]; members:Member[]; profiles:Profile[];
-  domains:{name:string;functions:number;managers:number;skills:string[];references:string[];tools:string[];recentRuns:number}[]; permissions:Record<string,string[]>;
+  domains:{name:string;functions:number;managers:number;skills:string[];references:string[];tools:string[];recentRuns:number;framework:import('../server/institutional-framework.ts').FrameworkDomain}[]; permissions:Record<string,string[]>;
   audit:{actor:string;action:string;target:string;time:string}[] };
 const list = (value:string) => [...new Set(value.split(',').map(item=>item.trim()).filter(Boolean))];
 const policy = (value:string) => value.trim()==='*' ? null : list(value);
@@ -16,6 +16,7 @@ function Panel({title,children}: {title:string;children:ReactNode}) {
   return <section className="panel"><div className="panel-head"><h2>{title}</h2></div>{children}</section>;
 }
 export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'|'assistants'|'domains';refresh:()=>Promise<void>}) {
+  const [slot,setSlot]=useState('');
   const [tenant,setTenant]=useState('');
   const [data,setData]=useState<Data|null>(null);
   const [edit,setEdit]=useState<string|null>(null);
@@ -61,7 +62,7 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
     {error && <p role="alert" className="error">{error}</p>}{notice && <p role="status" className="notice">{notice}</p>}
     {page==='domains' ? <Panel title="Institutional framework"><div className="section-pad"><p>{data.organization.governance}</p></div><div className="scroll">
       <table><thead><tr><th>Domain</th><th>Functions</th><th>Proposed managers</th><th>Assigned users</th><th>Assistants</th><th>Status</th></tr></thead><tbody>
-      {data.domains.map(domain=><tr key={domain.name}><td><button type="button" className="task-link" onClick={()=>setEdit(domain.name)}>{domain.name}</button></td><td>{domain.functions}</td><td>{domain.managers}</td>
+      {data.domains.map(domain=><tr key={domain.name}><td><button type="button" className="task-link" onClick={()=>{setSlot('');setEdit(domain.name);}}>{domain.name}</button></td><td>{domain.functions}</td><td>{domain.managers}</td>
         <td>{data.members.filter(member=>member.domains.includes(domain.name)&&member.status==='active').length}</td>
         <td>{data.profiles.filter(profile=>profile.versions.at(-1)?.domain===domain.name).length}</td>
         <td>{data.organization.domains.includes(domain.name)?'Enabled':'Inactive'}</td></tr>)}</tbody></table></div>
@@ -79,7 +80,31 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
     {page==='domains' && edit && <Panel title={edit+' configuration'}>
       {data.domains.filter(item=>item.name===edit).map(item=><div className="section-pad" key={item.name}>
         <dl className="audit"><dt>Active skills</dt><dd>{item.skills.join(', ') || 'None'}</dd><dt>Approved references</dt><dd>{item.references.join(', ') || 'None'}</dd>
-          <dt>Institution-allowed tools</dt><dd>{item.tools.join(', ') || 'None'}</dd><dt>Last 30 days</dt><dd>{item.recentRuns} executions</dd></dl>
+          <dt>Institution-allowed tools</dt><dd>{item.tools.join(', ') || 'None'}</dd><dt>Last 30 days</dt><dd>{item.recentRuns} executions</dd>
+          <dt>Manager role group</dt><dd>{item.framework.managerRole} · {item.framework.positions} proposed positions</dd></dl>
+        <details><summary>Departmental functions ({item.functions})</summary><div className="scroll"><table><thead><tr>
+          <th>Department</th><th>Capability</th><th>Illustrative responsibility</th></tr></thead><tbody>
+          {item.framework.functions.map(row=><tr key={row.department}><td>{row.department}</td><td>{row.capability}</td><td>{row.example}</td></tr>)}
+        </tbody></table></div></details>
+        <label>Framework assignment<select aria-label="Framework assignment" value={slot} onChange={event=>setSlot(event.target.value)}>
+          <option value="">Choose a function or position</option>
+          {item.framework.functions.map((row,index)=><option key={row.department} value={item.name+':function:'+(index+1)}>{row.department}</option>)}
+          {Array.from({length:item.framework.positions},(_,index)=><option key={index} value={item.name+':position:'+(index+1)}>{item.framework.managerRole} · Position {index+1}</option>)}
+        </select></label>
+        {slot && <form className="form" key={slot} onSubmit={event=>{
+          event.preventDefault();const values=new FormData(event.currentTarget);
+          void action(()=>post('/api/governance/framework/'+encodeURIComponent(slot),{
+            user:field(values,'user') || null,assistant:field(values,'assistant') || null
+          }),'Framework assignment saved.');
+        }}>
+          <label>Assigned member<select name="user" defaultValue={data.organization.frameworkAssignments?.[slot]?.user ?? ''}>
+            <option value="">Unassigned</option>{data.members.filter(member=>member.domains.includes(item.name)).map(member=><option value={member.user} key={member.user}>{member.name}</option>)}
+          </select></label>
+          <label>Related assistant<select name="assistant" defaultValue={data.organization.frameworkAssignments?.[slot]?.assistant ?? ''}>
+            <option value="">None</option>{data.profiles.filter(profile=>profile.versions.at(-1)?.domain===item.name).map(profile=><option value={profile.id} key={profile.id}>{profile.versions.at(-1)?.name}</option>)}
+          </select></label>
+          <button type="submit" className="secondary" disabled={busy}>Save assignment</button>
+        </form>}
       </div>)}
       <form key={edit} className="form" onSubmit={event=>{
         event.preventDefault();const data=new FormData(event.currentTarget);

@@ -1,4 +1,5 @@
-import type { DatabaseSync } from 'node:sqlite';
+import { institutionalFramework } from './institutional-framework.ts';
+import type { Database } from './db/database.ts';
 import { CatalogError, domains, tools, type Catalog } from './catalog.ts';
 import type { Identity, Run } from './store.ts';
 import { skillKey, type Skill } from './skills.ts';
@@ -6,7 +7,8 @@ import { skillKey, type Skill } from './skills.ts';
 export type Status = 'active'|'inactive'|'suspended';
 export type Organization = { id:string; name:string; description:string; active:boolean; domains:string[]; governance:string;
   tools:string[]|null; references:string[]|null; skills:string[]|null; dailyRuns:number; dailySpend:number;
-  domainDetails?:Record<string,{description:string;governance:string}> };
+  domainDetails?:Record<string,{description:string;governance:string}>;
+  frameworkAssignments?:Record<string,{user:string|null;assistant:string|null}> };
 export type Member = { user:string; name:string; role:Identity['role']; status:Status; domains:string[]; skills:string[]|null;
   tools:string[]|null; references:string[]|null; dailyRuns:number };
 export type Assistant = { id:string; version:number; name:string; description:string; domain:string; instructions:string;
@@ -14,8 +16,7 @@ export type Assistant = { id:string; version:number; name:string; description:st
   approval:boolean; useHistory:boolean; dailyRuns:number; dailySpend:number };
 type Profile = { id:string; active:number|null; versions:Assistant[] };
 
-export const domainCounts = [10,10,11,18,12,10,11].map((functions,index) =>
-  ({ name:domains[index],functions,managers:[4,4,3,12,3,2,2][index] }));
+export const domainCounts = domains.map(name=>({name,functions:institutionalFramework[name].functions.length,managers:institutionalFramework[name].positions}));
 export const permissions = {
   admin:['Manage institution members, profiles and content','Run approved skills','Inspect institution audit'],
   marketer:['Run assigned skills','Manage own conversations'],
@@ -55,10 +56,15 @@ const validDomains = (value:unknown) => {
 };
 
 export class Governance {
-  private db:DatabaseSync;
+  private db:Database;
   private catalog:Catalog;
-  constructor(db:DatabaseSync,catalog:Catalog) {
+  constructor(db:Database,catalog:Catalog) {
     this.db=db; this.catalog=catalog;
+  }
+  private transaction<T>(work:()=>T):T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try { const result=work();this.db.exec('COMMIT');return result; }
+    catch(error) {this.db.exec('ROLLBACK');throw error;}
   }
   private get<T>(table:'institution_members'|'assistant_profiles',tenant:string,key:string):T|null {
     const row = this.db.prepare('SELECT value FROM '+table+' WHERE tenant=? AND id=?').get(tenant,key);
@@ -119,22 +125,22 @@ export class Governance {
   managementIdentity(identity:Identity,target:unknown):Identity {
     this.admin(identity);
     if (target===undefined || target===identity.tenant) return identity;
-    if (typeof target!=='string' || identity.user!=='local-operator') throw new CatalogError(403,'Institution administration is restricted.');
+    if (typeof target!=='string' || !identity.fixtureOperator) throw new CatalogError(403,'Institution administration is restricted.');
     const {member}=this.resolve(target,identity.user);
     if (member.role!=='admin') throw new CatalogError(403,'Administrator permission is required.');
-    return {tenant:target,user:identity.user,role:member.role};
+    return {tenant:target,user:identity.user,role:member.role,fixtureOperator:identity.fixtureOperator};
   }
   overview(identity:Identity) {
     this.admin(identity);
     const { org } = this.resolve(identity.tenant,identity.user);
-    const organizations=identity.user==='local-operator' ? this.db.prepare('SELECT value FROM institutions ORDER BY id').all()
+    const organizations=identity.fixtureOperator ? this.db.prepare('SELECT value FROM institutions ORDER BY id').all()
       .map(row => JSON.parse(String(row.value)) as Organization) : [org];
     const catalog=this.catalog.records(identity);
     const references=this.catalog.approved(identity);
     const executions=this.db.prepare(`SELECT DISTINCT execution.id, json_extract(step.value,'$.metadata.domain') AS domain
       FROM executions execution, json_each(execution.payload,'$.plan') step WHERE execution.tenant=? AND execution.started>=?`)
       .all(identity.tenant,new Date(Date.now()-30*86400000).toISOString());
-    const registry=domainCounts.map(domain=>({ ...domain,
+    const registry=domainCounts.map(domain=>({ ...domain,framework:institutionalFramework[domain.name],
       skills:catalog.flatMap(record=>record.versions.filter(version=>version.version===record.active && version.definition.domain===domain.name)
         .map(version=>version.definition.title)),references:references.filter(source=>source.domain===domain.name).map(source=>source.title),
       tools:tools.filter(tool=>allowed(org.tools,tool.id)).map(tool=>tool.id),
@@ -151,7 +157,7 @@ export class Governance {
     const org:Organization={ id:key,name:text(raw.name,'organization name'),description:text(raw.description,'description',1000),
       governance:text(raw.governance,'governance policy',1500),active:raw.active,domains:validDomains(raw.domains),
       skills:array(raw.skills,'skill policy',true),tools:array(raw.tools,'tool policy',true),
-      references:array(raw.references,'reference policy',true),domainDetails:existing?.domainDetails,dailyRuns:runCap(raw.dailyRuns),dailySpend:cap(raw.dailySpend) };
+      references:array(raw.references,'reference policy',true),domainDetails:existing?.domainDetails,frameworkAssignments:existing?.frameworkAssignments,dailyRuns:runCap(raw.dailyRuns),dailySpend:cap(raw.dailySpend) };
     this.db.exec('BEGIN IMMEDIATE');
     try {
       this.db.prepare('INSERT INTO institutions VALUES (?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(org));
@@ -165,17 +171,47 @@ export class Governance {
     return org;
   }
   saveDomain(identity:Identity,domain:string,raw:Record<string,unknown>) {
+    return this.transaction(()=>{
+      this.admin(identity);
+      validDomains([domain]);
+      const {org}=this.resolve(identity.tenant,identity.user);
+      if (typeof raw.active!=='boolean') throw new CatalogError(400,'Select a domain state.');
+      const description=text(raw.description,'domain description',600);
+      const governance=text(raw.governance,'domain governance',1500);
+      org.domains=raw.active ? [...new Set([...org.domains,domain])] : org.domains.filter(item=>item!==domain);
+      org.domainDetails={...org.domainDetails,[domain]:{description,governance}};
+      this.db.prepare('UPDATE institutions SET value=? WHERE id=?').run(JSON.stringify(org),org.id);
+      this.audit(org.id,identity.user,'domain.save',domain);
+      return org;
+    });
+  }
+  assignFramework(identity:Identity,key:string,raw:Record<string,unknown>) {
     this.admin(identity);
-    validDomains([domain]);
-    const {org}=this.resolve(identity.tenant,identity.user);
-    if (typeof raw.active!=='boolean') throw new CatalogError(400,'Select a domain state.');
-    const description=text(raw.description,'domain description',600);
-    const governance=text(raw.governance,'domain governance',1500);
-    org.domains=raw.active ? [...new Set([...org.domains,domain])] : org.domains.filter(item=>item!==domain);
-    org.domainDetails={...org.domainDetails,[domain]:{description,governance}};
-    this.db.prepare('UPDATE institutions SET value=? WHERE id=?').run(JSON.stringify(org),org.id);
-    this.audit(org.id,identity.user,'domain.save',domain);
-    return org;
+    const [domain,kind,indexText,...rest]=key.split(':');
+    const entry=institutionalFramework[domain];
+    const maximum=kind==='position' ? entry?.positions : kind==='function' ? entry?.functions.length : undefined;
+    const index=Number(indexText);
+    if (rest.length || !maximum || !/^\d+$/.test(indexText ?? '') || index<1 || index>maximum) {
+      throw new CatalogError(400,'Choose a registered departmental function or manager position.');
+    }
+    const user=raw?.user ?? null;
+    const assistant=raw?.assistant ?? null;
+    if (user!==null && (typeof user!=='string' || !this.get<Member>('institution_members',identity.tenant,user)?.domains.includes(domain))) {
+      throw new CatalogError(400,'Select a member assigned to this domain.');
+    }
+    if (assistant!==null && (typeof assistant!=='string' ||
+      !this.get<Profile>('assistant_profiles',identity.tenant,assistant)?.versions.some(version=>version.domain===domain))) {
+      throw new CatalogError(400,'Select an assistant assigned to this domain.');
+    }
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const {org}=this.resolve(identity.tenant,identity.user);
+      org.frameworkAssignments={...org.frameworkAssignments,[key]:{user,assistant}};
+      this.db.prepare('UPDATE institutions SET value=? WHERE id=?').run(JSON.stringify(org),org.id);
+      this.audit(org.id,identity.user,'framework.assignment',key);
+      this.db.exec('COMMIT');
+      return org;
+    } catch(error) {this.db.exec('ROLLBACK');throw error;}
   }
   saveMember(identity:Identity,key:string,raw:Record<string,unknown>) {
     this.admin(identity); id(key);
@@ -189,41 +225,45 @@ export class Governance {
     return member;
   }
   saveAssistant(identity:Identity,key:string,raw:Record<string,unknown>) {
-    this.admin(identity); id(key);
-    const current=this.get<Profile>('assistant_profiles',identity.tenant,key) ?? { id:key,active:null,versions:[] };
-    if (raw.baseVersion !== (current.versions.at(-1)?.version ?? 0)) throw new CatalogError(409,'Refresh the assistant before saving another version.');
-    const domain=validDomains([raw.domain])[0];
-    const skillIds=array(raw.skills,'skills')!;
-    const records=this.catalog.records(identity);
-    if (skillIds.some(value => !records.some(record => record.id===value || record.versions.some(version => version.status==='approved' && record.id+'@'+version.version===value)))) {
-      throw new CatalogError(400,'Select a registered skill or an approved exact version in this institution.');
-    }
-    const roleIds=array(raw.roles,'roles')!;
-    if (!roleIds.length || roleIds.some(value => !roles.includes(value))) throw new CatalogError(400,'Select valid roles.');
-    const users=array(raw.users,'users')!;
-    const references=array(raw.references,'references')!;
-    const tools=array(raw.tools,'tools')!;
-    if (users.some(user => !this.get('institution_members',identity.tenant,user))
-      || references.some(reference => !this.catalog.approved(identity).some(item=>item.id===reference))
-      || tools.some(tool => !['knowledge.lookup','synthetic.lookup'].includes(tool))) throw new CatalogError(400,'Unknown institution assignment.');
-    const maxSteps=runCap(raw.maxSteps);
-    if (maxSteps<1 || maxSteps>3 || typeof raw.approval!=='boolean' || typeof raw.useHistory!=='boolean') throw new CatalogError(400,'Invalid assistant execution policy.');
-    const next:Assistant={ id:key,version:current.versions.length+1,name:text(raw.name,'assistant name'),description:text(raw.description,'description',600),
-      instructions:text(raw.instructions,'instructions',2400),domain,roles:roleIds as Assistant['roles'],users,skills:skillIds,tools,references,
-      maxSteps,model:text(raw.model,'model preference',100),approval:raw.approval,useHistory:raw.useHistory,dailyRuns:runCap(raw.dailyRuns),dailySpend:cap(raw.dailySpend) };
-    current.versions.push(next);
-    this.save('assistant_profiles',identity.tenant,key,current);
-    this.audit(identity.tenant,identity.user,'assistant.version',key+'@'+next.version);
-    return current;
+    return this.transaction(()=>{
+      this.admin(identity); id(key);
+      const current=this.get<Profile>('assistant_profiles',identity.tenant,key) ?? { id:key,active:null,versions:[] };
+      if (raw.baseVersion !== (current.versions.at(-1)?.version ?? 0)) throw new CatalogError(409,'Refresh the assistant before saving another version.');
+      const domain=validDomains([raw.domain])[0];
+      const skillIds=array(raw.skills,'skills')!;
+      const records=this.catalog.records(identity);
+      if (skillIds.some(value => !records.some(record => record.id===value || record.versions.some(version => version.status==='approved' && record.id+'@'+version.version===value)))) {
+        throw new CatalogError(400,'Select a registered skill or an approved exact version in this institution.');
+      }
+      const roleIds=array(raw.roles,'roles')!;
+      if (!roleIds.length || roleIds.some(value => !roles.includes(value))) throw new CatalogError(400,'Select valid roles.');
+      const users=array(raw.users,'users')!;
+      const references=array(raw.references,'references')!;
+      const tools=array(raw.tools,'tools')!;
+      if (users.some(user => !this.get('institution_members',identity.tenant,user))
+        || references.some(reference => !this.catalog.approved(identity).some(item=>item.id===reference))
+        || tools.some(tool => !['knowledge.lookup','synthetic.lookup'].includes(tool))) throw new CatalogError(400,'Unknown institution assignment.');
+      const maxSteps=runCap(raw.maxSteps);
+      if (maxSteps<1 || maxSteps>3 || typeof raw.approval!=='boolean' || typeof raw.useHistory!=='boolean') throw new CatalogError(400,'Invalid assistant execution policy.');
+      const next:Assistant={ id:key,version:current.versions.length+1,name:text(raw.name,'assistant name'),description:text(raw.description,'description',600),
+        instructions:text(raw.instructions,'instructions',2400),domain,roles:roleIds as Assistant['roles'],users,skills:skillIds,tools,references,
+        maxSteps,model:text(raw.model,'model preference',100),approval:raw.approval,useHistory:raw.useHistory,dailyRuns:runCap(raw.dailyRuns),dailySpend:cap(raw.dailySpend) };
+      current.versions.push(next);
+      this.save('assistant_profiles',identity.tenant,key,current);
+      this.audit(identity.tenant,identity.user,'assistant.version',key+'@'+next.version);
+      return current;
+    });
   }
   activate(identity:Identity,key:string,version:unknown) {
-    this.admin(identity);
-    const current=this.get<Profile>('assistant_profiles',identity.tenant,key);
-    if (!current || (version!==null && !current.versions.some(candidate=>candidate.version===version && candidate.skills.length))) throw new CatalogError(404,'Assistant version is unavailable.');
-    current.active=version as number|null;
-    this.save('assistant_profiles',identity.tenant,key,current);
-    this.audit(identity.tenant,identity.user,'assistant.activation',key+'@'+String(version));
-    return current;
+    return this.transaction(()=>{
+      this.admin(identity);
+      const current=this.get<Profile>('assistant_profiles',identity.tenant,key);
+      if (!current || (version!==null && !current.versions.some(candidate=>candidate.version===version && candidate.skills.length))) throw new CatalogError(404,'Assistant version is unavailable.');
+      current.active=version as number|null;
+      this.save('assistant_profiles',identity.tenant,key,current);
+      this.audit(identity.tenant,identity.user,'assistant.activation',key+'@'+String(version));
+      return current;
+    });
   }
   assistants(identity:Identity):Assistant[] {
     const {org,member}=this.resolve(identity.tenant,identity.user);

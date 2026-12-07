@@ -1,3 +1,4 @@
+import { attachmentSummary, type Attachment } from './attachments.ts';
 import { randomUUID } from 'node:crypto';
 import { CatalogError, type Catalog } from './catalog.ts';
 import type { Governance } from './governance.ts';
@@ -13,6 +14,7 @@ export class Jobs {
   readonly identity:Identity;
   readonly provider:Provider;
   readonly governance?:Governance;
+  private readonly workerId=randomUUID();
   private controllers = new Map<string,AbortController>();
 
   constructor(store:Store,catalog:Catalog,identity:Identity,provider:Provider, privateGovernance?:Governance) {
@@ -24,7 +26,7 @@ export class Jobs {
   }
 
   schedule(options:{ task:string; plan:Skill[]; parent?:Run|null; conversationId?:string; requestId?:string;
-    requestHash?:string; approved?:boolean; evaluation?:boolean; assistantId?:string; purpose?:Run['purpose'] }) {
+    requestHash?:string; approved?:boolean; evaluation?:boolean; assistantId?:string; attachments?:Attachment[]; purpose?:Run['purpose'] }) {
     const { identity,store,catalog } = this;
     const { task,plan,parent=null,conversationId,requestId,requestHash,approved,evaluation } = options;
     const existing = requestId && store.get(identity,requestId);
@@ -45,12 +47,15 @@ export class Jobs {
       status:'queued',skills:plan.map(skill => skill.name),plan:structuredClone(plan),invoked:[],tools:[],sources:[],sections:[],usage:[],trace:[],
       started,duration:0,error:null,mode:provider.mode,reservation:provider.reservation*plan.length,
       transitions:[{ status:'queued',at:started }],runApproval:approved && identity.role === 'admin' ? identity.user : undefined,
-      assistant,purpose:evaluation ? 'evaluation' : options.purpose };
+      assistant,attachments:options.attachments?.map(attachmentSummary),purpose:evaluation ? 'evaluation' : options.purpose };
     const context = assistant?.useHistory===false ? { query:task,history:'',turnIds:[] } : assembleContext(store,identity,run,parent,turn=>!this.governance || this.governance.canUseRun(identity,turn,assistant));
     run.contextTurns = context.turnIds;
     const references = plan.some(skill => (skill.toolIds ?? ['knowledge.lookup']).includes('knowledge.lookup'))
       ? catalog.approved(identity).filter(source => !this.governance || this.governance.visibleReference(identity,source,assistant)) : [];
     const scope=this.governance?.resolve(identity.tenant,identity.user);
+    const ownershipKey=JSON.stringify([identity.tenant,identity.user,run.id]);
+    run.leaseOwner=this.workerId;
+    run.leaseUntil=new Date(Date.now()+75_000).toISOString();
     const reserved = store.reserve(identity,run,scope ? Math.min(provider.dailyCap,scope.org.dailySpend) : provider.dailyCap,
       scope ? {tenantRuns:scope.org.dailyRuns,userRuns:scope.member.dailyRuns,assistantRuns:assistant?.dailyRuns,assistantSpend:assistant?.dailySpend} : undefined);
     if (!reserved) throw new CatalogError(429,'Execution limit reached. Try again after current runs finish or the UTC budget resets.');
@@ -59,10 +64,18 @@ export class Jobs {
       return { run:reserved,duplicate:true,done:Promise.resolve(reserved) };
     }
     const controller = new AbortController();
-    this.controllers.set(run.id,controller);
+    this.controllers.set(ownershipKey,controller);
     const done = new Promise<Run>((resolve,reject) => {
       setImmediate(() => {
-        void execute(run,parent,identity,catalog,store,provider,controller.signal,STEP_TIMEOUT_MS,{ context,references,
+        const checkCancellation=()=>{
+          try {
+            if (store.cancelRequested(identity,run.id)) controller.abort();
+          } catch { controller.abort(); }
+        };
+        checkCancellation();
+        const poll=setInterval(checkCancellation,300);
+        poll.unref();
+        void execute(run,parent,identity,catalog,store,provider,controller.signal,STEP_TIMEOUT_MS,{ context,references,attachments:options.attachments,
           authorize: this.governance ? (skill) => {
             this.governance!.authorizePlan(identity,[skill],assistant);
             const available = catalog.records(identity).find(item=>item.id===skill.name);
@@ -73,7 +86,7 @@ export class Jobs {
             return references.filter(source=>current.has(source.id) && this.governance!.visibleReference(identity,source,assistant));
           } : undefined })
           .then(() => resolve(store.get(identity,run.id) ?? run),reject)
-          .finally(() => this.controllers.delete(run.id));
+          .finally(() => { clearInterval(poll);this.controllers.delete(ownershipKey); });
       });
     });
     return { run,duplicate:false,done };
@@ -82,8 +95,10 @@ export class Jobs {
   cancel(id:string) {
     const run = this.store.get(this.identity,id);
     if (!run) throw new CatalogError(404,'Execution not found.');
-    const controller = this.controllers.get(id);
-    if (!controller || !['queued','running'].includes(run.status)) throw new CatalogError(409,'This execution is no longer running.');
-    controller.abort();
+    const controller = this.controllers.get(JSON.stringify([this.identity.tenant,this.identity.user,id]));
+    if (!['queued','running'].includes(run.status) || !this.store.requestCancellation(this.identity,id)) {
+      throw new CatalogError(409,'This execution is no longer running.');
+    }
+    controller?.abort();
   }
 }

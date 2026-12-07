@@ -19,10 +19,11 @@ const pages = [
 ] as const;
 type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
-type Data = { organization?:string; assistants?:{id:string;name:string;version:number;approval:boolean;domain:string}[]; skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:Conversation[];
+type WorkspaceConversation=Omit<Conversation,'attachments'> & {attachments?:{id:string;name:string}[]};
+type Data = { organization?:string; assistants?:{id:string;name:string;version:number;approval:boolean;domain:string}[]; skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:WorkspaceConversation[];
   settings: { mode: Run['mode']; model: string; dailyCap: number; role: string } };
 const resumeKey='acuity-pending-run';
-type Pending = { key:string;id:string;approved:boolean;destination:string;assistantId:string;selection?:string;parentId?:string|null };
+type Pending = { key:string;id:string;approved:boolean;destination:string;assistantId:string;selection?:string;parentId?:string|null; attachmentIds?:string[] };
 function readPending():Pending|null {
   try {
     const value=JSON.parse(sessionStorage.getItem(resumeKey) ?? 'null');
@@ -106,7 +107,10 @@ function App() {
   const submission = useRef<Pending|null>(readPending());
   const [conversationSearch,setConversationSearch]=useState('');
   const [showArchived,setShowArchived]=useState(false);
-  const [assistantId,setAssistantId]=useState('');
+  const [assistantId,setAssistantId]=useState(()=>localStorage.getItem('acuity-workspace-assistant') ?? '');
+  useEffect(()=>{ localStorage.setItem('acuity-workspace-assistant',assistantId); },[assistantId]);
+  const [attachmentIds,setAttachmentIds]=useState<string[]>([]);
+  const [preview,setPreview]=useState<{name:string;text:string}|null>(null);
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
   useEffect(() => {
@@ -146,6 +150,9 @@ function App() {
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
   }, [menu]);
+  const adminOnly=['skills','providers','evaluations','institutions','members','assistants'];
+  const admin=data?.settings.role==='admin';
+  const canOpen=!data || admin || (!adminOnly.includes(page) && !(page==='marketing-workflows' && data.settings.role!=='marketer'));
   const title = pages.find(item => item[0] === page)?.[1];
   useEffect(() => { document.title = title + ' · Acuity AI Sandbox'; }, [title]);
   useEffect(()=>{
@@ -160,13 +167,14 @@ function App() {
     setAssistantId(remembered.assistantId);
     setSelection(remembered.selection ?? 'auto');
     setParentId(remembered.parentId ?? null);
+    setAttachmentIds(remembered.attachmentIds ?? []);
     void api<Run>('/api/runs/'+remembered.id).then(run=>{
       if (submission.current?.id===remembered.id) setCurrent(run);
     }).catch(()=>{ /* An interrupted request may never have reached the server. */ });
   // Restore once when the initial server data becomes available.
   },[Boolean(data)]);
   function chooseConversation(id:string) {
-    setConversationId(id); setConversationRuns([]); setParentId(null); setTask(''); setCurrent(null); setError('');
+    setConversationId(id); setAttachmentIds([]);setPreview(null); setConversationRuns([]); setParentId(null); setTask(''); setCurrent(null); setError('');
   }
   async function saveConversation(event:FormEvent) {
     event.preventDefault();
@@ -199,16 +207,16 @@ function App() {
         destination = created.id;
         setConversationId(destination);
       }
-      const key = await requestFingerprint([destination,task.trim(),selection,parentId,assistantId]);
+      const key = await requestFingerprint([destination,task.trim(),selection,parentId,assistantId,attachmentIds]);
       const remembered = submission.current;
       const retry = remembered?.key === key && (!runApproval || remembered.approved);
       const requestId = retry ? remembered.id : crypto.randomUUID();
       const approval = retry ? remembered.approved : runApproval;
-      submission.current = { key,id:requestId,approved:approval,destination,assistantId,selection,parentId };
+      submission.current = { key,id:requestId,approved:approval,destination,assistantId,selection,parentId,attachmentIds };
       sessionStorage.setItem(resumeKey,JSON.stringify(submission.current));
       setPendingRun(requestId);
       setRunApproval(false);
-      let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval,assistantId:assistantId || null });
+      let run = await post<Run>('/api/runs',{ task, selection, parentId, conversationId:destination, requestId, background:true, approved:approval,assistantId:assistantId || null,attachmentIds });
       while (run.status === 'queued' || run.status === 'running') {
         setCurrent(run);
         await new Promise(resolve => setTimeout(resolve,250));
@@ -219,7 +227,7 @@ function App() {
       setConversationRuns(timeline.runs);
       submission.current = null;
       sessionStorage.removeItem(resumeKey);
-      if (run.status === 'completed') { setTask(''); setParentId(null); }
+      if (run.status === 'completed') { setTask(''); setParentId(null);setAttachmentIds([]); }
       await load();
     } catch (failure) { setError(message(failure)); }
     finally { setBusy(false); setPendingRun(''); }
@@ -246,11 +254,11 @@ function App() {
   return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <aside className={'sidebar ' + (menu ? 'open' : '')} aria-label="Sidebar">
-      <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>Control Center</small></span></a>
+      <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>{admin ? 'Control Center' : 'Personal Workspace'}</small></span></a>
       <nav aria-label="Primary navigation">
-        <p className="nav-label">CONTROL CENTER</p>
-        {pages.filter(([key]) => data?.settings.role === 'admin' || !['skills','providers','evaluations','institutions','members','assistants'].includes(key)).map(([key,label,Icon]) => <div key={key}>
-          {key === 'skills' && <p className="nav-label">DEVELOPMENT</p>}
+        <p className="nav-label">{admin?'CONTROL CENTER':'WORKSPACE'}</p>
+        {pages.filter(([key]) => admin || (!adminOnly.includes(key) && (key!=='marketing-workflows'||data?.settings.role==='marketer'))).map(([key,label,Icon]) => <div key={key}>
+          {key === 'skills' && <p className="nav-label">DEVELOPMENT</p>}{key==='workspace' && admin && <p className="nav-label">PERSONAL</p>}
           <a className={page === key ? 'selected' : ''} aria-current={page === key ? 'page' : undefined} href={'#'+key} title={collapsed ? label : undefined} aria-label={label}><Icon size={18}/><span className="nav-label">{label}</span></a>
         </div>)}
       </nav>
@@ -261,7 +269,7 @@ function App() {
       <main id="main" tabIndex={-1}>
       {loadError && <p className="error" role="alert">{loadError} <button type="button" onClick={load}>Retry</button></p>}
       {!data && !loadError && <p role="status">Loading sandbox…</p>}
-      {data && <>
+      {data && canOpen && <>
         <div className="page-head"><div><h1>{page === 'overview' ? 'Platform Overview' : title}</h1><p>{page === 'overview' ? 'Monitor your local AI runtime, marketing skills, and task activity.' : intro[page]}</p></div>
           {page === 'overview' && <a className="primary" href="#workspace"><Plus size={18}/> New task</a>}
         </div>
@@ -313,6 +321,25 @@ function App() {
                 {conversationId && <button className="secondary" type="button" disabled={busy} onClick={()=>void post('/api/conversations/'+conversationId+'/archive',
                   {archived:!data.conversations.find(item=>item.id===conversationId)?.archived}).then(load).catch(error=>setError(message(error)))}>
                   {data.conversations.find(item=>item.id===conversationId)?.archived?'Restore conversation':'Archive conversation'}</button>}
+                {conversationId && !data.conversations.find(item=>item.id===conversationId)?.archived &&
+                  <details><summary>Text attachments</summary>
+                    <label>Attach UTF-8 text or Markdown<input type="file" accept=".txt,.md" disabled={busy} onChange={event=>{
+                      const file=event.target.files?.[0];event.target.value='';
+                      if (!file) return;
+                      void (async()=>{
+                        if (file.size>9600) throw new Error('Choose a text file up to 2,400 characters.');
+                        const content=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+                        await post('/api/conversations/'+conversationId+'/attachments',{name:file.name,content}); await load();
+                      })().catch(error=>setError(message(error)));
+                    }}/></label>
+                    {(data.conversations.find(item=>item.id===conversationId)?.attachments ?? []).map(item=><div className="actions" key={item.id}>
+                      <label className="check"><input type="checkbox" checked={attachmentIds.includes(item.id)} disabled={busy || (!attachmentIds.includes(item.id) && attachmentIds.length>=2)}
+                      onChange={event=>setAttachmentIds(event.target.checked?[...attachmentIds,item.id]:attachmentIds.filter(id=>id!==item.id))}/>{item.name}</label>
+                      <button type="button" className="secondary" onClick={()=>void api<{name:string;text:string}>('/api/conversations/'+conversationId+'/attachments/'+item.id)
+                        .then(setPreview).catch(error=>setError(message(error)))}>Preview</button>
+                    </div>)}
+                    {preview && <div><strong>{preview.name}</strong><pre className="code-view">{preview.text}</pre></div>}
+                  </details>}
                 <label htmlFor="task">Task brief</label><textarea id="task" name="task" required maxLength={2400} rows={4} value={task}
                   onChange={event => setTask(event.target.value)} placeholder={conversationRuns.length ? 'Send a follow-up…' : 'Describe the territory, campaign goal, or draft you need…'}/>
                 <div className="field-note">{task.length.toLocaleString()} / 2,400 · Fixture mode</div>
@@ -354,6 +381,7 @@ function App() {
           </div><Panel title="Usage ledger">{totals.length ? <div className="scroll"><table><thead><tr><th>Execution</th><th>Provider model</th><th>Input</th><th>Output</th><th>Cached</th><th>Rate date</th><th>Estimate</th></tr></thead><tbody>{metered.map(({item,run},index) => <tr key={run.id+'-'+index}><td><button className="task-link" type="button" onClick={() => openRun(run)}>{run.id.slice(0,8)}</button><small>{run.mode} · {run.tenant ?? 'Local'}</small></td><td>{item.model}</td><td>{item.input}</td><td>{item.output}</td><td>{item.cached ?? '—'}</td><td>{item.rateDate}</td><td>{money(item.estimate)}</td></tr>)}</tbody></table></div> : <p className="section-pad muted">No provider usage recorded. Fixture executions make no billable calls.</p>}<p className="section-pad muted">Estimates use configured model rates. Provider billing and external tool charges are unavailable in this sandbox.</p></Panel>{data.settings.role==='admin' && <UsageReport/>}</div>}
         <footer><span>Acuity AI Sandbox</span><span><i/> {mode}</span></footer>
       </>}
+      {!canOpen && <p className="error" role="alert">This page requires an authorized role.</p>}
       </main>
     </div>
   </div>;

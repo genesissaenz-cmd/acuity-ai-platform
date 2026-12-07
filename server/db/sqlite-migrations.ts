@@ -42,6 +42,11 @@ const migrations = [
       tenant TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,
       value TEXT NOT NULL,PRIMARY KEY(tenant,id)
     );
+  ` },
+  { version:3, sql:`
+    CREATE TABLE IF NOT EXISTS execution_cancellations (
+      tenant TEXT NOT NULL, actor TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (tenant,actor,id)
+    );
   ` }
 ];
 

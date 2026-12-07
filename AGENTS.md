@@ -17,3 +17,5 @@ Develop locally in Codex using the existing toolkit. Replit is the intended firs
 See [hosting and migration decision](migrations/README.md) for current implementation and release gates.
 
 The consolidated V1 local controls use synthetic server-selected identities. Identity claims from a request cannot grant organization, role, assistant, knowledge, tool or skill access. Keep the fixtures and managed deployment adapters separate. Validate behavior with local SQLite and isolated PostgreSQL tests where applicable. See [trust boundaries](docs/security.md).
+
+For the local release candidate, run browser acceptance on both SQLite and PostgreSQL before changing a shared repository or workflow. Treat the Framework deck as the source of the departmental registry and manager allocation. Keep engineering material out of the Knowledge Base.

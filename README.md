@@ -1,4 +1,4 @@
-# Acuity AI Sandbox V1.2
+# Acuity AI Local Release Candidate
 
 Local Control Center, Skills Studio and AI Workspace for Acuity's skills-first institutional runtime.
 
@@ -12,7 +12,7 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:4173. V1.2 always uses fixtures, including when a previous environment file requests OpenAI mode. The server binds to loopback and uses a fixed synthetic administrator identity. Production mode exits at startup.
+Open http://127.0.0.1:4173. The local server always uses fixtures, including when a previous environment file requests OpenAI mode. The server binds to loopback and uses a fixed synthetic administrator identity. Production mode exits at startup.
 
 In **AI Workspace**, try “Research the Northbridge territory, plan a campaign, and draft an email.” Automatic discovery reads the active skill metadata and selects up to three authorized skills. Send a follow-up to see the deterministic fixture identify prior conversation context. Conversations and executions persist in `data/sandbox.sqlite`. The workspace supports copy and text export.
 
@@ -24,7 +24,7 @@ In **AI Workspace**, try “Research the Northbridge territory, plan a campaign,
 4. Use **Inspect SKILL.md** to view the portable representation or export it. The skill directory name must match the exported `name`. Studio-managed records remain in SQLite. Runtime tool and reference associations are resolved within the current tenant. When moving a package to another tenant, review and remap source IDs before publishing.
 5. Repository packages in `skills/` supply trusted baseline versions. An untouched package is read from the repository at startup. The first Studio lifecycle write snapshots it into tenant-managed storage and that record takes precedence thereafter. Repository updates to an overridden package require an explicit new Studio revision. The server never writes back to the repository or discovers uploaded scripts. To adopt an approved exported package as a new repository baseline, review its text, put it under `skills/<name>/SKILL.md`, and restart. An existing tenant override remains authoritative.
 
-Role checks occur on writes and runtime selection. Discussion of external publishing in a skill is informational. This build provides only read-only local tools. Approved references are retrieved lexically and treated as data. Conversation uploads are deferred. Knowledge imports accept text only and are rendered as text.
+Role checks occur on writes and runtime selection. Discussion of external publishing in a skill is informational. This build provides only read-only local tools. Approved references are retrieved lexically and treated as data. Conversation and Knowledge imports accept bounded text or Markdown. Attachments are scoped to the conversation owner.
 
 ## Evaluation Lab and runtime
 
@@ -32,7 +32,7 @@ Create a scenario for an approved skill version. Supply a task, a step limit and
 
 Workspace runs resolve active versions. Evaluation runs may use approved historical versions with the same role restrictions. A skill may pin up to two dependencies. The runtime orders and deduplicates those steps, rejects unavailable dependencies and cycles, and caps the full plan at three steps. A configured approval gate requires a local administrator to acknowledge the run. Fixture examples come from the packages. Studio skills exercise the generic fixture contract without provider-specific branches.
 
-The queue is local to a single server process per database. The database persists the queued and running state and the exact plan. Restart recovery marks interrupted records failed, preserving completed steps and conservative reservations for uncertain running work. Earlier V1.1 records remain readable and do not gain reconstructed instruction snapshots. The Evaluation Lab pages retained results for the current tenant and compares versions against the same scenario revision.
+The database persists run state, the exact plan and a bounded owner lease. PostgreSQL workers can request cancellation across processes. Recovery marks an expired run failed and preserves completed steps and conservative reservations. SQLite remains the single-process development default. Earlier V1.1 records remain readable and do not gain reconstructed instruction snapshots. The Evaluation Lab pages retained results for the current tenant and compares versions against the same scenario revision.
 
 ## Provider contract
 
@@ -75,4 +75,11 @@ The controlled provider contract tests may set `ACUITY_PROVIDER_ENDPOINT` to ver
 
 Open **Institutions**, **Users & Roles**, and **Assistants** to inspect the synthetic organization, manage memberships and create versioned assistant profiles. The **Marketing Workflow** demonstrates a shared three-skill draft, administrator review, referral issuance and attribution from matching mock events. Use **Usage & Costs** for tenant-scoped reports and **Evaluation Lab** for exact run inspection and human reviews. Sign-in remains a local fixture binding selected at process startup.
 
-The HTTP app uses SQLite. PostgreSQL migrations, an execution/admission repository and a fixture transfer command have local PostgreSQL coverage. See the [migration checklist](migrations/README.md), [workflow handoff](docs/workflow.md), and [security boundaries](docs/security.md).
+The HTTP app defaults to SQLite and also runs against local PostgreSQL. Set `ACUITY_STORAGE=postgres` with a disposable loopback `DATABASE_URL`. Health and database readiness are available at `/api/health` and `/api/ready`. The host and all model providers remain fixture-only. See the [migration checklist](migrations/README.md), [workflow handoff](docs/workflow.md), and [security boundaries](docs/security.md).
+
+
+## Local release candidate
+
+Both storage engines use the same application workflows. Workspace attachments accept validated text and Markdown. Skills Studio accepts single-file ZIP skill packages. Evaluation Lab can install the [marketing pilot cases and review rubric](docs/marketing-pilot.md). The institutional registry transcribes the Acuity Seven Domain Framework presentation. Its 30 positions use the presentation's domain manager role groups and position allocations.
+
+Keep the repository private. The existing package metadata references ISC. Confirm distribution rights and attribution for proprietary branding and institutional material with the owner before changing visibility or licensing.

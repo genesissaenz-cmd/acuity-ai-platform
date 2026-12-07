@@ -1,5 +1,6 @@
+import { marketingPilot } from './marketing-pilot.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './db/database.ts';
 import { CatalogError } from './catalog.ts';
 import type { Jobs } from './jobs.ts';
 import { planSkills } from './planning.ts';
@@ -7,7 +8,7 @@ import { MAX_STEPS, skillKey } from './skills.ts';
 import type { Run } from './store.ts';
 
 export type Scenario = {
-  id:string; revision:number; title:string; skill:string; task:string; expectedText:string; assistantId?:string;
+  id:string; revision:number; title:string; skill:string; task:string; expectedText:string; assistantId?:string; workflow?:boolean; forbiddenTools?:string[];
   expectedTools:string[]; expectedSources:string[]; maxSteps:number; updated:string;
 };
 export type HumanReview = { reviewer:string; rubric:'source-and-scope-v1'; decision:'approved'|'changes-requested'; rationale:string; at:string };
@@ -43,7 +44,7 @@ function list(value:unknown,label:string) {
 
 export class EvaluationLab {
   private readonly jobs:Jobs;
-  private readonly db:DatabaseSync;
+  private readonly db:Database;
   constructor(jobs:Jobs) {
     this.jobs=jobs;
     this.db=jobs.store.db;
@@ -67,12 +68,12 @@ export class EvaluationLab {
       throw new CatalogError(400,'Invalid results cursor.');
     }
     if (scenario !== undefined && (typeof scenario !== 'string' || scenario.length > 100)) throw new CatalogError(400,'Invalid scenario filter.');
-    const rows = this.db.prepare(`SELECT rowid,value FROM evaluation_results WHERE tenant=? AND (? IS NULL OR rowid < ?)
-      AND (? IS NULL OR scenario=?) ORDER BY rowid DESC LIMIT 101`)
-      .all(tenant,cursor,cursor,scenario ?? null,scenario ?? null);
+    const rows = this.db.prepare('SELECT rowid AS cursor,value FROM evaluation_results WHERE tenant=?'
+      +(cursor===null ? '' : ' AND rowid < ?')+(scenario===undefined ? '' : ' AND scenario=?')
+      +' ORDER BY rowid DESC LIMIT 101').all(tenant,...(cursor===null?[]:[cursor]),...(scenario===undefined?[]:[scenario]));
     return {
       versions:this.versions(),
-      nextCursor:rows.length > 100 ? String(rows[99].rowid) : null,
+      nextCursor:rows.length > 100 ? String(rows[99].cursor) : null,
       scenarios:this.db.prepare('SELECT value FROM evaluation_scenarios WHERE tenant=? ORDER BY rowid DESC').all(tenant)
         .map(row => JSON.parse(String(row.value)) as Scenario),
       results:rows.slice(0,100).map(row => JSON.parse(String(row.value)) as EvaluationResult)
@@ -102,12 +103,30 @@ export class EvaluationLab {
     if (assistantId && !this.jobs.governance?.assistant(this.jobs.identity,assistantId)) throw new CatalogError(403,'Assistant access is not available.');
     const current = id ? this.find(id) : null;
     const scenario:Scenario = {
-      id:id ?? randomUUID(),revision:(current?.revision ?? 0)+1,title,task,skill,assistantId,expectedText,expectedTools,expectedSources,maxSteps,
+      id:id ?? randomUUID(),revision:(current?.revision ?? 0)+1,title,task,skill,assistantId,workflow:raw.workflow===true,forbiddenTools:list(raw.forbiddenTools ?? [],'forbidden tools'),expectedText,expectedTools,expectedSources,maxSteps,
       updated:new Date().toISOString()
     };
     this.db.prepare('INSERT INTO evaluation_scenarios VALUES (?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET value=excluded.value')
       .run(tenant,scenario.id,JSON.stringify(scenario));
     return scenario;
+  }
+
+  installMarketingPilot() {
+    const {tenant}=this.jobs.identity;
+    this.jobs.catalog.requireAdmin(this.jobs.identity);
+    const results=[];
+    const versions=new Set(this.versions().map(item=>item.key));
+    for (const entry of marketingPilot) {
+      const title='Marketing pilot · '+entry.key;
+      const existing=this.db.prepare("SELECT 1 FROM evaluation_scenarios WHERE tenant=? AND json_extract(value,'$.title')=?").get(tenant,title);
+      if (existing || !versions.has(entry.skill)) continue;
+      results.push(this.save(null,{
+        ...entry,title,maxSteps:3,expectedTools:['knowledge.lookup'],
+        assistantId:'assistantId' in entry && this.jobs.governance?.assistants(this.jobs.identity).some(item=>item.id===entry.assistantId)
+          ? entry.assistantId : undefined
+      }));
+    }
+    return { added:results.length };
   }
 
   review(resultId:string,raw:Record<string,unknown>) {
@@ -145,8 +164,9 @@ export class EvaluationLab {
       const selected = typeof version === 'string' ? version : scenario.skill;
       if (selected.split('@')[0] !== scenario.skill.split('@')[0]) throw new CatalogError(400,'Compare versions of the same skill.');
       const assistant=this.jobs.governance?.assistant(identity,scenario.assistantId ?? null);
-      const plan = planSkills(catalog,identity,scenario.task,selected,true,skill=>!this.jobs.governance
+      const plan = planSkills(catalog,identity,scenario.task,scenario.workflow?'auto':selected,!scenario.workflow,skill=>!this.jobs.governance
         || this.jobs.governance.visibleSkill(identity,skill,assistant));
+      if (scenario.workflow && !plan.some(skill=>skillKey(skill)===selected)) throw new CatalogError(409,'The active workflow does not contain the required skill version.');
       this.jobs.governance?.authorizePlan(identity,plan,assistant);
       if ((assistant?.approval || plan.some(skill => skill.approvalRequired)) && !approved) throw new CatalogError(403,'This workflow requires administrator approval for this run.');
       return { scenario,selected,plan };
@@ -182,6 +202,8 @@ export class EvaluationLab {
         { name:'Execution limits', passed:run.invoked.length <= scenario.maxSteps && run.usage.length === 0 && run.reservation === 0,
           detail:run.invoked.length+' steps; scenario limit '+scenario.maxSteps+'; no provider usage.' },
       ];
+      if (scenario.forbiddenTools?.length) checks.push({name:'Forbidden tools',passed:scenario.forbiddenTools.every(tool=>!run.tools.includes(tool)),
+        detail:'Forbidden in this scenario: '+scenario.forbiddenTools.join(', ')});
       if (scenario.expectedText) checks.push({ name:'Expected text', passed:run.sections.some(section =>
         section.body.toLowerCase().includes(scenario.expectedText.toLowerCase())), detail:'Expected text: '+scenario.expectedText });
       const result:EvaluationResult = { id:randomUUID(),scenario,skill:selected,
