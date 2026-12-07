@@ -11,4 +11,3 @@ export function postgresSql(sql:string) {
     .replace(/\?/g,()=>'$'+(++index));
   return translated+(ignore?' ON CONFLICT DO NOTHING':'');
 }
-
