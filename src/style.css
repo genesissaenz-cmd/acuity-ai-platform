@@ -192,3 +192,9 @@ nav a svg{flex:none}
   .evaluation-lab .evaluation-history th:nth-child(3),.evaluation-lab .evaluation-checks th:nth-child(2){width:62px}
   .evaluation-lab .evaluation-checks th:last-child{width:48%}
 }
+
+/* The skip destination is a landmark; keep focus rings on interactive controls. */
+main[tabindex="-1"]:focus { outline: none; }
+@media (max-width: 900px) {
+  .conversation-layout { grid-template-columns: minmax(0, 1fr); }
+}
