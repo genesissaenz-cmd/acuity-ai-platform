@@ -19,3 +19,10 @@ See [hosting and migration decision](migrations/README.md) for current implement
 The consolidated V1 local controls use synthetic server-selected identities. Identity claims from a request cannot grant organization, role, assistant, knowledge, tool or skill access. Keep the fixtures and managed deployment adapters separate. Validate behavior with local SQLite and isolated PostgreSQL tests where applicable. See [trust boundaries](docs/security.md).
 
 For the local release candidate, run browser acceptance on both SQLite and PostgreSQL before changing a shared repository or workflow. Treat the Framework deck as the source of the departmental registry and manager allocation. Keep engineering material out of the Knowledge Base.
+
+## Security verification and release gates
+
+- Exercise cross-tenant, cross-actor and stale-permission denials through the actual API and both storage engines. Treat local fixture identity and managed authentication as separate boundaries. Check authority inside the write transaction for consequential changes and before provider dispatch and result publication.
+- Keep cancellation, job ownership, and workflows that reserve execution and change business state atomic. Use disposable synthetic databases to verify migration, repeated commands, process termination and concurrent users. Keep persistence stalls and recovery behavior in the readiness record.
+- Before any transfer, review committed history, the staged snapshot, the working tree, confidential source material, the dependency lock and SBOM. Use public advisory metadata only for network-based dependency checks. Record findings and unverified controls. Run `npm run verify`, `npm run security:inventory`, the PostgreSQL tests, and the PostgreSQL browser suite before a release decision.
+- Require separate approval for source transfer, hosted setup and live providers. Keep managed identity, ingress, tenant isolation, audit, retention, backup and restore, and live AI and budget validation as explicit pilot gates. See [pre-migration audit](docs/pre-migration-security-audit.md).

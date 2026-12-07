@@ -135,3 +135,14 @@ Consolidated verification: 32 application tests, eight Chrome Playwright tests, 
 - See [release evidence and gates](docs/release-candidate.md), [security checks](docs/security.md), and the [Replit handoff](migrations/README.md). The fixture bridge uses one PostgreSQL connection per HTTP process. A hosted throughput review, real production identity, managed backup/export validation and authorized provider testing remain open.
 
 Release verification on December 7, 2026: 36 application tests, 11 Chromium tests on SQLite, 11 Chromium tests on PostgreSQL, and six native PostgreSQL tests passed. The clean local clone installed from the lockfile offline, passed the application suite and build, seeded a new database, and answered readiness and governance HTTP checks. The visual matrix covered 14 modules at desktop, tablet and mobile widths. A targeted Git history scan returned no matches for common dedicated private-key and service-token signatures.
+
+## Pre-migration security audit — December 7, 2026
+
+Audited `73ac069` and implemented the corrective changes in `f47aaf8`. The [security audit](docs/pre-migration-security-audit.md) contains the HTTP surface, threat model, standards matrix, findings, regression evidence, public advisory results, and [SBOM](docs/security-sbom.cdx.json). The local fixture passes 43 application tests, 11 browser tests on each database, and six native PostgreSQL integration tests. Two new authorization tests also failed when run against the baseline, confirming the original behavior.
+
+The prioritized backlog is:
+
+1. Obtain owner authorization for institutional information, branding, repository licensing, private source transfer and historical author metadata. Keep transfer blocked pending the review.
+2. Replace synchronous PostgreSQL bridge calls with asynchronous, bounded, transaction-affine repository operations. Validate pool behavior, database role separation and migration/restore against disposable databases before managed infrastructure.
+3. Validate managed identity and session revocation, HTTPS ingress, production tenant and field isolation, rate limiting, monitoring and security log custody. Set approved retention and deletion rules.
+4. Authorize provider, model and spending separately. Validate egress constraints, provider response and estimated versus billed usage, live evaluation and human review for consequential actions. Preserve the fixture and test modes.

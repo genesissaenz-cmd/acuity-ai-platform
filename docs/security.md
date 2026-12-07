@@ -12,3 +12,5 @@
 - ZIPs are parsed in memory with entry count, size, allowed-name, compression and UTF-8 checks. Archives can carry one skill document and its optional enclosing directory. No files are extracted. Conversation attachments accept bounded text or Markdown; both retrieval and execution verify the tenant and conversation owner. Attachments pass to the execution adapter as data, and ordinary conversation listings omit their contents.
 - The PostgreSQL HTTP path uses bound parameters and transaction locking for admission, review and version changes. Worker leases protect valid in-flight records from startup recovery. A peer can request cancellation without taking ownership. Interrupted jobs retain outcomes already saved and require explicit retry.
 - The local startup still rejects hosted configuration. Shared staging ingress, real identity mapping, independent security review, infrastructure rate limits and production backup tooling remain release gates.
+
+See the [pre-migration audit](pre-migration-security-audit.md) for the API inventory, trust-boundary diagram, evidence, release gates, and retention limits.

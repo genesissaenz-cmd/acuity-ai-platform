@@ -13,3 +13,5 @@ Follow the standing Codex development and Replit hosting decision in AGENTS.md. 
 Use the consolidated V1 project record to prioritize complete fixture workflows over hosted scaffolding. Verify the workflow through its normal interface and exercise denied operations directly on the backend. State exactly which repositories and migrations have passed actual PostgreSQL tests and which application routes still use SQLite.
 
 Record release evidence for the actual HTTP application on both database engines, a fresh checkout, and denied operations. Keep release readiness separate from authorization to transfer, connect, or deploy.
+
+For security and release audits, record evidence and residual risk by boundary. Verify identity provenance, tenant and actor negatives, stale-policy denial, execution races and recovery on the real application. Use public metadata only for dependency advisory refreshes. Record separate decisions for private source transfer and a hosted pilot, with unresolved gates explicit in PROJECT.md.
