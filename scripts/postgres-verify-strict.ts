@@ -1,74 +1,107 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localPostgresUrl } from '../server/db/local-url.ts';
-import { assertCompleteBrowser,assertCompleteTap } from './strict-test-report.ts';
+import { rejectExternalTestDatabaseConfiguration,startOwnedPostgresTestCluster } from './postgres-test-cluster.ts';
+import { assertBrowserScenarioIdentities,assertCompleteBrowser,assertCompleteTap } from './strict-test-report.ts';
 
 const projectRoot=resolve(fileURLToPath(new URL('../',import.meta.url)));
-const required=['ACUITY_LOCAL_POSTGRES_URL','ACUITY_COLLECTION_POSTGRES_URL','ACUITY_LIFECYCLE_POSTGRES_URL',
-  'ACUITY_BROWSER_ADMIN_POSTGRES_URL','ACUITY_BROWSER_POSTGRES_URL','ACUITY_BROWSER_REPORTING_POSTGRES_URL',
-  'ACUITY_HOSTED_TEST_ADMIN_URL','ACUITY_HOSTED_TEST_RUNTIME_URL','ACUITY_HOSTED_TEST_REPORTING_URL','ACUITY_HOSTED_TEST_CA_CERT'];
-const missing=required.filter(key=>!process.env[key]);
-if(missing.length)throw new Error('Strict PostgreSQL verification needs: '+missing.join(', '));
-if(process.env.ACUITY_POSTGRES_DISPOSABLE!=='1'||process.env.ACUITY_POSTGRES_TEST_CONFIRMATION!=='I_APPROVE_LOCAL_DISPOSABLE_POSTGRES') {
-  throw new Error('Strict PostgreSQL verification requires disposable-database opt-in and ACUITY_POSTGRES_TEST_CONFIRMATION=I_APPROVE_LOCAL_DISPOSABLE_POSTGRES.');
+const mode=process.argv[2]??'all';
+if(!['all','--postgres-only'].includes(mode))throw new Error('Use no arguments for full strict verification or --postgres-only for the PostgreSQL regression suite.');
+rejectExternalTestDatabaseConfiguration(process.env);
+
+const browserTitles=[
+  'institution and assistant management are connected to Workspace execution',
+  'workspace deletion requires a typed identifier and the institution can export approved data',
+  'all release modules at 1440px','all release modules at 820px','all release modules at 390px',
+  'desktop workflow from overview to persisted results and usage',
+  'mobile navigation, keyboard focus, and API error feedback',
+  'create, validate, test, activate, invoke, revise and roll back a governed skill',
+  'evaluation scenarios run as a suite, retain failures and export deterministic results',
+  'retries a lost execution response without creating a duplicate',
+  'import a governed draft and archive an approved reference from the UI',
+  'synthetic marketing campaign reaches referral attribution through its configured assistant'
+];
+const requiredApplicationTests=['async-security','collection-limits','governance','hosted-postgres','hosted-readiness','lifecycle',
+  'observability','postgres-compatibility','postgres-resilience','postgres-security','postgres','provider-security','release',
+  'runtime','skill-governance','strict-verification','workflow'].map(name=>`tests/${name}.test.ts`);
+const requiredPostgresTests=['postgres-compatibility','postgres-resilience','postgres-security','postgres'].map(name=>`tests/${name}.test.ts`);
+
+const cluster=await startOwnedPostgresTestCluster();
+const childEnv:NodeJS.ProcessEnv={PATH:process.env.PATH??'/usr/bin:/bin',...(process.env.HOME?{HOME:process.env.HOME}:{}),
+  ...(process.env.TMPDIR?{TMPDIR:process.env.TMPDIR}:{}),LANG:'C',LC_ALL:'C',
+  ACUITY_LOCAL_POSTGRES_URL:cluster.databaseUrls.acuity_regression_disposable,
+  ACUITY_COLLECTION_POSTGRES_URL:cluster.databaseUrls.acuity_collection_disposable,
+  ACUITY_LIFECYCLE_POSTGRES_URL:cluster.databaseUrls.acuity_lifecycle_disposable,
+  ACUITY_BROWSER_ADMIN_POSTGRES_URL:cluster.databaseUrls.acuity_browser_disposable,
+  ACUITY_BROWSER_POSTGRES_URL:cluster.runtimeUrls.acuity_browser_disposable,
+  ACUITY_BROWSER_REPORTING_POSTGRES_URL:cluster.reportingUrls.acuity_browser_disposable,
+  ACUITY_HOSTED_TEST_ADMIN_URL:cluster.databaseUrls.acuity_hosted_disposable,
+  ACUITY_HOSTED_TEST_RUNTIME_URL:cluster.runtimeHostedUrl,
+  ACUITY_HOSTED_TEST_REPORTING_URL:cluster.reportingHostedUrl,
+  ACUITY_HOSTED_TEST_CA_CERT:cluster.certificate,NODE_EXTRA_CA_CERTS:cluster.certificate,
+  ACUITY_DB_CONTEXT_SECRET:'local hosted runtime database tenant context secret 2026',
+  ACUITY_POSTGRES_DISPOSABLE:'1',
+  ACUITY_POSTGRES_TEST_CLUSTER_NONCE:cluster.nonce,ACUITY_POSTGRES_TEST_DATA_DIRECTORY:cluster.root,
+  ACUITY_POSTGRES_TEST_CLUSTER_PORT:String(cluster.port),ACUITY_POSTGRES_TEST_SYSTEM_IDENTIFIER:cluster.systemIdentifier,
+  ACUITY_POSTGRES_TEST_CONTROL_URL:cluster.controlUrl,ACUITY_POSTGRES_TEST_ADMIN_PASSWORD:cluster.adminPassword,
+  ACUITY_POSTGRES_TEST_RUNTIME_PASSWORD:cluster.rolePasswords.runtime,
+  ACUITY_POSTGRES_TEST_MIGRATOR_PASSWORD:cluster.rolePasswords.migrator,
+  ACUITY_POSTGRES_TEST_REPORTING_PASSWORD:cluster.rolePasswords.reporting,
+  ACUITY_POSTGRES_TEST_BACKUP_PASSWORD:cluster.rolePasswords.backup,
+  ACUITY_POSTGRES_TEST_RECOVERY_PASSWORD:cluster.rolePasswords.recovery};
+
+function redact(value:string) {
+  let result=value;
+  for(const [key,secret] of Object.entries(childEnv))if(secret&&/(?:URL|PASSWORD|SECRET|NONCE|SYSTEM_IDENTIFIER)/i.test(key))result=result.split(secret).join('[redacted]');
+  return result.replace(/\b(?:postgres(?:ql)?):\/\/[^\s/:@]+:[^\s@]+@[^\s/]+/g,'postgresql://[redacted]').slice(-12000);
 }
-const adminKeys=['ACUITY_LOCAL_POSTGRES_URL','ACUITY_COLLECTION_POSTGRES_URL','ACUITY_LIFECYCLE_POSTGRES_URL',
-  'ACUITY_BROWSER_ADMIN_POSTGRES_URL','ACUITY_HOSTED_TEST_ADMIN_URL'];
-const names=new Set<string>();
-for(const key of adminKeys){
-  const url=new URL(localPostgresUrl(process.env[key]));
-  const database=decodeURIComponent(url.pathname.slice(1));
-  if(!/(?:^|[._-])disposable(?:[._-]|$)/i.test(database))throw new Error(`${key} must target an explicitly named disposable local database.`);
-  if(names.has(database))throw new Error('Each PostgreSQL test area must use its own database.');
-  names.add(database);
-}
-for(const key of ['ACUITY_BROWSER_POSTGRES_URL','ACUITY_BROWSER_REPORTING_POSTGRES_URL']){
-  const url=new URL(localPostgresUrl(process.env[key]));
-  if(!names.has(decodeURIComponent(url.pathname.slice(1))))throw new Error(`${key} must target the dedicated browser disposable database.`);
-}
-const hostedAdmin=new URL(localPostgresUrl(process.env.ACUITY_HOSTED_TEST_ADMIN_URL));
-for(const [key,role] of [['ACUITY_HOSTED_TEST_RUNTIME_URL','acuity_runtime'],['ACUITY_HOSTED_TEST_REPORTING_URL','acuity_reporting']] as const){
-  const url=new URL(process.env[key]!);
-  if(url.protocol!=='postgresql:'&&url.protocol!=='postgres:')throw new Error(`${key} must be a PostgreSQL URL.`);
-  if(url.hostname!=='localhost'||url.searchParams.get('sslmode')!=='verify-full'||decodeURIComponent(url.pathname)!==hostedAdmin.pathname
-    ||decodeURIComponent(url.username)!==role||!url.password)throw new Error(`${key} must use the isolated hosted-test role, database and verified TLS URL.`);
-}
-if(process.env.ACUITY_HOSTED_TEST_CA_CERT!==process.env.NODE_EXTRA_CA_CERTS||!existsSync(process.env.ACUITY_HOSTED_TEST_CA_CERT)) {
-  throw new Error('Set NODE_EXTRA_CA_CERTS and ACUITY_HOSTED_TEST_CA_CERT to the local database test CA file.');
-}
-const env={...process.env,ACUITY_DB_CONTEXT_SECRET:'local hosted runtime database tenant context secret 2026',
-  ACUITY_POSTGRES_DISPOSABLE:'1',NODE_EXTRA_CA_CERTS:process.env.ACUITY_HOSTED_TEST_CA_CERT};
-function run(label:string,command:string,args:string[],reporter:'tap'|'playwright'='tap'){
-  const result=spawnSync(command,args,{cwd:projectRoot,env,encoding:'utf8',maxBuffer:40*1024*1024,timeout:180_000});
+function run(label:string,command:string,args:string[],reporter:'tap'|'browser'='tap') {
+  const result=spawnSync(command,args,{cwd:projectRoot,env:childEnv,encoding:'utf8',maxBuffer:40*1024*1024,timeout:180_000});
   if(result.error||result.status!==0){
-    process.stderr.write(`\n${label} failed\n`+(result.stdout??'').slice(-12000)+(result.stderr??'').slice(-12000));
+    process.stderr.write(`\n${label} failed (exit ${String(result.status)}).\n`+redact((result.stdout??'')+(result.stderr??'')));
     throw result.error??new Error(`${label} exited ${result.status}.`);
   }
+  const output=result.stdout??'';
   if(reporter==='tap'){
-    const summary=assertCompleteTap(label,result.stdout);
+    const summary=assertCompleteTap(label,output);
     process.stdout.write(`${label}: ${summary.passed} passed; 0 failed, 0 skipped.\n`);
-  }else{
-    const summary=assertCompleteBrowser(label,result.stdout);
-    process.stdout.write(`${label}: ${summary.passed} passed; 0 skipped.\n`);
+    return output;
   }
+  const summary=assertCompleteBrowser(label,output,browserTitles.length);
+  assertBrowserScenarioIdentities(label,output,browserTitles);
+  process.stdout.write(`${label}: ${summary.passed} expected scenarios passed; 0 failed, flaky, interrupted, or skipped.\n`);
+  return output;
 }
-const setup=spawnSync(process.execPath,[projectRoot+'/scripts/postgres-test-setup.ts'],{cwd:projectRoot,env,encoding:'utf8',maxBuffer:8*1024*1024,timeout:180_000});
-if(setup.error||setup.status!==0){process.stderr.write('\nDisposable PostgreSQL bootstrap failed\n'+(setup.stdout??'')+(setup.stderr??''));throw setup.error??new Error('Disposable PostgreSQL bootstrap failed.');}
-const setupRows=setup.stdout.trim().split('\n').filter(Boolean).map(line=>{try{return JSON.parse(line) as {fixtureDatabase:string;setup:string;source:string};}catch{return null;}});
-if(setupRows.length!==names.size||setupRows.some(row=>!row||row.setup!=='roles, migrations 001-009, runtime/reporting grants, forced RLS and ledger verified')) {
-  throw new Error('Disposable PostgreSQL setup did not verify all five isolated databases.');
-}
-process.stdout.write(`Disposable PostgreSQL bootstrap and migrations: ${setupRows.length} databases verified.\n`);
-const tests=(await readdir(projectRoot+'/tests')).filter(file=>file.endsWith('.test.ts')).sort().map(file=>'tests/'+file);
-run('Full application suite on SQLite and PostgreSQL','node',['--test','--test-concurrency=1','--test-reporter=tap',...tests]);
-run('Native PostgreSQL regression suite','node',['--test','--test-concurrency=1','--test-reporter=tap',
-  'tests/postgres.test.ts','tests/postgres-resilience.test.ts','tests/postgres-security.test.ts','tests/postgres-compatibility.test.ts']);
-const browserEnv={...env,ACUITY_BROWSER_POSTGRES_URL:process.env.ACUITY_BROWSER_POSTGRES_URL,
-  ACUITY_BROWSER_REPORTING_POSTGRES_URL:process.env.ACUITY_BROWSER_REPORTING_POSTGRES_URL};
-const browser=spawnSync('npm',['run','test:browser','--','--reporter=list'],{cwd:projectRoot,env:browserEnv,encoding:'utf8',maxBuffer:40*1024*1024,timeout:180_000});
-if(browser.error||browser.status!==0){process.stderr.write('\nPostgreSQL browser suite failed\n'+(browser.stdout??'').slice(-12000)+(browser.stderr??'').slice(-12000));throw browser.error??new Error(`PostgreSQL browser suite exited ${browser.status}.`);}
-const browserSummary=assertCompleteBrowser('PostgreSQL browser suite',browser.stdout,12);
-process.stdout.write(`PostgreSQL browser suite: ${browserSummary.passed} passed; 0 skipped.\n`);
+
+try {
+  await cluster.verify();
+  const setup=spawnSync(process.execPath,[projectRoot+'/scripts/postgres-test-setup.ts'],
+    {cwd:projectRoot,env:childEnv,encoding:'utf8',maxBuffer:8*1024*1024,timeout:180_000});
+  if(setup.error||setup.status!==0){
+    process.stderr.write('\nOwned-cluster database bootstrap failed (credentials redacted).\n'+redact((setup.stdout??'')+(setup.stderr??'')));
+    throw setup.error??new Error('PostgreSQL test bootstrap failed.');
+  }
+  const setupRows=(setup.stdout??'').trim().split('\n').filter(Boolean).map(line=>{try{return JSON.parse(line) as {fixtureDatabase:string;setup:string};}catch{return null;}});
+  if(setupRows.length!==5||setupRows.some(row=>!row||row.setup!=='owned cluster, roles, migrations 001-009, runtime/reporting grants, forced RLS and ledger verified'))
+    throw new Error('Harness-owned PostgreSQL setup did not verify all five isolated databases.');
+  await cluster.verify();
+  process.stdout.write(`Harness-owned PostgreSQL cluster: PostgreSQL 16 verified; ${setupRows.length} isolated databases and migrations 001–009 verified.\n`);
+
+  const testEntries=await readdir(projectRoot+'/tests',{withFileTypes:true});
+  const applicationTests=testEntries.filter(entry=>entry.isFile()&&entry.name.endsWith('.test.ts')).map(entry=>'tests/'+entry.name).sort();
+  const postgresTests=testEntries.filter(entry=>entry.isFile()&&/^postgres.*\.test\.ts$/.test(entry.name)).map(entry=>'tests/'+entry.name).sort();
+  const missingApplication=requiredApplicationTests.filter(name=>!applicationTests.includes(name));
+  const missingPostgres=requiredPostgresTests.filter(name=>!postgresTests.includes(name));
+  if(missingApplication.length||missingPostgres.length)
+    throw new Error(`Mandatory test inventory is incomplete. Missing application tests: ${missingApplication.join(', ')||'none'}; PostgreSQL tests: ${missingPostgres.join(', ')||'none'}.`);
+  run('Full application suite on SQLite and PostgreSQL',process.execPath,['--test','--test-concurrency=1','--test-reporter=tap',...applicationTests]);
+  run('Native PostgreSQL regression suite',process.execPath,['--test','--test-concurrency=1','--test-reporter=tap',...postgresTests]);
+  if(mode==='all'){
+    const listing=spawnSync('npm',['run','test:browser','--','--list'],{cwd:projectRoot,env:childEnv,encoding:'utf8',maxBuffer:8*1024*1024,timeout:60_000});
+    if(listing.error||listing.status!==0)throw listing.error??new Error('Playwright scenario inventory could not be listed.');
+    assertBrowserScenarioIdentities('Playwright scenario inventory',listing.stdout??'',browserTitles);
+    run('PostgreSQL browser suite','npm',['run','test:browser','--','--reporter=list'],'browser');
+  }
+  await cluster.verify();
+} finally {await cluster.cleanup();}

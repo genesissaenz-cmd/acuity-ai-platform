@@ -22,8 +22,11 @@ export function validateAiTransportConfiguration(configuration:AiTransportConfig
   if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.hash||endpoint.search||!allowed.includes(endpoint.hostname.toLowerCase())) {
     throw new Error('AI provider endpoint must use HTTPS and an exact configured hostname allowlist.');
   }
+  // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- Literal anchored validators cap matches to at most 200 characters; they have no nested or ambiguous repetition.
   if(!/^[a-z][a-z0-9_-]{0,63}$/.test(configuration.provider)||! /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(configuration.model)
-      ||!/^ACUITY_[A-Z0-9_]{1,60}$/.test(configuration.credentialEnvironmentVariable)) throw new Error('Invalid AI provider configuration.');
+    ) throw new Error('Invalid AI provider configuration.');
+  // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- This anchored literal validator accepts only short operator configuration names and has no ambiguous repetition.
+  if(!/^ACUITY_[A-Z0-9_]{1,60}$/.test(configuration.credentialEnvironmentVariable)) throw new Error('Invalid AI provider configuration.');
   if(!env[configuration.credentialEnvironmentVariable]) throw new Error('AI provider credential is not configured.');
   if(!Number.isInteger(configuration.timeoutMs)||configuration.timeoutMs<100||configuration.timeoutMs>120_000
       ||!Number.isInteger(configuration.maxOutputTokens)||configuration.maxOutputTokens<1||configuration.maxOutputTokens>16_000
@@ -31,6 +34,7 @@ export function validateAiTransportConfiguration(configuration:AiTransportConfig
   for(const [key,enabled] of Object.entries(configuration.capabilities)) if(!['structuredOutput','toolInvocation','streaming','tokenUsage','cancellation'].includes(key)||typeof enabled!=='boolean') {
     throw new Error('Invalid AI provider capabilities.');
   }
+  // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- Literal fixed-width date validator performs exactly ten character checks.
   if(configuration.pricing&&(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(configuration.pricing.effectiveDate)
       ||![configuration.pricing.inputMicrosPerMillion,configuration.pricing.outputMicrosPerMillion].every(value=>Number.isSafeInteger(value)&&value>=0))) {
     throw new Error('Invalid AI provider pricing metadata.');

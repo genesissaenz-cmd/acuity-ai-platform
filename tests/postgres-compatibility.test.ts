@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import { Pool } from 'pg';
 import { localPostgresUrl } from '../server/db/local-url.ts';
 import { inspectPostgres } from '../server/db/postgres-preflight.ts';
+import { postgresTestRolePassword } from './fixtures/postgres-runtime-url.ts';
 
 const base=process.env.ACUITY_LOCAL_POSTGRES_URL;
 test('read-only PostgreSQL preflight passes for migrator and flags deliberately restricted runtime capabilities',
   {skip:!base?'Set ACUITY_LOCAL_POSTGRES_URL to exercise PostgreSQL compatibility preflight.':false},async t=>{
   const migrationUrl=new URL(localPostgresUrl(base));
-  migrationUrl.username='acuity_migrator';migrationUrl.password='acuity-local-fixture-migration-only-password';
+  migrationUrl.username='acuity_migrator';migrationUrl.password=postgresTestRolePassword('migrator');
   const migration=new Pool({connectionString:migrationUrl.href,max:1});
   t.after(()=>migration.end());
   const before=(await migration.query('SELECT count(*)::integer AS roles FROM pg_roles')).rows[0].roles;
@@ -23,7 +24,7 @@ test('read-only PostgreSQL preflight passes for migrator and flags deliberately 
   assert.equal(suitable.checks.pgcrypto.status,'pass');
   assert.equal(suitable.checks.migrationPrerequisites.status,'pass');
   assert.equal(suitable.checks.connectionPooling.status,'pass');
-  const runtimeUrl=new URL(migrationUrl.href);runtimeUrl.username='acuity_runtime';runtimeUrl.password='acuity-local-fixture-test-only-password';
+  const runtimeUrl=new URL(migrationUrl.href);runtimeUrl.username='acuity_runtime';runtimeUrl.password=postgresTestRolePassword('runtime');
   const runtime=new Pool({connectionString:runtimeUrl.href,max:1});
   t.after(()=>runtime.end());
   const restricted=await inspectPostgres(runtime,'fixture','direct');

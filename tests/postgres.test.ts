@@ -12,7 +12,7 @@ import { PostgresDatabase } from '../server/db/postgres-database.ts';
 import { Pagination } from '../server/pagination.ts';
 import { usageReport } from '../server/usage-report.ts';
 import { Store, type Identity, type Run } from '../server/store.ts';
-import {postgresRuntimeUrl} from './fixtures/postgres-runtime-url.ts';
+import {postgresRuntimeUrl,postgresTestRolePassword} from './fixtures/postgres-runtime-url.ts';
 
 const connectionString = process.env.ACUITY_LOCAL_POSTGRES_URL ? localPostgresUrl(process.env.ACUITY_LOCAL_POSTGRES_URL) : undefined;
 const skip = connectionString ? false : 'Set ACUITY_LOCAL_POSTGRES_URL for PostgreSQL server tests.';
@@ -221,7 +221,7 @@ test('PostgreSQL HTTP workers share leases and recover an expired owner after te
   url.searchParams.set('options','-c search_path='+schema);
   const runtimeUrl=new URL(url.href);
   runtimeUrl.username='acuity_runtime';
-  runtimeUrl.password='acuity-local-fixture-test-only-password';
+  runtimeUrl.password=postgresTestRolePassword('runtime');
   const start=async(pending:boolean,tenant='demo-institution',user='local-operator')=>{
     const child=fork(new URL('./fixtures/pg-http-worker.ts',import.meta.url),[],{
       env:{...process.env,NODE_ENV:'test',ACUITY_LOCAL_POSTGRES_URL:runtimeUrl.href,ACUITY_DB_CONTEXT_SECRET:testContextSecret,

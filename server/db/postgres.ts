@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import type { Pool, PoolClient } from 'pg';
-import type { Identity, Run } from '../store.ts';
+import type { Identity, Run, Store as StoreApi } from '../store.ts';
 
 export async function pgTransaction<T>(pool:Pool, work:(client:PoolClient)=>Promise<T>):Promise<T> {
   const client = await pool.connect();
@@ -66,7 +66,7 @@ export async function setPostgresTenantContextSecret(pool:Pool,secret:string) {
 }
 
 type Awaitable<T> = T | Promise<T>;
-type AdmissionLimits = NonNullable<Parameters<import('../store.ts').Store['reserve']>[3]>;
+type AdmissionLimits = NonNullable<Parameters<StoreApi['reserve']>[3]>;
 export interface ExecutionRepository {
   get(identity:Identity,id:string):Awaitable<Run|null>;
   list(identity:Identity,limit?:number):Awaitable<Run[]>;

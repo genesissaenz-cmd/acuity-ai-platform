@@ -7,6 +7,7 @@ import { localPostgresUrl } from '../server/db/local-url.ts';
 import { migratePostgres, setPostgresTenantContextSecret } from '../server/db/postgres.ts';
 import { PostgresDatabase } from '../server/db/postgres-database.ts';
 import { UsageLedger } from '../server/usage-ledger.ts';
+import { postgresTestRolePassword } from './fixtures/postgres-runtime-url.ts';
 
 const base=process.env.ACUITY_LOCAL_POSTGRES_URL;
 const contextSecret='fixture-only tenant context signing secret for PostgreSQL tests';
@@ -23,14 +24,13 @@ test('restricted PostgreSQL role enforces privileges, signed RLS scope, pool iso
     await admin.query('REVOKE pg_read_all_data FROM acuity_runtime');
   }
   await admin.query(await readFile(new URL('../migrations/postgresql/bootstrap_roles.sql',import.meta.url),'utf8'));
-  await admin.query("ALTER ROLE acuity_runtime PASSWORD 'acuity-local-fixture-test-only-password'");
   const schema='acuity_security_'+randomUUID().replaceAll('-','');
   await admin.query('CREATE SCHEMA '+schema+' AUTHORIZATION acuity_db_owner');
   const url=new URL(localPostgresUrl(base));
   url.searchParams.set('options','-c search_path='+schema);
   const migratorUrl=new URL(url.href);
   migratorUrl.username='acuity_migrator';
-  migratorUrl.password='acuity-local-fixture-migration-only-password';
+  migratorUrl.password=postgresTestRolePassword('migrator');
   const migration=new Pool({connectionString:migratorUrl.href,max:1});
   await migratePostgres(migration);
   await setPostgresTenantContextSecret(migration,contextSecret);
@@ -43,7 +43,7 @@ test('restricted PostgreSQL role enforces privileges, signed RLS scope, pool iso
   await migration.end();
   const runtimeUrl=new URL(url.href);
   runtimeUrl.username='acuity_runtime';
-  runtimeUrl.password='acuity-local-fixture-test-only-password';
+  runtimeUrl.password=postgresTestRolePassword('runtime');
   if(process.env.ACUITY_POSTGRES_DISPOSABLE==='1') {
     await admin.query('GRANT pg_read_all_data TO acuity_runtime');
     await assert.rejects(PostgresDatabase.open(runtimeUrl.href,{contextSecret}),/restricted acuity_runtime role/);
@@ -54,13 +54,13 @@ test('restricted PostgreSQL role enforces privileges, signed RLS scope, pool iso
   }
   const reportingUrl=new URL(url.href);
   reportingUrl.username='acuity_reporting';
-  reportingUrl.password='acuity-local-fixture-reporting-only-password';
+  reportingUrl.password=postgresTestRolePassword('reporting');
   const backupUrl=new URL(url.href);
   backupUrl.username='acuity_backup';
-  backupUrl.password='acuity-local-fixture-backup-only-password';
+  backupUrl.password=postgresTestRolePassword('backup');
   const recoveryUrl=new URL(url.href);
   recoveryUrl.username='acuity_recovery';
-  recoveryUrl.password='acuity-local-fixture-recovery-only-password';
+  recoveryUrl.password=postgresTestRolePassword('recovery');
   const raw=new Pool({connectionString:runtimeUrl.href,max:4});
   const db=await PostgresDatabase.open(runtimeUrl.href,{max:1,contextSecret});
   const reporting=new Pool({connectionString:reportingUrl.href,max:1});

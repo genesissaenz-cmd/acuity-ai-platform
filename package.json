@@ -8,7 +8,7 @@
     "start": "node --env-file-if-exists=.env server/index.ts",
     "start:hosted": "node server/hosted.ts",
     "test:browser": "playwright test",
-    "test:postgres": "node scripts/postgres-test-setup.ts && node --test --test-concurrency=1 tests/postgres.test.ts tests/postgres-resilience.test.ts tests/postgres-security.test.ts tests/postgres-compatibility.test.ts",
+    "test:postgres": "node scripts/postgres-verify-strict.ts --postgres-only",
     "test:postgres:strict": "node scripts/postgres-verify-strict.ts",
     "soak:local": "node scripts/local-soak.ts",
     "soak:postgres": "ACUITY_SOAK_STORAGE=postgres node scripts/local-soak.ts",
