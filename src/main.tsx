@@ -106,7 +106,7 @@ function App() {
   const [parentId, setParentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeSkill, setActiveSkill] = useState('');
-  const [collapsed,setCollapsed] = useState(() => localStorage.getItem('acuity-sidebar') === 'collapsed');
+  const [collapsed,setCollapsed] = useState(() => localStorage.getItem('acuity-sidebar') !== 'expanded');
   const [conversationId,setConversationId] = useState('');
   const [conversationTitle,setConversationTitle] = useState('');
   const [editingConversation,setEditingConversation] = useState<'create'|'rename'|null>(null);
@@ -331,32 +331,30 @@ function App() {
   };
   const visiblePages=pages.filter(([key]) => admin || (!adminOnly.includes(key) && (key!=='marketing-workflows'||data?.settings.role==='marketer')));
   const commandItems:CommandItem[]=[
-    ...visiblePages.map(([key,label])=>({id:'page:'+key,label,description:intro[key as Page]??'Open the '+label+' module.',group:'Module',keywords:[key],run:()=>{location.hash=key;}})),
-    ...(data?.assistants??[]).map(assistant=>({id:'assistant:'+assistant.id,label:assistant.name,description:`${assistant.domain} assistant · v${assistant.version}`,group:'Assistant',keywords:[assistant.domain],run:()=>useDashboardAssistant(assistant)})),
-    ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skill',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)}))
+    ...visiblePages.map(([key,label])=>({id:'page:'+key,label,description:intro[key as Page]??'Open '+label+'.',group:['overview','workspace','marketing-workflows'].includes(key)?'Workspace':['institutions','members','domains','providers'].includes(key)?'Administration':['knowledge','tools','assistants','skills'].includes(key)?'Resources':['history','usage','evaluations'].includes(key)?'Operations':'Workspace',keywords:[key],run:()=>{location.hash=key;}})),
+    ...(data?.assistants??[]).map(assistant=>({id:'assistant:'+assistant.id,label:assistant.name,description:`${assistant.domain} assistant · v${assistant.version}`,group:'Assistants',keywords:[assistant.domain],run:()=>useDashboardAssistant(assistant)})),
+    ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skills',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)}))
   ];
   return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <aside className={'sidebar ' + (menu ? 'open' : '')} aria-label="Sidebar">
       <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>{admin ? 'Control Center' : 'Personal Workspace'}</small></span></a>
       <nav aria-label="Primary navigation">
-        <p className="nav-label">{admin?'CONTROL CENTER':'WORKSPACE'}</p>
         {visiblePages.map(([key,label,Icon]) => <div key={key}>
-          {({overview:'Workspace',institutions:'Institution',knowledge:'Resources',history:'Operations',skills:'Capabilities'} as Partial<Record<Page,string>>)[key]
-            && <p className="nav-label">{({overview:'Workspace',institutions:'Institution',knowledge:'Resources',history:'Operations',skills:'Capabilities'} as Partial<Record<Page,string>>)[key]}</p>}
+          {({overview:'Work',institutions:'Manage',knowledge:'',history:'',skills:''} as Partial<Record<Page,string>>)[key]
+            && <p className="nav-label">{({overview:'Work',institutions:'Manage'} as Partial<Record<Page,string>>)[key]}</p>}
           <a className={page === key ? 'selected' : ''} aria-current={page === key ? 'page' : undefined} href={'#'+key} title={collapsed ? label : undefined} aria-label={label}><Icon size={18}/><span className="nav-label">{label}</span></a>
         </div>)}
       </nav>
       <div className="sidebar-bottom"><div className="avatar">DO</div><div className="nav-label"><strong>{data?.organization ?? 'Demo Organization'}</strong><small>Local operator</small></div></div>
     </aside>
     <div className="surface">
-      <header className="topbar"><div className="crumb"><button className="icon-button menu-toggle" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} type="button" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button><button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} type="button" onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}</button><span className="crumb-institution">{data?.organization??'Personal workspace'}</span><ChevronRight size={14}/><strong>{title}</strong></div>
+      <header className="topbar"><div className="crumb"><button className="icon-button menu-toggle" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} type="button" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button><button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} type="button" onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}</button></div>
         <div className="topbar-actions">
           <button className="command-trigger" type="button" onClick={()=>setCommandOpen(true)} aria-label="Search Acuity"><Search size={16}/><span>Search Acuity</span><kbd><Command size={12}/> K</kbd></button>
           <a className="topbar-activity" href="#history" aria-label={`${data?.runs.filter(run=>run.status==='queued'||run.status==='running').length??0} active executions. Open execution history`}>
             <Activity size={17}/>{Boolean(data?.runs.some(run=>run.status==='queued'||run.status==='running'))&&<i/>}
           </a>
-          {admin&&<a className="topbar-settings" href="#providers" aria-label="Open settings"><Settings2 size={17}/><span>Settings</span></a>}
           <details className="profile-menu"><summary aria-label="Account controls"><span className="profile-avatar">LO</span><span className="profile-copy"><strong>Local operator</strong><small>{data?.settings.role??'Account'}</small></span><ChevronDown size={14}/></summary>
             <div className="profile-popover"><strong>{data?.organization??'Personal workspace'}</strong><small>Fixture identity · {data?.settings.role??'loading'}</small>
               {admin&&<a href="#institutions">Institution settings <ArrowUpRight size={13}/></a>}

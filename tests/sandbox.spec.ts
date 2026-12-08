@@ -13,6 +13,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   expect(logo?.width).toBeLessThanOrEqual(38);
   expect(logo?.height).toBeLessThanOrEqual(38);
   if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-control-center.png'), fullPage:true });
+  await page.getByText('Assistants & skills',{exact:true}).click();
   await page.getByRole('button',{ name:'Open Territory Intelligence in Skills Studio' }).click();
   await expect(page.getByText('knowledge.lookup',{exact:true})).toBeVisible();
   await page.getByRole('link',{ name:'Knowledge Base' }).click();
@@ -70,6 +71,7 @@ test('create, validate, test, activate, invoke, revise and roll back a governed 
   await page.goto('/#domains');
   await expect(page.getByRole('cell',{ name:'Teacher & Staff',exact:true })).toBeVisible();
   await expect(page.getByRole('row')).toHaveCount(8);
+  await page.getByRole('button',{ name:'Expand sidebar' }).click();
   await page.getByRole('button',{ name:'Collapse sidebar' }).click();
   await expect(page.getByRole('button',{ name:'Expand sidebar' })).toBeVisible();
   await page.reload();

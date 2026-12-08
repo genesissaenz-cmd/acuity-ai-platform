@@ -2,16 +2,16 @@
 name: Acuity AI
 description: Institutional intelligence operating system
 colors:
-  obsidian: "#050a13"
-  midnight: "#0b1729"
+  obsidian: "#080c12"
+  midnight: "#101620"
   deep-blue: "#193e60"
   steel-blue: "#527fa8"
-  electric: "#65b5ff"
+  electric: "#478fe8"
   action-blue: "#2478b8"
   ice: "#cde6fc"
-  frost: "#e2efff"
-  muted: "#a7bbd1"
-  border: "#263b55"
+  frost: "#e4eaf2"
+  muted: "#9ba7b7"
+  border: "#222d3d"
   success: "#78d9bd"
   warning: "#f2ca7d"
   danger: "#ff8b98"
@@ -59,16 +59,16 @@ components:
 
 **Creative North Star: “Acuity Intelligence OS.”** The interface presents one governed institutional runtime through a navigable intelligence network. The Acuity gears mark, explicit domain labels, real capability counts, recorded execution activity, and clear fixture status keep the visual system grounded in the application’s actual data.
 
-The system uses a midnight command surface with compact operational panels and a central particle sphere. Desktop emphasizes the network and its selected-domain inspector; smaller screens place the domain selector beneath the sphere and stack the inspector below it. The same blue system carries through the existing application modules.
+The system uses a neutral near-black command surface with a restrained blue accent, a large particle sphere, and a compact selected-domain inspector. Domain and capability details use progressive disclosure. Smaller screens place the domain selector beneath the sphere and stack the inspector below it.
 
-**Key Characteristics:** midnight navy surfaces; ice-blue text and electric-blue actions; precise data labels; real domain and capability names; restrained ambient motion; visible human-review and fixture cues.
+**Key Characteristics:** neutral near-black surfaces; soft-gray text; selective Acuity blue; precise data labels; real domain and capability names; restrained ambient motion; visible human-review and fixture cues.
 
 ## Colors
 
-The palette moves from near-black navy through steel blue to a small, luminous blue accent.
+The palette uses neutral near-black surfaces, soft-gray text and a small Acuity-blue accent.
 
 ### Primary
-- **Electric Blue** (`#65b5ff`): primary actions, selected domain, focus and navigation emphasis.
+- **Acuity Blue** (`#478fe8`): primary actions, selected domain, focus and navigation emphasis.
 - **Action Blue** (`#2478b8`): primary buttons with high-contrast frost text.
 - **Deep Blue** (`#193e60`): visualization depth and restrained active-surface tint.
 
@@ -77,11 +77,11 @@ The palette moves from near-black navy through steel blue to a small, luminous b
 - **Ice Blue** (`#cde6fc`): highlights and high-contrast visual details.
 
 ### Neutral
-- **Obsidian** (`#050a13`): page background.
-- **Midnight** (`#0b1729`): panels, menus and raised surfaces.
-- **Frost** (`#e2efff`): primary text.
-- **Muted Blue** (`#a7bbd1`): supporting text and descriptions.
-- **Border Blue** (`#263b55`): dividers, panel edges and control outlines.
+- **Obsidian** (`#080c12`): page background.
+- **Midnight** (`#101620`): panels, menus and raised surfaces.
+- **Frost** (`#e4eaf2`): primary text.
+- **Muted Gray** (`#9ba7b7`): supporting text and descriptions.
+- **Border Gray** (`#222d3d`): dividers, panel edges and control outlines.
 - **Success** (`#78d9bd`), **Warning** (`#f2ca7d`), **Danger** (`#ff8b98`): textual status companions.
 
 ### Named Rules
@@ -103,11 +103,11 @@ The palette moves from near-black navy through steel blue to a small, luminous b
 
 ## Layout
 
-The desktop shell uses a fixed 252px sidebar and a fluid content area. The overview uses a two-column network/operations layout; it becomes one column below 900px. At phone widths, the sphere is followed by a two-column domain index and then a single-column inspector. Existing table data scrolls inside its own panel on narrow screens. The shared spacing rhythm uses 8px increments with 16–24px section separation.
+The desktop shell uses a 64px icon rail that expands to 214px and a fluid content area. The overview gives the network most of the desktop canvas beside a compact inspector; it becomes one column below 900px. At phone widths, the sphere is followed by a two-column domain index and then a single-column inspector.
 
 ## Elevation & Depth
 
-Depth comes from layered navy surfaces, low-contrast borders and a soft ambient background gradient. Shadows stay restrained and structural; the network sphere uses fine blue lines and particles instead of glow-heavy effects. The canvas pauses outside the visible region and follows reduced-motion preferences.
+Depth comes from layered neutral surfaces, low-contrast borders and a soft ambient background gradient. Shadows stay restrained and structural; the network sphere uses fine blue lines and particles instead of glow-heavy effects. The canvas pauses outside the visible region and follows reduced-motion preferences.
 
 ## Shapes
 

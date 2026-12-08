@@ -8,7 +8,11 @@ test('domain network and directory navigate authorized assistants and skills',as
   const network=page.getByRole('region',{name:'Acuity Intelligence Network'});
   await expect(network).toBeVisible();
   await expect(page.locator('.domain-node')).toHaveCount(7);
-  await expect(page.locator('.framework-summary')).toHaveText('7 domains · 82 defined functions · 30 allocated positions');
+  const domainDetails=page.locator('.function-list');
+  await expect(domainDetails).not.toHaveAttribute('open','');
+  await page.getByText('Domain details',{exact:true}).click();
+  await expect(domainDetails).toBeVisible();
+  await expect(domainDetails).toContainText('7 domains · 82 functions · 30 positions');
 
   const assistantId='dashboard-assistant-'+randomUUID().slice(0,8);
   const payload={
@@ -29,6 +33,7 @@ test('domain network and directory navigate authorized assistants and skills',as
   expect(activated.status,JSON.stringify(activated.body)).toBe(200);
   await page.reload();
   await page.getByRole('button',{name:/Select Marketing domain/}).click();
+  await page.getByText('Assistants & skills',{exact:true}).click();
   const assistant=page.getByRole('button',{name:'Dashboard Assistant v1'});
   await expect(assistant).toBeVisible();
   await assistant.click();
@@ -38,6 +43,7 @@ test('domain network and directory navigate authorized assistants and skills',as
   await expect(page.getByRole('combobox',{name:'Assistant'})).toHaveValue(assistantId);
 
   await page.goto('/#overview');
+  await page.getByText('Assistants & skills',{exact:true}).click();
   await page.getByRole('button',{name:'Use Territory Intelligence in AI Workspace'}).click();
   await expect(page).toHaveURL(/#workspace$/);
   await expect(page.getByLabel('Skill selection')).toHaveValue('territory-intelligence@1.0.0');
@@ -51,6 +57,8 @@ test('domain network and directory navigate authorized assistants and skills',as
   await expect(page.locator('.directory-entry')).toHaveCount(1);
   await parent.click();
   await expect(page.getByRole('heading',{name:'Parent',exact:true})).toBeVisible();
+  const capabilities=page.locator('.capability-deck');
+  if(await capabilities.getAttribute('open')===null)await page.getByText('Assistants & skills',{exact:true}).click();
   await expect(page.getByRole('button',{name:'Use Parent Onboarding Guide in AI Workspace'})).toBeVisible();
   await page.getByRole('button',{name:'Use Parent Onboarding Guide in AI Workspace'}).click();
   await expect(page.getByLabel('Skill selection')).toHaveValue('parent-onboarding-guide@1.0.0');
@@ -66,6 +74,9 @@ test('keyboard command search opens a skill and the network honors reduced motio
   await expect(dialog).toBeVisible();
   const input=dialog.getByRole('searchbox',{name:'Find a page, assistant, or skill'});
   await input.fill('Territory Intelligence');
+  await input.press('ArrowDown');
+  await expect(input).toHaveAttribute('aria-activedescendant',/command-/);
+  await input.press('ArrowUp');
   await input.press('Enter');
   await expect(page).toHaveURL(/#workspace$/);
   await expect(page.getByLabel('Skill selection')).toHaveValue('territory-intelligence@1.0.0');

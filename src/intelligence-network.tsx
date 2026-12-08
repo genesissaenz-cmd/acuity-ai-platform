@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowUpRight, BookOpen, BriefcaseBusiness, Building2, ChevronRight,
-  CircleHelp, Compass, GraduationCap, HeartHandshake, Landmark, Layers3, Network, Search, UsersRound, Workflow,
+  Compass, GraduationCap, HeartHandshake, Landmark, Layers3, Network, Search, UsersRound, Workflow,
   type LucideIcon
 } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
@@ -24,7 +24,7 @@ const domainIcons:Record<string,LucideIcon>={
   Marketing:BriefcaseBusiness,Parent:HeartHandshake,Stakeholder:Building2
 };
 const orbitAnchors=[
-  {x:50,y:5},{x:81,y:22},{x:90,y:52},{x:77,y:83},{x:50,y:94},{x:20,y:82},{x:10,y:47}
+  {x:50,y:12},{x:78,y:29},{x:84,y:60},{x:68,y:82},{x:32,y:82},{x:16,y:60},{x:22,y:29}
 ];
 const toTime=(value:string)=>new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 
@@ -81,8 +81,6 @@ export function IntelligenceNetwork({role,organization,domains,skills,assistants
       ...item.skills.flatMap(skill=>[skill.metadata.title,skill.description]),...item.assistants.map(assistant=>assistant.name)]
       .some(value=>value?.toLocaleLowerCase().includes(query));
   });
-  const integrationCount=integrations.length;
-  const connectedCount=integrations.filter(item=>item.status!=='Disconnected').length;
   const totalFunctions=governance?.domains.reduce((sum,item)=>sum+item.framework.functions.length,0)??0;
   const totalPositions=governance?.domains.reduce((sum,item)=>sum+item.framework.positions,0)??0;
 
@@ -106,7 +104,6 @@ export function IntelligenceNetwork({role,organization,domains,skills,assistants
     <div className="institution-line">
       <span className="institution-name"><span className="institution-symbol"><Building2 size={16}/></span>{organization??'Personal workspace'}</span>
       <span className="scope-note">{admin?'Administrator access':'Personal access'} · {accessibleNames.length} available domain{accessibleNames.length===1?'':'s'}</span>
-      {admin&&governanceState==='ready'&&<span className="framework-summary">{domainItems.length} domains · {totalFunctions} defined functions · {totalPositions} allocated positions</span>}
       {admin&&governanceState==='unavailable'&&<span className="scope-note">Framework details unavailable</span>}
     </div>
 
@@ -146,23 +143,26 @@ export function IntelligenceNetwork({role,organization,domains,skills,assistants
             <div className="domain-title-row"><div><p className="muted-label">Selected domain</p><h2 id="domain-inspector-title">{chosen.name}</h2></div>
               {admin&&<button className="icon-button inspector-link" type="button" aria-label="Manage institutional domains" onClick={onManageDomains}><ArrowUpRight size={17}/></button>}
             </div>
-            {admin&&chosen.managerRole&&<p className="manager-role">{chosen.managerRole}</p>}
+            <p className="domain-purpose">{chosen.skills[0]?.description??(chosen.assistants.length?`${chosen.assistants.length} authorized assistant${chosen.assistants.length===1?'':'s'} available in this domain.`:'No capabilities are currently available in this domain.')}</p>
             <div className="domain-metadata">
-              {admin&&chosen.functions!==undefined&&<span><strong>{chosen.functions}</strong> defined functions</span>}
-              {admin&&chosen.positions!==undefined&&<span><strong>{chosen.positions}</strong> proposed positions</span>}
-              {!admin&&<span><strong>{chosen.skills.length}</strong> authorized skills</span>}
+              <span><strong>{chosen.skills.length}</strong> skill{chosen.skills.length===1?'':'s'}</span>
               <span><strong>{chosen.assistants.length}</strong> available assistant{chosen.assistants.length===1?'':'s'}</span>
             </div>
-            {admin&&chosen.functionsList&&<details className="function-list">
-              <summary>Review defined functions <ChevronRight size={15}/></summary>
-              <ul>{chosen.functionsList.map(fn=><li key={fn.department}><strong>{fn.department}</strong><span>{fn.capability}</span></li>)}</ul>
+            {admin&&<details className="function-list">
+              <summary>Domain details <ChevronRight size={15}/></summary>
+              {chosen.managerRole&&<p className="manager-role">{chosen.managerRole}</p>}
+              {chosen.functions!==undefined&&<p>{chosen.functions} defined functions · {chosen.positions} allocated positions</p>}
+              {governanceState==='ready'&&<p>Institution framework · {domainItems.length} domains · {totalFunctions} functions · {totalPositions} positions</p>}
+              {governance?.organization.governance&&<p>{governance.organization.governance}</p>}
+              {chosen.functionsList&&<ul>
+                {chosen.functionsList.map(fn=><li key={fn.department}><strong>{fn.department}</strong><span>{fn.capability}</span></li>)}
+              </ul>}
               <p>Framework functions describe responsibilities; they are not separate AI agents.</p>
             </details>}
-            {admin&&governance?.organization.governance&&<p className="governance-note"><CircleHelp size={14}/>{governance.organization.governance}</p>}
           </section>
 
-          <section className="inspector-section capability-deck" aria-labelledby="capability-title">
-            <div className="section-title-line"><div><p className="muted-label">Authorized capabilities</p><h3 id="capability-title">Assistants & skills</h3></div><span>{chosen.assistants.length+chosen.skills.length}</span></div>
+          <details className="inspector-section capability-deck">
+            <summary className="capability-summary"><span><span className="muted-label">Authorized capabilities</span><strong id="capability-title">Assistants & skills</strong></span><span>{chosen.assistants.length+chosen.skills.length}<ChevronRight size={15}/></span></summary>
             {chosen.assistants.length>0&&<div className="assistant-list" aria-label="Available assistants">
               {chosen.assistants.map(assistant=><article key={assistant.id} className={'assistant-entry'+(chosenAssistant?.id===assistant.id?' is-selected':'')}>
                 <button type="button" className="assistant-select" aria-pressed={chosenAssistant?.id===assistant.id} onClick={()=>setSelectedAssistant(assistant.id)}>
@@ -182,7 +182,7 @@ export function IntelligenceNetwork({role,organization,domains,skills,assistants
                 <button className="skill-run" type="button" aria-label={'Use '+skill.metadata.title+' in AI Workspace'} onClick={()=>onUseSkill(skill,chosenAssistant?.id)}><ChevronRight size={16}/></button>
               </article>)}
             </div>:<p className="empty-capabilities">No approved skills are available in this domain for your account.</p>}
-          </section>
+          </details>
         </> : <section className="inspector-section empty-inspector"><h2>No domain is available</h2><p>Your account has no authorized assistants or skills to display.</p></section>}
 
         <section className="inspector-section activity-section" aria-labelledby="activity-title">
@@ -195,8 +195,7 @@ export function IntelligenceNetwork({role,organization,domains,skills,assistants
             </button><ChevronRight size={14}/>
           </li>)}</ul>:<p className="activity-empty">No executions have been recorded for this account.</p>}
           <a className="text-link activity-history" href="#history">Open execution history <ArrowUpRight size={14}/></a>
-          <div className="connection-summary"><span><i/>{connectedCount} connected</span><span>{integrationCount-connectedCount} disconnected</span>
-            <a href="#tools">Integration status <ArrowUpRight size={13}/></a></div>
+          <div className="connection-summary"><a href="#tools">Integration status <ArrowUpRight size={13}/></a></div>
         </section>
       </aside>
     </div>
@@ -244,7 +243,7 @@ function NetworkScene({domains,selected,reducedMotion,onSelect}:{domains:DomainI
     function paint(time:number){
       if(!ctx)return;
       ctx.clearRect(0,0,width,height);
-      const cx=width*.5,cy=height*.52,radius=Math.min(width*.23,height*.34,182),rotation=time*.000055;
+      const cx=width*.5,cy=height*.52,radius=Math.min(width*.29,height*.42,255),rotation=time*.000055;
       ctx.save();
       ctx.strokeStyle='rgba(104,167,221,.22)';ctx.lineWidth=1;
       ctx.beginPath();ctx.ellipse(cx,cy,radius*1.5,radius*.52,-.18,0,Math.PI*2);ctx.stroke();
@@ -350,8 +349,8 @@ function runDomainNames(run:Run,skillDomains:Map<string,string>){
   return [...names];
 }
 
-const particlePoints=Array.from({length:132},(_,index)=>{
-  const y=1-2*(index+.5)/132,radius=Math.sqrt(1-y*y),angle=index*Math.PI*(3-Math.sqrt(5));
+const particlePoints=Array.from({length:220},(_,index)=>{
+  const y=1-2*(index+.5)/220,radius=Math.sqrt(1-y*y),angle=index*Math.PI*(3-Math.sqrt(5));
   return [Math.cos(angle)*radius,y,Math.sin(angle)*radius] as const;
 });
 const particleEdges=(()=>{

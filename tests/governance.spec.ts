@@ -4,7 +4,7 @@ import { join } from 'node:path';
 test('institution and assistant management are connected to Workspace execution',async ({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/#institutions');
-  await expect(page.getByText('Northbridge Learning Institute',{exact:true}).first()).toBeVisible();
+  await expect(page.getByText('Northbridge Learning Institute',{exact:true}).filter({visible:true}).first()).toBeVisible();
   await expect(page.getByRole('button',{name:'Cedar Valley Learning Center'})).toBeVisible();
   await page.getByRole('link',{name:'Assistants',exact:true}).click();
   await expect(page.getByRole('button',{name:'Parent Support',exact:true})).toBeVisible();
