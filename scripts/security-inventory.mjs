@@ -16,6 +16,7 @@ const checks=new Map();
 const historical=git(['rev-list','--objects','--all']).trim().split('\n');
 function inspect(path,bytes) {
   const flags=new Set();
+  // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- constant extension allowlist regex is applied to a bounded repository path, not attacker input.
   if (database.test(path) || bytes.subarray(0,16).toString()==='SQLite format 3\0') flags.add('database-or-key-container');
   if (!bytes.includes(0)) {
     const content=bytes.toString('utf8');

@@ -30,6 +30,7 @@ export async function transferSqliteFixtures(sourcePath:string,pool:Pool) {
     const unknown = names.filter(name => name!=='request_quotas' && !tables.some(table => table.name === name));
     if (unknown.length) throw new Error('Source has tables without a PostgreSQL transfer mapping: '+unknown.join(', '));
     return await pgTransaction(pool,async client => {
+      await client.query('SET ROLE acuity_db_owner');
       // Lock every mapped target table before checking that the destination is empty.
       await client.query('LOCK TABLE '+tables.map(table => table.name).join(', ')+' IN EXCLUSIVE MODE');
       for (const { name } of tables) {
@@ -53,6 +54,7 @@ export async function transferSqliteFixtures(sourcePath:string,pool:Pool) {
           copied[name]++;
         }
       }
+      await client.query('RESET ROLE');
       return copied;
     });
   } finally { source.close(); }

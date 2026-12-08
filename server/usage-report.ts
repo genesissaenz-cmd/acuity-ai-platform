@@ -1,5 +1,5 @@
 import { CatalogError } from './catalog.ts';
-import type { Row } from './db/database.ts';
+import type { Database, Row } from './db/database.ts';
 import type { PageQuery, Pagination } from './pagination.ts';
 import type { Identity, Run, Store } from './store.ts';
 
@@ -44,7 +44,7 @@ function groupRow(row:Row,dimension:string,totals:Map<string,Total>,ledger?:Map<
   }
 }
 
-export async function usageReport(store:Store,tenant:string,dimension:unknown,since:unknown,options?:Options) {
+export async function usageReport(store:Store,tenant:string,dimension:unknown,since:unknown,options?:Options,reportDatabase:Database=store.db) {
   if (typeof dimension!=='string' || !dimensions.some(item=>item===dimension)
     || typeof since!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new CatalogError(400,'Choose a valid usage grouping and start date.');
   const start=new Date(since+'T00:00:00.000Z');
@@ -52,7 +52,7 @@ export async function usageReport(store:Store,tenant:string,dimension:unknown,si
   if (options && options.identity.tenant!==tenant) throw new CatalogError(403,'Institution administration is restricted.');
   const scope=[tenant,options?.identity.user ?? '', 'usage',dimension,since];
   const paging=options?.pagination.select(options.query,scope);
-  const watermark=paging?.anchor?.[1] ?? String((await store.db.prepare(
+  const watermark=paging?.anchor?.[1] ?? String((await reportDatabase.prepare(
     "SELECT CAST(COALESCE(MAX(rowid),0) AS TEXT) AS watermark FROM executions WHERE tenant=? AND started>=?"
   ).get(tenant,start.toISOString()))?.watermark ?? '0');
   const totals=new Map<string,Total>();
@@ -70,11 +70,11 @@ export async function usageReport(store:Store,tenant:string,dimension:unknown,si
       (SELECT COALESCE(SUM(amount_micros),0) FROM usage_ledger ledger WHERE ledger.tenant=executions.tenant
         AND ledger.execution=executions.id AND kind IN ('reservation','release')) AS ledger_balance`+(dimension==='domain'?",json_extract(payload,'$.plan') AS plan":'');
     const batch=batchSize;
-    const rows=await store.db.prepare('SELECT '+fields+' FROM executions WHERE tenant=? AND started>=? AND rowid<=?'
+    const rows=await reportDatabase.prepare('SELECT '+fields+' FROM executions WHERE tenant=? AND started>=? AND rowid<=?'
       +(tail?' AND (started,rowid)<(?,?)':'')+' ORDER BY started DESC,rowid DESC LIMIT ?')
       .all(tenant,start.toISOString(),watermark,...(tail?[tail.started,tail.position]:[]),batch);
     const executionIds=rows.map(row=>String(row.id));
-    const entries=executionIds.length ? await store.db.prepare(`SELECT execution,event_key,kind,model,rate_card_id,input_tokens,output_tokens,cached_tokens,
+    const entries=executionIds.length ? await reportDatabase.prepare(`SELECT execution,event_key,kind,model,rate_card_id,input_tokens,output_tokens,cached_tokens,
       CAST(rate_date AS TEXT) AS rate_date,CAST(amount_micros AS TEXT) AS amount_micros
       FROM usage_ledger WHERE tenant=? AND kind IN ('usage','provider-reported') AND execution IN (${executionIds.map(()=>'?').join(',')})`).all(tenant,...executionIds) : [];
     const ledger=new Map<string,number>();

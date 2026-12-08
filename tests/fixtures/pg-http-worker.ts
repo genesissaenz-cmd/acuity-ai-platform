@@ -8,7 +8,7 @@ const url=process.env.ACUITY_LOCAL_POSTGRES_URL;
 if (process.env.NODE_ENV!=='test' || !url || new URL(url).hostname!=='127.0.0.1') {
   throw new Error('This worker requires a loopback fixture database.');
 }
-const store=new Store(await PostgresDatabase.open(url));
+const store=new Store(await PostgresDatabase.open(url,{contextSecret:process.env.ACUITY_DB_CONTEXT_SECRET}));
 (await store.seed('demo-institution'));
 const provider=process.env.TEST_PENDING_WORKER==='1' ? {
   ...fixture,

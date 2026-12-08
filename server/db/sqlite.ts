@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
-import { DatabaseUnavailable, type Database, type Value } from './database.ts';
+import { DatabaseUnavailable, type Database, type UsageAppend, type Value } from './database.ts';
 import { migrateSqlite } from './sqlite-migrations.ts';
 
 /** Keep cross-request statements out of a transaction on SQLite's single handle. */
@@ -39,7 +39,34 @@ export class SqliteDatabase implements Database {
     };
   }
   exec(sql:string) { return this.withHandle(()=>this.handle.exec(sql)); }
-  transaction<T>(work:()=>Promise<T>):Promise<T> {
+  async withTenantContext<T>(_tenant:string | readonly string[],work:()=>Promise<T>) { return work(); }
+  async activeTenants() {
+    return (await this.prepare(`SELECT tenant FROM executions
+      UNION SELECT id AS tenant FROM institutions WHERE COALESCE(CAST(json_extract(value,'$.offboarded') AS TEXT),'false') NOT IN ('true','1')
+      ORDER BY tenant`).all()).map(row=>String(row.tenant));
+  }
+  async appendUsageEvent(event:UsageAppend) {
+    const append=async()=>{
+      if (event.kind==='usage' && event.rateCardId.startsWith('sha256:')
+          && event.inputRateMicrosPerMTok!==undefined && event.outputRateMicrosPerMTok!==undefined) {
+        await this.prepare(`INSERT INTO usage_rate_cards(id,provider,model,effective_date,input_rate_micros_per_mtok,output_rate_micros_per_mtok,created_at)
+          VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).run(event.rateCardId,'openai',event.model,event.rateDate,
+            event.inputRateMicrosPerMTok,event.outputRateMicrosPerMTok,event.occurredAt);
+        const card=await this.prepare('SELECT provider,model,effective_date,input_rate_micros_per_mtok,output_rate_micros_per_mtok FROM usage_rate_cards WHERE id=?').get(event.rateCardId);
+        if (!card || card.provider!=='openai' || card.model!==event.model || String(card.effective_date)!==event.rateDate
+            || Number(card.input_rate_micros_per_mtok)!==event.inputRateMicrosPerMTok
+            || Number(card.output_rate_micros_per_mtok)!==event.outputRateMicrosPerMTok) throw new Error('Immutable usage rate card identity conflict.');
+      }
+      const result=await this.prepare(`INSERT INTO usage_ledger
+        (tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,input_tokens,output_tokens,cached_tokens,rate_date,occurred_at,reason)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
+        .run(event.tenant,event.subjectHash,event.execution,event.eventKey,event.kind,event.amountMicros,event.currency,event.model,
+          event.rateCardId,event.inputTokens,event.outputTokens,event.cachedTokens,event.rateDate,event.occurredAt,event.reason ?? null);
+      return result.changes===1;
+    };
+    return this.scope.getStore() ? append() : this.transaction(append);
+  }
+  transaction<T>(work:()=>Promise<T>,_options?:import('./database.ts').TransactionOptions):Promise<T> {
     if (this.scope.getStore()) return Promise.reject(new Error('Nested database transaction.'));
     return this.withHandle(async()=>{
       this.handle.exec('BEGIN IMMEDIATE');

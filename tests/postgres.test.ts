@@ -1,20 +1,32 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Pool } from 'pg';
 import { localPostgresUrl } from '../server/db/local-url.ts';
-import { migratePostgres, PostgresExecutionRepository } from '../server/db/postgres.ts';
+import { migratePostgres, PostgresExecutionRepository, setPostgresTenantContextSecret } from '../server/db/postgres.ts';
 import { transferSqliteFixtures } from '../server/db/postgres-transfer.ts';
 import { PostgresDatabase } from '../server/db/postgres-database.ts';
 import { Pagination } from '../server/pagination.ts';
 import { usageReport } from '../server/usage-report.ts';
 import { Store, type Identity, type Run } from '../server/store.ts';
+import {postgresRuntimeUrl} from './fixtures/postgres-runtime-url.ts';
 
 const connectionString = process.env.ACUITY_LOCAL_POSTGRES_URL ? localPostgresUrl(process.env.ACUITY_LOCAL_POSTGRES_URL) : undefined;
 const skip = connectionString ? false : 'Set ACUITY_LOCAL_POSTGRES_URL for PostgreSQL server tests.';
+const testContextSecret='fixture-only tenant context signing secret for PostgreSQL tests';
+let roleSetup:Promise<void>|undefined;
+async function ensureRoles() {
+  if (!connectionString) return;
+  roleSetup ??= (async()=>{
+    const pool=new Pool({connectionString,max:1});
+    try { await pool.query(await readFile(new URL('../migrations/postgresql/bootstrap_roles.sql',import.meta.url),'utf8')); }
+    finally { await pool.end(); }
+  })();
+  await roleSetup;
+}
 const first = { tenant:'fixture-alpha',user:'operator',role:'admin' } satisfies Identity;
 const second = { ...first,tenant:'fixture-beta' };
 
@@ -25,20 +37,28 @@ function sample(identity:Identity, name:string, fields:Partial<Run> = {}):Run {
     sections:[], usage:[], duration:0, error:null, ...fields };
 }
 
-async function postgres(t:TestContext) {
+async function postgres(t:TestContext,options:{migrate?:boolean;empty?:boolean}={}) {
+  await ensureRoles();
   const schema = 'acuity_test_'+randomUUID().replaceAll('-','');
   const admin = new Pool({ connectionString,connectionTimeoutMillis:5000,max:1 });
   t.after(async () => { try { await admin.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE'); } finally { await admin.end(); } });
-  await admin.query('CREATE SCHEMA '+schema);
+  await admin.query('CREATE SCHEMA '+schema+' AUTHORIZATION acuity_db_owner');
   const pool = new Pool({ connectionString,options:'-c search_path='+schema,connectionTimeoutMillis:5000,max:6 });
   t.after(() => pool.end());
+  if (options.migrate!==false) {
+    await migratePostgres(pool);
+    await setPostgresTenantContextSecret(pool,testContextSecret);
+    if (!options.empty) await pool.query(`INSERT INTO institutions(id,value) VALUES
+      ('fixture-alpha',$1),('fixture-beta',$1),('fixture-capacity',$1),('demo-institution',$1),('demo-satellite',$1),('metering-fixture',$1),('synthetic-second-institution',$1)
+      ON CONFLICT DO NOTHING`,[JSON.stringify({fixtureSeedPlaceholder:true})]);
+  }
   return pool;
 }
 
 test('PostgreSQL versions, concurrent migration, tenant foreign keys and rollback',{skip},async t => {
-  const pool = await postgres(t);
+  const pool = await postgres(t,{migrate:false,empty:true});
   const updates = await Promise.all([migratePostgres(pool),migratePostgres(pool)]);
-  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5,6,7,8]);
+  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5,6,7,8,9]);
   assert.deepEqual(await migratePostgres(pool),[]);
   await pool.query("INSERT INTO institutions VALUES ('a','{}'), ('b','{}')");
   await pool.query("INSERT INTO institution_members VALUES ('a','member','{}'), ('b','member','{}')");
@@ -59,10 +79,16 @@ test('PostgreSQL versions, concurrent migration, tenant foreign keys and rollbac
 test('PostgreSQL store appends metering idempotently and reports ledger balances',{skip},async t=>{
   const schema='acuity_ledger_'+randomUUID().replaceAll('-','');
   const admin=new Pool({connectionString,max:1});
-  await admin.query('CREATE SCHEMA '+schema);
+  await ensureRoles();
+  await admin.query('CREATE SCHEMA '+schema+' AUTHORIZATION acuity_db_owner');
   const scoped=new URL(connectionString!);
   scoped.searchParams.set('options','-c search_path='+schema);
-  const database=await PostgresDatabase.open(scoped.href);
+  const adminScoped=new Pool({connectionString:scoped.href,max:1});
+  await migratePostgres(adminScoped);
+  await setPostgresTenantContextSecret(adminScoped,testContextSecret);
+  await adminScoped.query("INSERT INTO institutions(id,value) VALUES('metering-fixture',$1)",[JSON.stringify({id:'metering-fixture',fixtureSeedPlaceholder:true})]);
+  await adminScoped.end();
+  const database=await PostgresDatabase.open(postgresRuntimeUrl(scoped),{contextSecret:testContextSecret});
   t.after(async()=>{await database.close();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();});
   const store=new Store(database);
   const identity={...first,tenant:'metering-fixture',user:'metering-person'};
@@ -71,21 +97,25 @@ test('PostgreSQL store appends metering idempotently and reports ledger balances
     leaseOwner:'test-worker',leaseUntil:new Date(Date.now()+60_000).toISOString()});
   assert.equal(await store.reserve(identity,run,1),true);
   run.status='running';
-  run.usage=[{model:'mock-model',input:10,output:5,estimate:.002,rateDate:started.slice(0,10),rateCardId:'sha256:synthetic-rate-v1',
+  const rateCardId='sha256:'+createHash('sha256').update(JSON.stringify({provider:'openai',model:'mock-model',inputRateMicrosPerMTok:100_000,
+    outputRateMicrosPerMTok:200_000,rateDate:started.slice(0,10)})).digest('hex');
+  run.usage=[{model:'mock-model',input:10,output:5,estimate:.002,rateDate:started.slice(0,10),rateCardId,
     inputRateMicrosPerMTok:100_000,outputRateMicrosPerMTok:200_000}];
   assert.equal(await store.update(identity,run),true);
   run.status='completed';
   run.reservation=.002;
   assert.equal(await store.update(identity,run),true);
-  const report=await usageReport(store,identity.tenant,'model',started.slice(0,10),
-    {identity,pagination:new Pagination('p'.repeat(32)),query:{}});
+  const report=await database.withTenantContext(identity.tenant,()=>usageReport(store,identity.tenant,'model',started.slice(0,10),
+    {identity,pagination:new Pagination('p'.repeat(32)),query:{}}));
   assert.equal(report.groups[0]?.estimated,.002);
   assert.equal(report.groups[0]?.reserved,0);
-  assert.equal(Number((await database.prepare('SELECT COUNT(*) AS total FROM usage_ledger WHERE tenant=? AND execution=?')
-    .get(identity.tenant,run.id))?.total),3);
-  assert.equal(Number((await database.prepare('SELECT input_rate_micros_per_mtok FROM usage_rate_cards WHERE id=?')
-    .get('sha256:synthetic-rate-v1'))?.input_rate_micros_per_mtok),100_000);
-  await assert.rejects(database.prepare('UPDATE usage_rate_cards SET input_rate_micros_per_mtok=0 WHERE id=?').run('sha256:synthetic-rate-v1'),/append-only/);
+  await database.withTenantContext(identity.tenant,async()=>{
+    assert.equal(Number((await database.prepare('SELECT COUNT(*) AS total FROM usage_ledger WHERE tenant=? AND execution=?')
+      .get(identity.tenant,run.id))?.total),3);
+    assert.equal(Number((await database.prepare('SELECT input_rate_micros_per_mtok FROM usage_rate_cards WHERE id=?')
+      .get(rateCardId))?.input_rate_micros_per_mtok),100_000);
+    await assert.rejects(database.prepare('UPDATE usage_rate_cards SET input_rate_micros_per_mtok=0 WHERE id=?').run(rateCardId),/permission denied/);
+  });
 });
 
 test('PostgreSQL admission serializes reservations, handles duplicates, and scopes history',{skip},async t => {
@@ -116,7 +146,7 @@ test('PostgreSQL admission serializes reservations, handles duplicates, and scop
 });
 
 test('SQLite fixture transfer preserves historical records, rejects repeats, and rolls back failures',{skip},async t => {
-  const pool = await postgres(t);
+  const pool = await postgres(t,{empty:true});
   await migratePostgres(pool);
   const directory = await mkdtemp(join(tmpdir(),'acuity-pg-transfer-'));
   t.after(() => rm(directory,{recursive:true,force:true}));
@@ -189,9 +219,13 @@ test('PostgreSQL HTTP workers share leases and recover an expired owner after te
   const schema=(await pool.query<{name:string}>('SELECT current_schema() AS name')).rows[0].name;
   const url=new URL(connectionString!);
   url.searchParams.set('options','-c search_path='+schema);
+  const runtimeUrl=new URL(url.href);
+  runtimeUrl.username='acuity_runtime';
+  runtimeUrl.password='acuity-local-fixture-test-only-password';
   const start=async(pending:boolean,tenant='demo-institution',user='local-operator')=>{
     const child=fork(new URL('./fixtures/pg-http-worker.ts',import.meta.url),[],{
-      env:{...process.env,NODE_ENV:'test',ACUITY_LOCAL_POSTGRES_URL:url.href,TEST_PENDING_WORKER:String(Number(pending)),TEST_FIXTURE_TENANT:tenant,TEST_FIXTURE_USER:user},
+      env:{...process.env,NODE_ENV:'test',ACUITY_LOCAL_POSTGRES_URL:runtimeUrl.href,ACUITY_DB_CONTEXT_SECRET:testContextSecret,
+        ACUITY_USAGE_PSEUDONYM_SECRET:'fixture-only usage pseudonym secret for PostgreSQL test',TEST_PENDING_WORKER:String(Number(pending)),TEST_FIXTURE_TENANT:tenant,TEST_FIXTURE_USER:user},
       stdio:['ignore','ignore','inherit','ipc']
     });
     const stop=async()=>{
@@ -299,7 +333,9 @@ test('native PostgreSQL database snapshot restore retains historical fixture rec
   const source=new Pool({connectionString:base.href,connectionTimeoutMillis:4000});
   const identity={tenant:'restore-institution',user:'restore-user',role:'admin'} as const;
   try {
+    await source.query(await readFile(new URL('../migrations/postgresql/bootstrap_roles.sql',import.meta.url),'utf8'));
     await migratePostgres(source);
+    await source.query("INSERT INTO institutions VALUES ('restore-institution','{}')");
     const run=sample(identity,'preserved-execution',{status:'completed',task:'Historical synthetic task'});
     assert.equal(await new PostgresExecutionRepository(source).reserve(identity,run,0),true);
   } finally {await source.end();}

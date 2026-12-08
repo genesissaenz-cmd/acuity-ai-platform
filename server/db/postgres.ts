@@ -30,6 +30,7 @@ export async function migratePostgres(pool:Pool) {
     throw new Error('PostgreSQL migration versions must be present and unique.');
   }
   return pgTransaction(pool,async client => {
+    await client.query('SET ROLE acuity_db_owner');
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('acuity:schema-migrations',0))");
     await client.query(`CREATE TABLE IF NOT EXISTS acuity_schema_migrations (
       version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -47,7 +48,18 @@ export async function migratePostgres(pool:Pool) {
       await client.query('INSERT INTO acuity_schema_migrations (version) VALUES ($1)',[migration.version]);
       added.push(migration.version);
     }
+    await client.query('RESET ROLE');
     return added;
+  });
+}
+
+export async function setPostgresTenantContextSecret(pool:Pool,secret:string) {
+  if (Buffer.byteLength(secret)<32) throw new Error('The PostgreSQL tenant-context secret must contain at least 32 bytes.');
+  return pgTransaction(pool,async client=>{
+    await client.query('SET ROLE acuity_db_owner');
+    await client.query(`INSERT INTO acuity_private.tenant_context_secret(singleton,secret) VALUES(true,$1)
+      ON CONFLICT(singleton) DO UPDATE SET secret=excluded.secret`,[Buffer.from(secret,'utf8')]);
+    await client.query('RESET ROLE');
   });
 }
 

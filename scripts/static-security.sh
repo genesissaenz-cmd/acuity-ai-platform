@@ -14,5 +14,7 @@ fi
 
 docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges:true \
   --mount "type=bind,source=$(pwd),target=/src,readonly" --workdir /src \
-  --entrypoint semgrep "$image" scan --config scripts/security-rules.yml --metrics off \
-    --disable-version-check --no-git-ignore --strict --error server src
+  --entrypoint semgrep "$image" scan --config scripts/security-rules.yml \
+    --config security/semgrep/gitlab-nodejs --config security/semgrep/gitlab-mit --metrics off \
+    --disable-version-check --no-git-ignore --strict --error \
+    --exclude 'security/semgrep/**' --exclude 'node_modules/**' --exclude 'dist/**' .

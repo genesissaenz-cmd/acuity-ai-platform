@@ -43,6 +43,7 @@ export function loadSkills(root = resolve(projectRoot,'skills')): Skill[] {
 export function discover(skills: Skill[], task: string) {
   const normalized = task.toLowerCase();
   const matches = skills.filter(skill => skill.metadata.match.split(', ').filter(Boolean).some(word =>
+    // nosemgrep: security.semgrep.gitlab-mit.javascript_dos_rule-non-literal-regexp -- word comes from validated local skill metadata and is stripped to letters/spaces before compiling.
     new RegExp('\\b' + word.replace(/[^a-z0-9 ]/g, '') + 's?\\b').test(normalized)));
   return (matches.length ? matches : skills.filter(skill => skill.metadata.fallback === 'true')).slice(0, MAX_STEPS);
 }

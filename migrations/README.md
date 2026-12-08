@@ -6,22 +6,55 @@ The local entry point remains loopback-only and fixture-only. A hosted entry poi
 
 ## Database migration and verification
 
-- SQLite is the default. Set `ACUITY_STORAGE=postgres` and a loopback `DATABASE_URL` to run the same HTTP application and services against PostgreSQL. The local entry point runs migrations on startup.
+- SQLite is the default. Set `ACUITY_STORAGE=postgres` and a loopback `DATABASE_URL` to run the same HTTP application and services against PostgreSQL. Application startup never runs PostgreSQL DDL. Apply migrations explicitly with the separate migration login before starting the app.
 - PostgreSQL migrations preserve tenant and actor keys, historical JSON payloads and insertion order. They add tenant-scoped evaluation and institution foreign keys. Admission is transactional. The HTTP runtime persists a bounded owner lease with each job, lets peer workers request cancellation, and fails expired jobs with their retained partial results.
 - The fixture transfer reads an existing SQLite file in a snapshot and inserts only allowlisted application tables into an empty PostgreSQL target under one transaction. An unknown table or column, an occupied target, or a failing constraint prevents partial imports. The command prints counts without historical contents.
 - Local validation used a disposable native PostgreSQL 16 process on loopback with synthetic fixtures. It exercised the real HTTP app, migrations, constraints, concurrent admission, cross-worker cancellation and process termination, historical SQLite fixture transfer and rollback, and PostgreSQL database-level snapshot restore. The tests use an isolated database or temporary schemas.
 
-With an empty, disposable local PostgreSQL database and a loopback connection URL in `ACUITY_LOCAL_POSTGRES_URL`:
+## Role provisioning and migration order
+
+Migration 009 depends on separate database roles. Run `migrations/postgresql/bootstrap_roles.sql` once as the dedicated database administrator on an Acuity-only database. It creates these roles without passwords, transfers known Acuity objects in `public` to the NOLOGIN owner, provisions `pgcrypto`, and grants only the required role membership. Confirm the database is dedicated before running it; it changes ownership of the named Acuity objects. Set login passwords through the hosting secret manager, never in SQL files or source control.
+
+| Role | Login | Purpose and privileges |
+|---|---:|---|
+| `acuity_db_owner` | No | Owns application objects; explicit maintenance policy. Only migrator/recovery can `SET ROLE`. |
+| `acuity_migrator` | Yes | Migration client; no inherited owner rights, but may `SET ROLE acuity_db_owner` for an explicit migration. |
+| `acuity_runtime` | Yes | HTTP app. CRUD on tenant app tables subject to forced RLS; no DDL, role changes, RLS bypass, direct ledger writes, or rate-card writes. |
+| `acuity_ledger_writer` | No | Owns only the security-definer append function; has tenant-scoped SELECT/INSERT on the ledger and INSERT on rate cards, with the function as the sole runtime entry point. |
+| `acuity_reporting` | Yes | Read-only, RLS-bound queries; scoped context must still be signed. |
+| `acuity_backup` | Yes | Read-only backup login with `BYPASSRLS`, kept separate and limited to approved backup custody. |
+| `acuity_recovery` | Yes | Explicit recovery login that may `SET ROLE acuity_db_owner`; keep its secret unavailable to app instances. |
+
+1. Run `bootstrap_roles.sql` as the administrator on an empty dedicated database before initial migration. Use the same role bootstrap when preparing the disposable database for local tests.
+2. Set distinct passwords for migrator, runtime, reporting, backup and recovery credentials in the host secret manager. Test passwords in `scripts/postgres-test-setup.ts` are synthetic and valid only for disposable loopback fixtures.
+3. Run `npm run migrate:postgres` with `ACUITY_MIGRATION_DATABASE_URL` pointing to the migrator login and `ACUITY_DB_CONTEXT_SECRET` set to a stable random value of at least 32 bytes. Migration 009 stores the verifier key in the owner-only `acuity_private` schema.
+4. Start the HTTP application with `ACUITY_STORAGE=postgres`, `DATABASE_URL` pointing to `acuity_runtime`, and `ACUITY_REPORTING_DATABASE_URL` pointing to `acuity_reporting` on the same database. The usage-report endpoint uses this separate read-only pool. Configure the same `ACUITY_DB_CONTEXT_SECRET` for both pools, plus the stable usage pseudonym secret and cursor secret. Startup verifies both role identities and rejects superuser, RLS-bypass, role-membership, or schema/database-creation privileges. Never grant owner or migrator credentials to the running application.
+5. Backup is the only role that intentionally bypasses RLS and requires tightly controlled credentials, audit and restore rehearsal.
+
+For a local role-based run, use an isolated loopback PostgreSQL database with the role bootstrap applied:
 
 ```sh
 npm run test:postgres
-npm run postgres:fixtures -- migrate
+npm run migrate:postgres
 npm run postgres:fixtures -- transfer-fixtures /path/to/synthetic.sqlite
+ACUITY_SOAK_STORAGE=postgres DATABASE_URL=... ACUITY_DB_CONTEXT_SECRET=... ACUITY_USAGE_PSEUDONYM_SECRET=... npm run soak:postgres
 ```
 
-The server tests use unique temporary schemas and require permission to create them. The test suite reports a skip without the local URL. Keep synthetic snapshots outside Git. Production data imports require a reviewed source, schema and tenant mapping, row counts and restore rehearsal.
+The Playwright suite defaults to SQLite. To run the same HTTP/browser scenarios against PostgreSQL, point both browser URLs at the migrated disposable database and supply fixture-only secrets:
 
-The HTTP adapter uses asynchronous PostgreSQL pooling with bounded acquisition, queue, statement, transaction and shutdown behavior. Transaction work stays on one client. SQLite preserves the same service contract through its serialized asynchronous adapter. The local entry point rejects production mode and non-loopback database hosts. Hosted pool sizing and failure behavior still require validation against the selected managed database and connection budget.
+```sh
+ACUITY_BROWSER_POSTGRES_URL=postgresql://acuity_runtime@127.0.0.1:5432/acuity_fixture \
+ACUITY_BROWSER_REPORTING_POSTGRES_URL=postgresql://acuity_reporting@127.0.0.1:5432/acuity_fixture \
+ACUITY_DB_CONTEXT_SECRET=... ACUITY_USAGE_PSEUDONYM_SECRET=... ACUITY_CURSOR_SECRET=... npm run test:browser
+```
+
+The test harness applies migrations via an actual `acuity_migrator` login and runs application and HTTP tests via `acuity_runtime`. The disposable-schema helpers still need an administrator connection to create and drop isolated test schemas and seed synthetic roots. The test suite reports a skip without the local URL. Keep synthetic snapshots outside Git. Production data imports require a reviewed source, schema and tenant mapping, row counts and restore rehearsal.
+
+The HTTP adapter uses asynchronous PostgreSQL pooling with bounded acquisition, queue, statement, transaction and shutdown behavior. Transaction work stays on one client; standalone statements use short transactions to set and clear signed transaction-local tenant scope. SQLite preserves the same service contract through its serialized asynchronous adapter. The local entry point rejects production mode and non-loopback database hosts. Hosted pool sizing, role provisioning and failure behavior still require validation against the selected managed database and connection budget.
+
+### Replit-specific migration limitation
+
+Replit currently documents that its publish-time schema propagation applies tables, columns, indexes, constraints, views and RLS policies through `drizzle-kit`, but does not copy database functions, procedures, triggers or grants and has limited role support ([Replit publishing model](https://docs.replit.com/features/data-and-storage/development-and-production)). Migration 009 relies on security-definer functions, immutable-ledger triggers, ownership and role grants. Do not rely on automatic development-to-production schema propagation for this security model. A separate hosted migration procedure, managed role capability check, `pgcrypto` check and post-migration privilege/RLS test are required before any hosted database or real data. Development and production `DATABASE_URL` values are separately supplied by Replit ([Replit database overview](https://docs.replit.com/features/data-and-storage/sql-database)), but we have not verified role creation, `BYPASSRLS`, extension setup, trigger/function migration, backups or credentials against a Replit database.
 
 ## Replit handoff checklist
 

@@ -294,6 +294,9 @@ export class Lifecycle {
     confirmed(confirmation,this.tenant);
     return this.change(async()=>{
       await this.assertNoLiveRuns();
+      const unresolved=await this.db.prepare(`SELECT execution FROM usage_ledger WHERE tenant=? AND kind IN ('reservation','release')
+        GROUP BY execution HAVING SUM(amount_micros)>0 LIMIT 1`).get(this.tenant);
+      if (unresolved) throw new CatalogError(409,'Reconcile unresolved usage reservations before offboarding this institution.');
       const purge=['execution_cancellations','evaluation_results','evaluation_scenarios','conversations','executions',
         'knowledge','studio_references','studio_skills','assistant_profiles','marketing_workflows','institution_members','lifecycle_policies','request_quotas'] as const;
       for (const table of purge) await this.db.prepare(`DELETE FROM ${table} WHERE tenant=?`).run(this.tenant);

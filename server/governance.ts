@@ -85,10 +85,13 @@ export class Governance {
   async seed() {
     for (const [tenant,name] of [['demo-institution','Northbridge Learning Institute'],['demo-satellite','Cedar Valley Learning Center']]) {
       await this.db.transaction(async()=>{
-      if ((await this.organization(tenant))?.offboarded) return;
+      const existing=await this.organization(tenant);
+      if (existing?.offboarded) return;
       const org:Organization={ id:tenant,name,description:'Synthetic development institution',active:true,domains:[...domains],governance:'Human review before publication or consequential decisions.',
         tools:null,references:null,skills:null,dailyRuns:1000,dailySpend:0 };
-      (await this.db.prepare('INSERT OR IGNORE INTO institutions VALUES (?,?)').run(tenant,JSON.stringify(org)));
+      if ((existing as (Organization & {fixtureSeedPlaceholder?:boolean}) | null)?.fixtureSeedPlaceholder) {
+        (await this.db.prepare('UPDATE institutions SET value=? WHERE id=?').run(JSON.stringify(org),tenant));
+      } else (await this.db.prepare('INSERT OR IGNORE INTO institutions VALUES (?,?)').run(tenant,JSON.stringify(org)));
       for (const [user,display,role] of [['local-operator','Local operator','admin'],['fixture-affiliate','Synthetic marketing affiliate','marketer']]) {
         const member:Member={user,name:display,role:role as Member['role'],status:'active',domains:role==='admin' ? [...domains] : ['Marketing'],
           skills:null,tools:null,references:null,dailyRuns:100};
@@ -128,17 +131,17 @@ export class Governance {
     (await this.admin(identity));
     if (target===undefined || target===identity.tenant) return identity;
     if (typeof target!=='string' || !identity.fixtureOperator) throw new CatalogError(403,'Institution administration is restricted.');
-    const {member}=(await this.resolve(target,identity.user));
+    const {member}=await this.db.withTenantContext(target,()=>this.resolve(target,identity.user));
     if (member.role!=='admin') throw new CatalogError(403,'Administrator permission is required.');
     return {tenant:target,user:identity.user,role:member.role,fixtureOperator:identity.fixtureOperator};
   }
   async overview(identity:Identity) {
     (await this.admin(identity));
     const { org } = (await this.resolve(identity.tenant,identity.user));
-    const organizations=identity.fixtureOperator ? await filterAsync(
+    const organizations=identity.fixtureOperator ? await this.db.withTenantContext(await this.db.activeTenants(),async()=>filterAsync(
       (await this.db.prepare('SELECT value FROM institutions ORDER BY id LIMIT 200').all())
         .map(row=>JSON.parse(String(row.value)) as Organization),
-      item=>this.isInstitutionAdmin(item.id,identity.user)) : [org];
+      item=>this.isInstitutionAdmin(item.id,identity.user))) : [org];
     const catalog=(await this.catalog.records(identity));
     const references=(await this.catalog.approved(identity));
     const executions=(await this.db.prepare(`SELECT DISTINCT execution.id, json_extract(step.value,'$.metadata.domain') AS domain

@@ -17,25 +17,47 @@ export class UsageLedger {
   }
 
   async append(event:UsageLedgerEvent) {
-    if (!Number.isSafeInteger(event.amountMicros) || event.amountMicros<0 && event.kind!=='release' && event.kind!=='correction') {
+    const rateDate=new Date(event.rateDate+'T00:00:00.000Z');
+    if (!Number.isSafeInteger(event.amountMicros) || Math.abs(event.amountMicros)>1_000_000_000_000
+        || !['reservation','usage','release','correction','provider-reported'].includes(event.kind)
+        || event.amountMicros<0 && event.kind!=='release' && event.kind!=='correction'
+        || event.kind==='release' && event.amountMicros>0
+        || event.currency!=='USD' || !event.model || event.model.length>100 || !event.rateCardId || event.rateCardId.length>160
+        || !/^\d{4}-\d{2}-\d{2}$/.test(event.rateDate)
+        || !Number.isFinite(rateDate.getTime()) || rateDate.toISOString().slice(0,10)!==event.rateDate
+        || !Number.isFinite(Date.parse(event.occurredAt))
+        || event.reason!==undefined && !['delayed_usage','provider_retry','unknown_usage_resolution'].includes(event.reason)
+        || ![event.input,event.output,event.cached].every(value=>Number.isSafeInteger(value)&&value>=0&&value<=10_000_000)
+        || event.cached>event.input || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(event.execution)
+        || !/^[A-Za-z0-9][A-Za-z0-9._:/,-]{0,511}$/.test(event.eventKey)
+        || event.inputRateMicrosPerMTok!==undefined && (!Number.isSafeInteger(event.inputRateMicrosPerMTok)||event.inputRateMicrosPerMTok<0||event.inputRateMicrosPerMTok>1_000_000_000_000)
+        || event.outputRateMicrosPerMTok!==undefined && (!Number.isSafeInteger(event.outputRateMicrosPerMTok)||event.outputRateMicrosPerMTok<0||event.outputRateMicrosPerMTok>1_000_000_000_000)
+        || (event.inputRateMicrosPerMTok===undefined)!==(event.outputRateMicrosPerMTok===undefined)) {
       throw new Error('Invalid append-only usage ledger event.');
     }
-    if (event.kind==='usage' && event.rateCardId.startsWith('sha256:')
-        && event.inputRateMicrosPerMTok!==undefined && event.outputRateMicrosPerMTok!==undefined) {
-      await this.db.prepare(`INSERT INTO usage_rate_cards(id,provider,model,effective_date,input_rate_micros_per_mtok,output_rate_micros_per_mtok,created_at)
-        VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).run(event.rateCardId,'openai',event.model,event.rateDate,
-          event.inputRateMicrosPerMTok,event.outputRateMicrosPerMTok,event.occurredAt);
-      const card=await this.db.prepare('SELECT provider,model,CAST(effective_date AS TEXT) AS effective_date,input_rate_micros_per_mtok,output_rate_micros_per_mtok FROM usage_rate_cards WHERE id=?')
-        .get(event.rateCardId);
-      if (!card || card.provider!=='openai' || card.model!==event.model || String(card.effective_date)!==event.rateDate
-          || Number(card.input_rate_micros_per_mtok)!==event.inputRateMicrosPerMTok
-          || Number(card.output_rate_micros_per_mtok)!==event.outputRateMicrosPerMTok) throw new Error('Immutable usage rate card identity conflict.');
+    if (event.kind==='release') {
+      const outstanding=Number((await this.db.prepare(`SELECT COALESCE(SUM(amount_micros),0) AS amount FROM usage_ledger
+        WHERE tenant=? AND execution=? AND event_key<>? AND kind IN ('reservation','release')`)
+        .get(event.tenant,event.execution,event.eventKey))?.amount ?? 0);
+      if (-event.amountMicros>Math.max(0,outstanding)) throw new Error('Usage release exceeds the outstanding reservation.');
     }
-    await this.db.prepare(`INSERT INTO usage_ledger
-      (tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,input_tokens,output_tokens,cached_tokens,rate_date,occurred_at,reason)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
-      .run(event.tenant,this.subject(event.tenant,event.actor),event.execution,event.eventKey,event.kind,event.amountMicros,event.currency,event.model,
-        event.rateCardId,event.input,event.output,event.cached,event.rateDate,event.occurredAt,event.reason ?? null);
+    const subjectHash=this.subject(event.tenant,event.actor);
+    const inserted=await this.db.appendUsageEvent({tenant:event.tenant,subjectHash,execution:event.execution,
+      eventKey:event.eventKey,kind:event.kind,amountMicros:event.amountMicros,currency:event.currency,model:event.model,rateCardId:event.rateCardId,
+      inputTokens:event.input,outputTokens:event.output,cachedTokens:event.cached,rateDate:event.rateDate,occurredAt:event.occurredAt,
+      reason:event.reason,inputRateMicrosPerMTok:event.inputRateMicrosPerMTok,outputRateMicrosPerMTok:event.outputRateMicrosPerMTok});
+    if (inserted) return;
+    const existing=await this.db.prepare(`SELECT subject_hash,kind,amount_micros,currency,model,rate_card_id,input_tokens,output_tokens,
+      cached_tokens,CAST(rate_date AS TEXT) AS rate_date,reason FROM usage_ledger WHERE tenant=? AND execution=? AND event_key=?`)
+      .get(event.tenant,event.execution,event.eventKey);
+    if (!existing || existing.subject_hash!==subjectHash || existing.kind!==event.kind
+        || Number(existing.amount_micros)!==event.amountMicros || existing.currency!==event.currency
+        || existing.model!==event.model || existing.rate_card_id!==event.rateCardId
+        || Number(existing.input_tokens)!==event.input || Number(existing.output_tokens)!==event.output
+        || Number(existing.cached_tokens)!==event.cached || String(existing.rate_date)!==event.rateDate
+        || (existing.reason ?? null)!==(event.reason ?? null)) {
+      throw new Error('Usage ledger event key conflicts with a different event.');
+    }
   }
 
   async reconcileSynthetic(identity:Identity,raw:unknown) {

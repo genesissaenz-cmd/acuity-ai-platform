@@ -4,14 +4,17 @@ import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { Pool } from 'pg';
 import { localPostgresUrl } from '../server/db/local-url.ts';
+import { migratePostgres, setPostgresTenantContextSecret } from '../server/db/postgres.ts';
 import { PostgresDatabase } from '../server/db/postgres-database.ts';
 import { createApp, demoIdentity } from '../server/app.ts';
 import { fixture } from '../server/provider.ts';
 import { RequestLimits, requestLimitSettings } from '../server/request-limits.ts';
 import { loadSkills } from '../server/skills.ts';
 import { Store, type Identity, type Run } from '../server/store.ts';
+import { postgresRuntimeUrl } from './fixtures/postgres-runtime-url.ts';
 
 const secret='fixture collection cursor key for authorized test instances';
+const contextSecret='fixture-only tenant context signing secret for PostgreSQL tests';
 
 const postgresUrl=process.env.ACUITY_COLLECTION_POSTGRES_URL;
 async function storage(t:TestContext) {
@@ -23,9 +26,13 @@ async function storage(t:TestContext) {
   const url=new URL(localPostgresUrl(postgresUrl));
   const admin=new Pool({connectionString:url.href,max:1});
   const schema='acuity_collection_'+randomUUID().replaceAll('-','');
-  await admin.query('CREATE SCHEMA '+schema);
+  await admin.query('CREATE SCHEMA '+schema+' AUTHORIZATION acuity_db_owner');
   url.searchParams.set('options','-c search_path='+schema);
-  const store=new Store(await PostgresDatabase.open(url.href));
+  const migrationPool=new Pool({connectionString:url.href,max:1});
+  await migratePostgres(migrationPool);
+  await setPostgresTenantContextSecret(migrationPool,contextSecret);
+  await migrationPool.end();
+  const store=new Store(await PostgresDatabase.open(postgresRuntimeUrl(url),{contextSecret}));
   const client=new Pool({connectionString:url.href,max:1});
   t.after(async()=>{
     await client.end();
@@ -114,12 +121,14 @@ test('bounded reference, run, evaluation, audit, members, and usage pages retain
   const ids=[randomUUID(),randomUUID(),randomUUID()];
   const since='2026-01-01';
   const stamp='2026-11-05T00:00:00.000Z';
-  for (const id of ids) {
-    const run:Run={id,task:'Synthetic request',parentId:null,mode:'fixture',status:'completed',skills:[],tools:[],invoked:[],sources:[],
-      sections:[],usage:[],started:stamp,duration:1,reservation:0,error:null};
-    await store.db.prepare('INSERT INTO executions (tenant,actor,id,started,payload) VALUES (?,?,?,?,?)')
-      .run(demoIdentity.tenant,demoIdentity.user,id,stamp,JSON.stringify(run));
-  }
+  await store.db.withTenantContext(demoIdentity.tenant,()=>store.db.transaction(async()=>{
+    for (const id of ids) {
+      const run:Run={id,task:'Synthetic request',parentId:null,mode:'fixture',status:'completed',skills:[],tools:[],invoked:[],sources:[],
+        sections:[],usage:[],started:stamp,duration:1,reservation:0,error:null};
+      await store.db.prepare('INSERT INTO executions (tenant,actor,id,started,payload) VALUES (?,?,?,?,?)')
+        .run(demoIdentity.tenant,demoIdentity.user,id,stamp,JSON.stringify(run));
+    }
+  },{tenant:demoIdentity.tenant}));
   const runs=await (await own.get('/api/runs?limit=1')).json();
   assert.equal(runs.items.length,1);
   const runsNext=await (await own.get('/api/runs?limit=1&cursor='+encodeURIComponent(runs.nextCursor))).json();
@@ -196,6 +205,9 @@ test('request limits track active work and refill without evicting live buckets'
 test('PostgreSQL collection keysets use scoped indexes on a populated fixture dataset',{skip:!postgresUrl},async t=>{
   const {client}=await storage(t);
   if (!client) throw new Error('Loopback PostgreSQL test configuration missing.');
+  await client.query(`INSERT INTO institutions(id,value)
+    SELECT 'tenant-'||n,'{}'::jsonb FROM generate_series(0,7) AS n
+    ON CONFLICT (id) DO NOTHING`);
   await client.query(`INSERT INTO conversations(tenant,actor,id,value)
     SELECT 'tenant-'||(n%8),'actor-'||(n%13),'conversation-'||n,
       jsonb_build_object('title','Synthetic fixture '||n)

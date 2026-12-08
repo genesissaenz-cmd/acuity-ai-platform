@@ -1,4 +1,5 @@
 export async function api<T>(path:string, options?:RequestInit):Promise<T> {
+  // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_ssrf_rule-node-ssrf -- browser-only same-origin API client; server provider egress remains fixture-only.
   const response = await fetch(path,options);
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? 'Request failed.');

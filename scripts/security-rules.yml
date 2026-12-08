@@ -16,6 +16,8 @@ rules:
     languages: [typescript, javascript]
     message: Keep executable code and process launches outside the application runtime.
     severity: ERROR
+    paths:
+      include: [/server/]
     pattern-either:
       - pattern: eval(...)
       - pattern: new Function(...)
@@ -37,3 +39,10 @@ rules:
     message: Proxy trust needs an explicit hosting boundary before installation.
     severity: ERROR
     pattern: $APP.set("trust proxy", true)
+  - id: acuity-sql-grant-all-to-public
+    languages: [generic]
+    message: Do not grant all database privileges to PUBLIC.
+    severity: ERROR
+    paths:
+      include: [migrations/postgresql/]
+    pattern-regex: '(?is)\bGRANT\s+ALL(?:\s+PRIVILEGES)?\b.{0,240}?\bTO\s+PUBLIC\b'

@@ -6,15 +6,18 @@ import { Pool } from 'pg';
 import { createApp } from '../server/app.ts';
 import { localPostgresUrl } from '../server/db/local-url.ts';
 import { PostgresDatabase } from '../server/db/postgres-database.ts';
+import { migratePostgres, setPostgresTenantContextSecret } from '../server/db/postgres.ts';
 import { fixture, type Provider } from '../server/provider.ts';
 import { loadSkills } from '../server/skills.ts';
 import { Store } from '../server/store.ts';
+import { postgresRuntimeUrl } from './fixtures/postgres-runtime-url.ts';
 
 const baseTenant='demo-institution';
 const otherTenant='demo-satellite';
 const admin='local-operator';
 const affiliate='fixture-affiliate';
 const api='/api/lifecycle';
+const contextSecret='fixture-only tenant context signing secret for PostgreSQL tests';
 
 async function start(t:TestContext,store:Store,user=admin,tenant=baseTenant,provider:Provider=fixture) {
   const server=createApp(store,loadSkills(),provider,{tenant,user,role:'admin'}, {},true,undefined,()=>{})
@@ -46,10 +49,14 @@ async function makeStore(t:TestContext) {
   const root=localPostgresUrl(postgres);
   const schema='lifecycle_'+randomUUID().replaceAll('-','');
   const pool=new Pool({connectionString:root,max:1});
-  await pool.query('CREATE SCHEMA '+schema);
+  await pool.query('CREATE SCHEMA '+schema+' AUTHORIZATION acuity_db_owner');
   const scoped=new URL(root);
   scoped.searchParams.set('options','-c search_path='+schema);
-  const database=await PostgresDatabase.open(scoped.href);
+  const migrationPool=new Pool({connectionString:scoped.href,max:1});
+  await migratePostgres(migrationPool);
+  await setPostgresTenantContextSecret(migrationPool,contextSecret);
+  await migrationPool.end();
+  const database=await PostgresDatabase.open(postgresRuntimeUrl(scoped),{contextSecret});
   t.after(async()=>{
     await database.close();
     await pool.query('DROP SCHEMA '+schema+' CASCADE');
@@ -112,9 +119,9 @@ test('reference deletion requires an archived published record, erases derived t
   const results=await owner.payload<{scrubbed:number}>(owner.post(remove,{confirmation:id}));
   assert.equal(results.scrubbed,1);
   assert.equal((await peer.get('/api/runs/'+run.id)).status,404);
-  const remaining=await store.db.prepare('SELECT value FROM studio_references WHERE tenant=? AND id=?').all(baseTenant,id);
+  const remaining=await store.db.withTenantContext(baseTenant,()=>store.db.prepare('SELECT value FROM studio_references WHERE tenant=? AND id=?').all(baseTenant,id));
   assert.equal(remaining.length,0);
-  const saved=await store.db.prepare('SELECT payload FROM executions WHERE tenant=? AND actor=? AND id=?').get(baseTenant,affiliate,run.id);
+  const saved=await store.db.withTenantContext(baseTenant,()=>store.db.prepare('SELECT payload FROM executions WHERE tenant=? AND actor=? AND id=?').get(baseTenant,affiliate,run.id));
   assert.doesNotMatch(String(saved?.payload),/SyntheticMarker/);
   assert.match(String(saved?.payload),new RegExp(id));
 });
@@ -133,12 +140,14 @@ test('tenant policy defaults off, export authorizes the current tenant, and appl
   const {id:fresh}=await owner.conversation('Fresh fixture to keep');
   const {id:outside}=await foreign.conversation('Other tenant privacy retention');
   const elapsed=new Date(Date.now()-3*86_400_000).toISOString();
-  await store.db.prepare('UPDATE conversations SET value=? WHERE id=?').run(
-    JSON.stringify({id,title:'Privacy retention fixture',created:elapsed,archived:true,archivedAt:elapsed}),id);
-  const archived=await store.db.prepare('SELECT value FROM studio_references WHERE tenant=? AND id=? AND version=2')
-    .get(baseTenant,reference.id);
-  await store.db.prepare('UPDATE studio_references SET value=? WHERE tenant=? AND id=? AND version=2')
-    .run(JSON.stringify({...JSON.parse(String(archived?.value)),archivedAt:elapsed}),baseTenant,reference.id);
+  await store.db.withTenantContext(baseTenant,()=>store.db.transaction(async()=>{
+    await store.db.prepare('UPDATE conversations SET value=? WHERE id=?').run(
+      JSON.stringify({id,title:'Privacy retention fixture',created:elapsed,archived:true,archivedAt:elapsed}),id);
+    const archived=await store.db.prepare('SELECT value FROM studio_references WHERE tenant=? AND id=? AND version=2')
+      .get(baseTenant,reference.id);
+    await store.db.prepare('UPDATE studio_references SET value=? WHERE tenant=? AND id=? AND version=2')
+      .run(JSON.stringify({...JSON.parse(String(archived?.value)),archivedAt:elapsed}),baseTenant,reference.id);
+  },{tenant:baseTenant}));
   const retention=api+'/retention';
   assert.deepEqual(await owner.payload(owner.get(retention)),{archivedConversationDays:null,archivedReferenceDays:null});
   await owner.payload(owner.post(retention+'/apply',{confirmation:baseTenant}));
@@ -151,12 +160,12 @@ test('tenant policy defaults off, export authorizes the current tenant, and appl
   assert.equal((await owner.get('/api/conversations/'+fresh)).status,200);
   assert.equal((await foreign.get('/api/conversations/'+outside)).status,200);
 
-  for (let i=0;i<26;i++) {
-    await store.db.prepare('INSERT INTO studio_audit (tenant,value) VALUES (?,?)').run(baseTenant,
+  await store.db.withTenantContext(baseTenant,()=>store.db.transaction(async()=>{
+    for (let i=0;i<26;i++) await store.db.prepare('INSERT INTO studio_audit (tenant,value) VALUES (?,?)').run(baseTenant,
       JSON.stringify({actor:admin,action:'fixture',target:'marker'+i,time:elapsed}));
-  }
-  await store.db.prepare('INSERT INTO studio_audit (tenant,value) VALUES (?,?)').run(otherTenant,
-    JSON.stringify({actor:admin,action:'fixture',target:'OtherTenantMarker',time:elapsed}));
+  },{tenant:baseTenant}));
+  await store.db.withTenantContext(otherTenant,()=>store.db.prepare('INSERT INTO studio_audit (tenant,value) VALUES (?,?)').run(otherTenant,
+    JSON.stringify({actor:admin,action:'fixture',target:'OtherTenantMarker',time:elapsed})));
   const exportBody={collection:'audit',confirmation:baseTenant};
   assert.equal((await peer.post(api+'/export',exportBody)).status,403);
   assert.equal((await foreign.post(api+'/export',exportBody)).status,400);
@@ -179,22 +188,30 @@ test('offboarding requires current tenant administrator, removes live data, pres
   const untouched=await foreign.conversation('Other tenant workspace');
   const execution='metering-'+id;
   const now=new Date().toISOString();
-  await store.db.prepare('INSERT INTO executions(tenant,actor,id,started,payload) VALUES(?,?,?,?,?)')
-    .run(baseTenant,admin,execution,now,JSON.stringify({id:execution,status:'completed',mode:'openai',reservation:0,usage:[]}));
-  await store.db.prepare(`INSERT INTO usage_ledger(tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,
-    input_tokens,output_tokens,cached_tokens,rate_date,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(baseTenant,'a'.repeat(64),execution,'usage:0','usage',1,'USD','synthetic-model','synthetic-rate-card',1,1,0,'2026-12-07',now);
+  await store.db.withTenantContext(baseTenant,()=>store.db.transaction(async()=>{
+    await store.db.prepare('INSERT INTO executions(tenant,actor,id,started,payload) VALUES(?,?,?,?,?)')
+      .run(baseTenant,admin,execution,now,JSON.stringify({id:execution,status:'completed',mode:'openai',reservation:0,usage:[]}));
+    await store.db.appendUsageEvent({tenant:baseTenant,subjectHash:'a'.repeat(64),execution,eventKey:'usage:0',kind:'usage',amountMicros:1,
+      currency:'USD',model:'synthetic-model',rateCardId:'synthetic-rate-card',inputTokens:1,outputTokens:1,cachedTokens:0,rateDate:'2026-12-07',occurredAt:now});
+    await store.db.appendUsageEvent({tenant:baseTenant,subjectHash:'a'.repeat(64),execution,eventKey:'reservation',kind:'reservation',amountMicros:5,
+      currency:'USD',model:'synthetic-model',rateCardId:'synthetic-rate-card',inputTokens:0,outputTokens:0,cachedTokens:0,rateDate:'2026-12-07',occurredAt:now});
+  },{tenant:baseTenant}));
   await owner.payload(owner.post(api+'/export',{confirmation:baseTenant,collection:'members'}));
   assert.equal((await peer.post(api+'/offboard',{confirmation:baseTenant})).status,403);
   assert.equal((await owner.post(api+'/offboard',{confirmation:otherTenant})).status,400);
+  const blocked=await owner.post(api+'/offboard',{confirmation:baseTenant});
+  assert.equal(blocked.status,409,'offboarding must preserve unresolved accounting until reconciliation');
+  await owner.payload(owner.post('/api/usage/reconcile',{execution,eventId:'offboard-settlement',model:'synthetic-model',amountMicros:1,
+    input:1,output:1,cached:0,rateDate:'2026-12-07',reason:'delayed_usage',source:'synthetic-fixture'}),201);
   await owner.payload(owner.post(api+'/offboard',{confirmation:baseTenant}));
   assert.equal((await owner.get('/api/bootstrap')).status,403);
   assert.equal((await foreign.get('/api/conversations/'+untouched.id)).status,200);
-  assert.equal((await store.db.prepare('SELECT 1 FROM conversations WHERE tenant=? AND id=?').get(baseTenant,id)),undefined);
-  const retained=await store.db.prepare('SELECT subject_hash FROM usage_ledger WHERE tenant=? AND execution=?').get(baseTenant,execution);
+  assert.equal(await store.db.withTenantContext(baseTenant,()=>store.db.prepare('SELECT 1 FROM conversations WHERE tenant=? AND id=?').get(baseTenant,id)),undefined);
+  const retained=await store.db.withTenantContext(baseTenant,()=>store.db.prepare('SELECT subject_hash FROM usage_ledger WHERE tenant=? AND execution=? AND event_key=?')
+    .get(baseTenant,execution,'usage:0'));
   assert.equal(retained?.subject_hash,'a'.repeat(64));
-  assert.equal((await store.db.prepare('SELECT 1 FROM executions WHERE tenant=? AND id=?').get(baseTenant,execution)),undefined);
-  const logs=await store.db.prepare('SELECT value FROM studio_audit WHERE tenant=?').all(baseTenant);
+  assert.equal(await store.db.withTenantContext(baseTenant,()=>store.db.prepare('SELECT 1 FROM executions WHERE tenant=? AND id=?').get(baseTenant,execution)),undefined);
+  const logs=await store.db.withTenantContext(baseTenant,()=>store.db.prepare('SELECT value FROM studio_audit WHERE tenant=?').all(baseTenant));
   assert.match(JSON.stringify(logs),/privacy\.tenant\.offboard/);
   assert.doesNotMatch(JSON.stringify(logs),/local-operator|Obsolete tenant fixture/);
   await store.seed(baseTenant);

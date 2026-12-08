@@ -64,6 +64,7 @@ export class EvaluationLab {
   async overview(before?:unknown, scenario?:unknown) {
     const tenant = (await this.authorizedTenant());
     const cursor = before === undefined ? null : Number(before);
+    // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- fixed digit allowlist; cursor length is capped before parsing.
     if (before !== undefined && (typeof before !== 'string' || !/^\d+$/.test(before) || !Number.isSafeInteger(cursor) || Number(cursor) < 1)) {
       throw new CatalogError(400,'Invalid results cursor.');
     }

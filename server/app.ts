@@ -1,5 +1,5 @@
 import { filterAsync } from './async-filter.ts';
-import { DatabaseUnavailable } from './db/database.ts';
+import { DatabaseUnavailable, type Database } from './db/database.ts';
 import { telemetry, type DiagnosticSink } from './observability.ts';
 import { CollectionPages, collectionRouter } from './collection-routes.ts';
 import { Pagination } from './pagination.ts';
@@ -33,14 +33,18 @@ const publicRun = ({ requestHash:_requestHash,leaseOwner:_leaseOwner,leaseUntil:
 const attachmentSafe=(item:Conversation)=>({...item,attachments:item.attachments?.map(attachmentSummary)});
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export function createApp(store: Store, skills: Skill[], provider: Provider, initialIdentity = demoIdentity, env = process.env, managedFixture=false, authentication?:AuthenticationProvider,sink?:DiagnosticSink) {
+export function createApp(store: Store, skills: Skill[], provider: Provider, initialIdentity = demoIdentity, env = process.env, managedFixture=false, authentication?:AuthenticationProvider,sink?:DiagnosticSink,reportingDatabase?:Database) {
   if (env.NODE_ENV==='production' && !authentication) throw new Error('Production requires institutional authentication.');
   const app = express();
   const catalog = new Catalog(store.db,skills);
   const governance=managedFixture ? new Governance(store.db,catalog) : undefined;
   if (authentication && !governance) throw new Error('An authentication provider requires membership resolution.');
   const authenticator=authentication ?? (governance ? fixtureAuthentication(initialIdentity,env) : undefined);
-  const initialized=!authentication && governance ? governance.seed() : Promise.resolve();
+  const seedTenants=[...new Set([initialIdentity.tenant,'demo-institution','demo-satellite'])];
+  const initialized=!authentication && governance ? store.db.withTenantContext(seedTenants,async()=>{
+    await governance.seed();
+    await store.seed(initialIdentity.tenant);
+  }) : Promise.resolve();
   void initialized.catch(()=>{});
   const session=new AsyncLocalStorage<Principal & {role:Identity['role']}>();
   const principal=()=>{
@@ -65,6 +69,7 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
   const lab = new EvaluationLab(jobs);
   const pages=new CollectionPages(store.db,catalog,new Pagination(env.ACUITY_CURSOR_SECRET),governance);
   const limits=new RequestLimits(requestLimitSettings(env));
+  app.locals.initialize=()=>initialized;
   const projectRun=(run:Run)=>publicRun(run,identity);
   const canReadRun=async (run:Run) => !run.erased && (!governance || identity.role==='admin' || await governance.canUseRun(identity,run));
   const eventStreams=new Map<string,number>();
@@ -75,6 +80,7 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
     res.set({ 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
       'X-Frame-Options':'DENY' });
+    // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- fixed anchored hostname allowlist pattern; input is bounded by HTTP header limits.
     if (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(req.headers.host ?? '')) {
       res.status(403).json({ error:'Use the local sandbox address.' }); return;
     }
@@ -109,9 +115,11 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
       await initialized;
       const authenticated=await authenticator!.authenticate(req);
       if (!authenticated) throw new CatalogError(401,'Authentication is required.');
-      const {member}=await governance.resolve(authenticated.tenant,authenticated.user);
-      await session.run({...authenticated,role:member.role},async()=>{
-        if (await admitRequest(req,res,store.db,limits,identity)) next();
+      await store.db.withTenantContext(authenticated.tenant,async()=>{
+        const {member}=await governance.resolve(authenticated.tenant,authenticated.user);
+        await session.run({...authenticated,role:member.role},async()=>{
+          if (await admitRequest(req,res,store.db,limits,identity)) next();
+        });
       });
     });
     app.get('/api/diagnostics',async (_req,res)=>{
@@ -119,11 +127,15 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
       res.json({database:store.db.metrics()});
     });
     app.use('/api/lifecycle',lifecycleRouter(store.db,identity));
-    app.get('/api/governance',async (req,res) => res.json((await governance.overview((await governance.managementIdentity(identity,req.query.tenant))))));
+    const withManagementIdentity=async<T>(req:Request,work:(managed:Identity)=>Promise<T>)=>{
+      const managed=await governance.managementIdentity(identity,req.query.tenant);
+      return store.db.withTenantContext(managed.tenant,()=>work(managed));
+    };
+    app.get('/api/governance',async (req,res) => res.json(await withManagementIdentity(req,managed=>governance.overview(managed))));
     app.post('/api/governance/institutions/:id',async (req,res) => res.json((await governance.saveOrganization(identity,req.params.id,req.body))));
     app.post('/api/governance/framework/:key',async (req,res) => res.json((await governance.assignFramework(identity,req.params.key,req.body))));
     app.post('/api/governance/domains/:id',async (req,res) => res.json((await governance.saveDomain(identity,req.params.id,req.body))));
-    app.post('/api/governance/members/:id',async (req,res) => res.json((await governance.saveMember((await governance.managementIdentity(identity,req.query.tenant)),req.params.id,req.body))));
+    app.post('/api/governance/members/:id',async (req,res) => res.json(await withManagementIdentity(req,managed=>governance.saveMember(managed,req.params.id,req.body))));
     app.post('/api/governance/assistants/:id',async (req,res) => res.status(201).json((await governance.saveAssistant(identity,req.params.id,req.body))));
     app.post('/api/governance/assistants/:id/activation',async (req,res) => res.json((await governance.activate(identity,req.params.id,req.body?.version))));
   }
@@ -157,7 +169,9 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
   app.post('/api/evaluations/run',async (req,res) => res.status(201).json(await lab.run(req.body)));
   app.get('/api/usage/report',async (req,res) => {
     (await catalog.requireAdmin(identity));
-    res.json((await usageReport(store,identity.tenant,req.query.dimension,req.query.since,{identity,pagination:pages.pagination,query:req.query})));
+    const reportDb=reportingDatabase ?? store.db;
+    res.json(await reportDb.withTenantContext(identity.tenant,()=>usageReport(store,identity.tenant,req.query.dimension,req.query.since,
+      {identity,pagination:pages.pagination,query:req.query},reportDb)));
   });
   app.post('/api/usage/reconcile',async(req,res)=>{
     (await catalog.requireAdmin(identity));

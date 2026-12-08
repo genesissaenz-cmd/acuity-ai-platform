@@ -32,15 +32,16 @@ export class Store {
   }
 
   async seed(tenant: string) {
-    return this.db.transaction(async()=>{
+    return this.db.withTenantContext(tenant,()=>this.db.transaction(async()=>{
     const tombstone=await this.db.prepare("SELECT 1 FROM institutions WHERE id=? AND CAST(json_extract(value,'$.offboarded') AS TEXT) IN ('true','1')").get(tenant);
     if (tombstone) return;
+    (await this.db.prepare("INSERT OR IGNORE INTO institutions(id,value) VALUES (?,?)").run(tenant,JSON.stringify({id:tenant,fixtureSeedPlaceholder:true})));
     const statement = this.db.prepare('INSERT OR IGNORE INTO knowledge VALUES (?, ?, ?, ?, ?)');
     (await statement.run(tenant, 'demo-policy', 'Enrollment messaging guidelines', 'Synthetic · Approved',
       'Example policy for this sandbox: verify all institutional claims, use consent-based outreach, and route drafts to a human reviewer before external use.'));
     (await statement.run(tenant, 'demo-territory', 'Northbridge territory profile', 'Synthetic · Approved',
       'Northbridge is fictional. In this sample scenario, a public library and a community association are potential information-session partners.'));
-    },{tenant});
+    },{tenant}));
   }
 
   async knowledge({ tenant }: Identity) {
@@ -207,12 +208,19 @@ export class Store {
   }
 
   async recover(startup=false) {
+    const tenants=await this.db.activeTenants();
+    let total=0;
+    for (const tenant of tenants) total+=await this.db.withTenantContext(tenant,()=>this.recoverTenant(startup,tenant));
+    return total;
+  }
+
+  private async recoverTenant(startup=false,tenant:string) {
     const now=(await this.databaseNow());
     const threshold=new Date(startup ? now+1 : now-120_000).toISOString();
     const rows = (await this.db.prepare(`SELECT tenant, actor, id FROM executions WHERE json_extract(payload, '$.status') IN ('queued','running')
-      AND COALESCE(json_extract(payload,'$.leaseUntil'), '') <= ? AND
+      AND tenant=? AND COALESCE(json_extract(payload,'$.leaseUntil'), '') <= ? AND
       (json_extract(payload,'$.leaseUntil') IS NOT NULL OR started < ?) ORDER BY tenant,actor,id LIMIT 100`)
-      .all(new Date(now).toISOString(),threshold));
+      .all(tenant,new Date(now).toISOString(),threshold));
     let recovered=0;
     for (const row of rows) await this.transaction(async()=>{
       const identity:Identity={tenant:String(row.tenant),user:String(row.actor),role:'admin'};

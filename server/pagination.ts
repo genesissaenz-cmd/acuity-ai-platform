@@ -55,6 +55,7 @@ export class Pagination {
 
   private open(value:unknown,scope:readonly string[]):Anchor {
     try {
+      // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- input is capped at MAX_TOKEN_LENGTH before the anchored character-class check.
       if (typeof value!=='string' || value.length>MAX_TOKEN_LENGTH || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error();
       const token=Buffer.from(value,'base64url');
       if (token.length<=nonceBytes+tagBytes || token.toString('base64url')!==value) throw new Error();

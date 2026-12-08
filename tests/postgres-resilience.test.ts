@@ -4,21 +4,29 @@ import {randomUUID} from 'node:crypto';
 import {monitorEventLoopDelay} from 'node:perf_hooks';
 import {Pool} from 'pg';
 import {PostgresDatabase} from '../server/db/postgres-database.ts';
+import {migratePostgres,setPostgresTenantContextSecret} from '../server/db/postgres.ts';
 import {createApp} from '../server/app.ts';
 import {Store} from '../server/store.ts';
 import {fixture} from '../server/provider.ts';
 import {loadSkills} from '../server/skills.ts';
+import {postgresRuntimeUrl} from './fixtures/postgres-runtime-url.ts';
 
 const base=process.env.ACUITY_LOCAL_POSTGRES_URL;
+const contextSecret='fixture-only tenant context signing secret for PostgreSQL tests';
 test('pooled HTTP remains responsive through delay, saturation and terminated connections',{skip:!base},async t=>{
   const schema='resilience_'+randomUUID().replaceAll('-','');
   const admin=new Pool({connectionString:base});
-  await admin.query('CREATE SCHEMA '+schema);
+  await admin.query('CREATE SCHEMA '+schema+' AUTHORIZATION acuity_db_owner');
   const url=new URL(base!);
   url.searchParams.set('options','-c search_path='+schema);
-  const db=await PostgresDatabase.open(url.href,{max:2,queued:1,acquireMs:150,statementMs:700,transactionMs:1000});
+  const migrationPool=new Pool({connectionString:url.href,max:1});
+  await migratePostgres(migrationPool);
+  await setPostgresTenantContextSecret(migrationPool,contextSecret);
+  await migrationPool.end();
+  const db=await PostgresDatabase.open(postgresRuntimeUrl(url),{max:2,queued:1,acquireMs:150,statementMs:700,transactionMs:1000,contextSecret});
   const store=new Store(db);
   await store.seed('demo-institution');
+  await admin.query("INSERT INTO "+schema+".institutions(id,value) VALUES ('fixture-alpha','{}'),('fixture-beta','{}') ON CONFLICT DO NOTHING");
   const app=createApp(store,loadSkills(),fixture);
   const server=app.listen(0,'127.0.0.1');
   await new Promise<void>(resolve=>server.once('listening',resolve));
@@ -50,11 +58,11 @@ test('pooled HTTP remains responsive through delay, saturation and terminated co
     await assert.rejects(db.prepare('SELECT 1').get());
   }).catch(()=>{});
   assert.ok(await db.prepare('SELECT 1 AS ready').get());
-  await db.transaction(async()=>{
-    for(let index=0;index<600;index++) await db.prepare('INSERT INTO conversations VALUES (?,?,?,?)')
-      .run(index%2?'fixture-alpha':'fixture-beta','operator','fixture-'+index,
+  for(const tenant of ['fixture-alpha','fixture-beta']) await db.withTenantContext(tenant,()=>db.transaction(async()=>{
+    for(let index=0;index<300;index++) await db.prepare('INSERT INTO conversations VALUES (?,?,?,?)')
+      .run(tenant,'operator','fixture-'+tenant+'-'+index,
         JSON.stringify({id:'fixture-'+index,title:'Synthetic load conversation',created:new Date().toISOString()}));
-  });
+  },{tenant}));
   const plan=await db.prepare("EXPLAIN (FORMAT JSON) SELECT id FROM conversations WHERE tenant=? AND actor=? ORDER BY sequence DESC LIMIT 50")
     .all('fixture-alpha','operator');
   t.diagnostic(JSON.stringify({queryPlan:plan}));
