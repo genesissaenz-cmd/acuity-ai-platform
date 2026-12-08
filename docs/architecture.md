@@ -38,6 +38,14 @@ Local SQLite serializes its single handle. PostgreSQL has bounded asynchronous p
 
 Hosted authentication, public ingress, database role separation/TLS, backup and restore, audit custody, shared limits, and provider egress remain external readiness gates. Fixture configuration must remain fail-closed. No live provider connection is authorized by configuration alone.
 
+## Replit compatibility boundary
+
+`server/index.ts` stays loopback-only, fixture-oriented and cannot start in production. Future hosting uses `server/hosted.ts`, which binds `0.0.0.0`, validates a selected development/staging/production target, exact public HTTPS origin, bounded proxy trust, target-specific database URLs, an exact external-host allowlist, and a provider-verified identity module. The Replit-managed database mode is allowed only inside a Replit deployment and does not use SSL because Replit documents current Helium as private to the app without SSL. External PostgreSQL requires `sslmode=verify-full`. Runtime and reporting stay separate; migration, backup and recovery credentials never enter normal app pools.
+
+Migration 009 remains the source of truth for PostgreSQL security state. Replit's documented publish migration does not copy functions, triggers or grants and supports roles only in a limited way, so hosted schema propagation cannot replace the explicit migration path. The read-only preflight, rollback-only disposable active probe, explicit migration command and post-migration verifier are documented in [Replit readiness](replit-readiness.md). No actual Replit role/bootstrap, runtime version, network, auth or restore validation has occurred.
+
+The future managed-AI interface is in `server/provider-transport.ts`; the supported capability contract is not a statement about Replit gateway behavior. Endpoint, exact hostname, model, credential reference, structured output, tool calls, streaming, cancellation, normalized error/retry and dated pricing fields are adapter inputs. Mock tests only run. Existing Acuity policy remains the authority for every tool call and cost reservation; live inference stays disabled.
+
 ## Extension rules
 
 - A new provider implements the neutral result/usage contract and declares capabilities; vendor transport and error handling stay inside its adapter.

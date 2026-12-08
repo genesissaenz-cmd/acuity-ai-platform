@@ -16,6 +16,14 @@ Develop locally in Codex using the existing toolkit. Replit is the intended firs
 
 See [hosting and migration decision](migrations/README.md) for current implementation and release gates.
 
+## Replit compatibility guardrails
+
+- Keep `npm start` loopback-only and fixture-only. The separate `npm run start:hosted` entry requires production configuration, a real provider-verified identity adapter, explicit database target, restricted runtime/reporting logins, valid tenant-context secrets, and verified migration-009 security state. It must not fall back to fixture administrator identity or live AI.
+- Never use Replit's automatic publish schema propagation as the only database migration path. Migration 009 requires functions, triggers, grants, role ownership and `pgcrypto`; verify these with `npm run postgres:preflight`, explicit `npm run migrate:postgres`, and `npm run postgres:verify` before a hosted app can be considered ready.
+- Keep external database destinations exact-host allowlisted and use `sslmode=verify-full`. Replit-managed Helium is a separately selected private app connection documented as non-TLS; do not generalize this exception to external databases.
+- Run write-capability probes only after explicit authorization against a dedicated disposable database using synthetic data. Keep `compat/replit-postgres` generic and independent from Acuity application code.
+- No Replit import, hosted project connection, deploy, service provisioning, paid AI call or expense is authorized by this configuration. Record documented platform support separately from local test evidence and actual hosted validation.
+
 The consolidated V1 local controls use synthetic server-selected identities. Identity claims from a request cannot grant organization, role, assistant, knowledge, tool or skill access. Keep the fixtures and managed deployment adapters separate. Validate behavior with local SQLite and isolated PostgreSQL tests where applicable. See [trust boundaries](docs/security.md).
 
 For the local release candidate, run browser acceptance on both SQLite and PostgreSQL before changing a shared repository or workflow. Treat the Framework deck as the source of the departmental registry and manager allocation. Keep engineering material out of the Knowledge Base.

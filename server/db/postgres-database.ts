@@ -3,12 +3,15 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { Pool, types, type PoolClient } from 'pg';
 import { DatabaseUnavailable, type Database, type Row, type TransactionOptions, type UsageAppend, type Value } from './database.ts';
 import { localPostgresUrl } from './local-url.ts';
+import { postgresConnectionUrl, type PostgresConnectionMode } from './connection-url.ts';
 import { postgresSql } from './postgres-sql.ts';
+import { verifyPostgresSecurity } from './postgres-verification.ts';
 
 type Lease={client:PoolClient;active:boolean};
 type PoolOptions={
   max?:number; queued?:number; acquireMs?:number; statementMs?:number; transactionMs?:number;
   contextSecret?:string;expectedRole?:'acuity_runtime'|'acuity_reporting';diagnostic?:(event:string)=>void;
+  connectionMode?:PostgresConnectionMode;
 };
 const JSON_TYPES={getTypeParser(oid:number,format?:'text'|'binary') {
   return oid===114 || oid===3802 ? (value:string)=>value : types.getTypeParser(oid,format);
@@ -26,15 +29,15 @@ export class PostgresDatabase implements Database {
   private outstanding=0;
   private rejected=0;
   private closing=false;
-  private constructor(connectionString:string,options:PoolOptions) {
+  private constructor(connectionString:string,options:PoolOptions,ssl?:false) {
     this.max=options.max ?? 6;
     this.queued=options.queued ?? 24;
     this.transactionMs=options.transactionMs ?? 8_000;
     this.contextSecret=options.contextSecret;
     this.expectedRole=options.expectedRole ?? 'acuity_runtime';
-    this.pool=new Pool({connectionString,max:this.max,connectionTimeoutMillis:options.acquireMs ?? 1_200,
+    this.pool=new Pool({connectionString,...(ssl===false?{ssl:false}:{}),max:this.max,connectionTimeoutMillis:options.acquireMs ?? 1_200,
       statement_timeout:options.statementMs ?? 2_000,lock_timeout:options.statementMs ?? 2_000,
-      idle_in_transaction_session_timeout:this.transactionMs,application_name:'acuity-fixture',
+      idle_in_transaction_session_timeout:this.transactionMs,application_name:'acuity-app',
       idleTimeoutMillis:15_000,maxLifetimeSeconds:300,types:JSON_TYPES});
     this.pool.on('error',()=>options.diagnostic?.('database_idle_connection_lost'));
   }
@@ -55,7 +58,9 @@ export class PostgresDatabase implements Database {
   }
   static async open(value:string|undefined,options:PoolOptions={}) {
     if (!options.contextSecret) throw new Error('PostgreSQL tenant context signing secret is required.');
-    const database=new PostgresDatabase(localPostgresUrl(value),options);
+    const mode=options.connectionMode ?? 'fixture';
+    const connection=mode==='fixture'?{connectionString:localPostgresUrl(value),ssl:false as const}:postgresConnectionUrl(value,mode);
+    const database=new PostgresDatabase(connection.connectionString,options,'ssl' in connection?false:undefined);
     try {
       const result=await database.withClient(client=>client.query(`SELECT current_user AS role, r.rolcanlogin, r.rolinherit, r.rolsuper,
         r.rolcreatedb, r.rolcreaterole, r.rolreplication, r.rolbypassrls,
@@ -191,6 +196,7 @@ export class PostgresDatabase implements Database {
     });
   }
   metrics() { return {active:this.pool.totalCount-this.pool.idleCount,idle:this.pool.idleCount,waiting:this.pool.waitingCount,rejected:this.rejected}; }
+  verifySecurity() { return verifyPostgresSecurity(this.pool,this.expectedRole); }
   async close() {
     if (this.closing) return;
     this.closing=true;

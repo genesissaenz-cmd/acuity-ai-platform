@@ -1,0 +1,11 @@
+language = "javascript"
+entrypoint = "package.json"
+modules = ["nodejs-24"]
+
+[[ports]]
+localPort = 4173
+externalPort = 80
+
+[deployment]
+build = "npm ci && npm run build"
+run = "npm run start:hosted"

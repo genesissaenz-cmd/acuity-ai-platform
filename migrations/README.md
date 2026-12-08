@@ -69,3 +69,9 @@ These actions require workspace access and explicit approval. None are performed
 7. Turn on operational monitoring, redacted logging, alerts, and recovery tests. Get release sign-off for the first controlled deployment, then verify health, authentication, billing safeguards and selective rollback.
 
 [Replit project import](https://docs.replit.com/pt/build/welcome)
+
+### Hosted verification commands
+
+Use the procedure in [Replit compatibility and hosted readiness](../docs/replit-readiness.md). `npm run postgres:preflight` is read-only; hosted targets require an explicit read-only opt-in and exact database host allowlist. The separate active test requires a rollback-only disposable database and explicit authorization. `npm run migrate:postgres` is a deliberate operator command, checks PG 16+, migration-role identity/attributes/membership and owner schema rights, serializes migrations with a transaction lock, and verifies migration history and tenant-context secret. It never runs at application startup. `npm run postgres:verify` uses migration, runtime and reporting connections to verify installed versions, pgcrypto, the context secret, runtime/reporting grants, forced RLS, security-definer functions and immutable ledger triggers. Backup and restore remain a separate provider test.
+
+`compat/replit-postgres` is a separate generic PostgreSQL probe without Acuity source or schema. Its read-only check reports database capabilities; its active check refuses targets without explicit opt-in and a database name identifying a disposable database. Do not use it against development, staging, production or shared databases.

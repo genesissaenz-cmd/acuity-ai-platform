@@ -1,6 +1,14 @@
 -- Run once by the dedicated database administrator before migration 009.
 -- This creates roles without passwords. Set login credentials through the host secret manager.
 DO $$ BEGIN
+  IF current_setting('server_version_num')::integer < 160000 THEN
+    RAISE EXCEPTION 'Acuity role bootstrap requires PostgreSQL 16 or later';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolcreaterole OR rolsuper)) THEN
+    RAISE EXCEPTION 'A dedicated database administrator with role provisioning rights is required';
+  END IF;
+END $$;
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='acuity_db_owner') THEN
     CREATE ROLE acuity_db_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
   END IF;

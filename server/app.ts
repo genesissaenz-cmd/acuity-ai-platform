@@ -75,22 +75,34 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
   const eventStreams=new Map<string,number>();
   let activeStreams=0;
   app.disable('x-powered-by');
+  app.set('trust proxy',Number(env.ACUITY_TRUSTED_PROXY_HOPS ?? 0));
   app.use(log.request);
   app.use((req,res,next) => {
     res.set({ 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-      'X-Frame-Options':'DENY' });
+      'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()' });
+    if (env.NODE_ENV==='production') res.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');
+    const configuredOrigin=env.ACUITY_PUBLIC_ORIGIN;
+    if (configuredOrigin) {
+      let publicOrigin:URL;
+      try { publicOrigin=new URL(configuredOrigin); } catch { res.status(503).json({error:'Hosted origin configuration is invalid.'}); return; }
+      if (req.get('host')!==publicOrigin.host) { res.status(403).json({error:'Use the approved application host.'}); return; }
+      if (env.NODE_ENV==='production' && !req.secure) { res.status(400).json({error:'HTTPS is required.'}); return; }
+    } else {
     // nosemgrep: security.semgrep.gitlab-nodejs.rules_lgpl_javascript_dos_rule-regex-dos -- fixed anchored hostname allowlist pattern; input is bounded by HTTP header limits.
-    if (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(req.headers.host ?? '')) {
+      if (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(req.headers.host ?? '')) {
       res.status(403).json({ error:'Use the local sandbox address.' }); return;
+      }
     }
     next();
   });
+  if (authentication?.middleware) app.use(authentication.middleware);
   const runJson = express.json({ limit:'12kb' });
   const studioJson = express.json({ limit:'96kb' });
   app.use('/api',(req,res,next) => {
     res.set('Cache-Control','no-store');
-    if (!['GET','HEAD'].includes(req.method) && (req.get('origin') !== 'http://'+req.get('host') || !req.is('application/json'))) {
+    const expectedOrigin=env.ACUITY_PUBLIC_ORIGIN ?? 'http://'+req.get('host');
+    if (!['GET','HEAD'].includes(req.method) && (req.get('origin') !== expectedOrigin || !req.is('application/json'))) {
       res.status(403).json({ error:'Use the sandbox origin and JSON for this request.' }); return;
     }
     (req.path === '/runs' ? runJson : studioJson)(req,res,error=>{

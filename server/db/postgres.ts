@@ -30,6 +30,8 @@ export async function migratePostgres(pool:Pool) {
     throw new Error('PostgreSQL migration versions must be present and unique.');
   }
   return pgTransaction(pool,async client => {
+    const version=await client.query<{version:number}>('SELECT current_setting(\'server_version_num\')::integer AS version');
+    if (Number(version.rows[0]?.version)<160000) throw new Error('Acuity PostgreSQL migrations require PostgreSQL 16 or later.');
     await client.query('SET ROLE acuity_db_owner');
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('acuity:schema-migrations',0))");
     await client.query(`CREATE TABLE IF NOT EXISTS acuity_schema_migrations (
