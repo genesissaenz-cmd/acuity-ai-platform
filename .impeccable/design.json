@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T00:00:00Z",
+  "title": "Design System: Acuity AI",
+  "extensions": {
+    "colorMeta": {
+      "obsidian": { "role": "background", "displayName": "Obsidian Navy" },
+      "midnight": { "role": "surface", "displayName": "Midnight Blue" },
+      "deep-blue": { "role": "depth", "displayName": "Deep Blue" },
+      "steel-blue": { "role": "structure", "displayName": "Steel Blue" },
+      "electric": { "role": "accent", "displayName": "Electric Blue" },
+      "action-blue": { "role": "action", "displayName": "Action Blue" },
+      "ice": { "role": "highlight", "displayName": "Ice Blue" },
+      "frost": { "role": "text-primary", "displayName": "Frost" },
+      "muted": { "role": "text-secondary", "displayName": "Muted Blue" },
+      "border": { "role": "divider", "displayName": "Border Blue" },
+      "success": { "role": "status-success", "displayName": "Soft Teal" },
+      "warning": { "role": "status-warning", "displayName": "Warm Sand" },
+      "danger": { "role": "status-danger", "displayName": "Soft Red" }
+    },
+    "shadows": [
+      { "name": "network-panel", "value": "0 16px 38px rgba(0,0,0,.13)", "purpose": "Subtle panel separation over the dark page." },
+      { "name": "command-dialog", "value": "0 26px 80px rgba(0,0,0,.73)", "purpose": "Separate the keyboard command dialog from its backdrop." }
+    ],
+    "motion": [
+      { "name": "control-transition", "value": "150–160ms ease", "purpose": "Quiet color and border feedback on controls." },
+      { "name": "network-ambient", "value": "requestAnimationFrame, approximately 30fps", "purpose": "Slow orbital movement; paused offscreen and under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "network-stack", "value": "900px" },
+      { "name": "sidebar-collapse", "value": "780px" },
+      { "name": "phone-layout", "value": "560px" },
+      { "name": "compact-controls", "value": "380px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action on dark command surfaces.",
+      "html": "<button class=\"primary\">New task</button>",
+      "css": ".primary{min-height:42px;padding:0 14px;border:1px solid #3d89c7;border-radius:7px;background:#2478b8;color:#f7fbff;font-size:12px;font-weight:650}.primary:hover:not(:disabled){background:#368fd1;border-color:#6db9f3}.primary:focus-visible{outline:2px solid #65b5ff;outline-offset:3px}"
+    },
+    {
+      "name": "Selected Domain",
+      "kind": "custom",
+      "description": "Domain node state in the intelligence network and directory.",
+      "html": "<button class=\"domain-node selected\" aria-pressed=\"true\">Marketing</button>",
+      "css": ".domain-node.selected{border-color:#65b5ff;background:#153d5f;color:#e2efff}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Acuity Intelligence OS",
+    "overview": "A midnight-blue institutional command surface centered on one governed intelligence network, with real domain capabilities, readable operational detail, and clear human oversight.",
+    "keyCharacteristics": ["Midnight surfaces", "Electric-blue focus", "Real capability data", "Restrained motion", "Accessible status text"],
+    "rules": [
+      { "name": "The Evidence Rule", "body": "Counts, availability and execution state come from authorized application data; decoration never implies a live capability.", "section": "colors" }
+    ],
+    "dos": ["Use the approved Acuity gears mark.", "Keep domain and capability data permission-aware.", "Honor reduced-motion preferences."],
+    "donts": ["Do not imply disconnected integrations or fixture adapters are live.", "Do not communicate execution state through color or motion alone."]
+  }
+}

@@ -83,7 +83,7 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
       {page==='members'&&<div className="section-pad"><label>Search memberships<input type="search" value={memberSearch}
         onChange={event=>{setMemberSearch(event.target.value);setEdit(null);}}/></label></div>}
       <div className="section-pad"><button className="primary" type="button" onClick={()=>{setEdit('');setCandidate(null);}}>New {page==='institutions'?'institution':page==='members'?'membership':'assistant'}</button></div>
-      <div className="scroll"><table><thead><tr><th>Name</th><th>Identifier</th><th>Status</th>{page==='assistants' && <th>Versions</th>}</tr></thead><tbody>
+      <div className={'scroll'+(page==='members'?' member-table':'')}><table><thead><tr><th>Name</th><th>Identifier</th><th>Status</th>{page==='assistants' && <th>Versions</th>}</tr></thead><tbody>
       {page==='institutions'&&data.organizations.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>setEdit(row.id)}>{row.name}</button></td><td>{row.id}</td><td>{row.active?'Active':'Inactive'}</td></tr>)}
       {page==='members'&&shownMembers.map(row=><tr key={row.user}><td><button className="task-link" onClick={()=>setEdit(row.user)}>{row.name}</button><small>{permissionsLabel(data,row.role)}</small></td><td>{row.user}</td><td>{row.status}</td></tr>)}
       {page==='assistants'&&data.profiles.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>{setEdit(row.id);setCandidate(null);}}>{row.versions.at(-1)?.name}</button></td><td>{row.id}</td><td>{row.active?'Active v'+row.active:'Inactive'}</td><td>{row.versions.length}</td></tr>)}

@@ -13,7 +13,11 @@ rejectExternalTestDatabaseConfiguration(process.env);
 const browserTitles=[
   'institution and assistant management are connected to Workspace execution',
   'workspace deletion requires a typed identifier and the institution can export approved data',
-  'all release modules at 1440px','all release modules at 820px','all release modules at 390px',
+  'all release modules at 1920px','all release modules at 1440px','all release modules at 1280px',
+  'all release modules at 820px','all release modules at 390px',
+  'domain network and directory navigate authorized assistants and skills',
+  'keyboard command search opens a skill and the network honors reduced motion',
+  'personal dashboard shows only returned authorized domains and capabilities',
   'desktop workflow from overview to persisted results and usage',
   'mobile navigation, keyboard focus, and API error feedback',
   'create, validate, test, activate, invoke, revise and roll back a governed skill',

@@ -7,13 +7,13 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   const errors: Error[] = [];
   page.on('pageerror', error => errors.push(error));
   await page.goto('/');
-  await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
+  await expect(page.getByRole('heading',{ name:'Institutional intelligence' })).toBeVisible();
   await expect(page.getByRole('heading',{name:'Recent executions'})).toBeVisible();
   const logo = await page.locator('.brand-mark img').boundingBox();
   expect(logo?.width).toBeLessThanOrEqual(38);
   expect(logo?.height).toBeLessThanOrEqual(38);
   if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-control-center.png'), fullPage:true });
-  await page.getByRole('button',{ name:/Territory Intelligence/ }).click();
+  await page.getByRole('button',{ name:'Open Territory Intelligence in Skills Studio' }).click();
   await expect(page.getByText('knowledge.lookup',{exact:true})).toBeVisible();
   await page.getByRole('link',{ name:'Knowledge Base' }).click();
   await page.getByRole('searchbox').fill('Northbridge');
@@ -34,7 +34,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await page.getByRole('button',{ name:'Use as follow-up context' }).click();
   await expect(page.getByText('Follow-up context attached')).toBeVisible();
   await page.getByRole('button',{ name:'Remove', exact:true }).click();
-  await page.getByRole('link',{ name:'Execution History' }).click();
+  await page.getByRole('link',{ name:'Execution History',exact:true }).click();
   await page.reload();
   await page.getByRole('button',{ name:/Research Northbridge/ }).click();
   await expect(page.getByRole('heading',{ name:'Execution details' })).toBeVisible();
@@ -48,7 +48,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
 test('mobile navigation, keyboard focus, and API error feedback', async ({ page }) => {
   await page.setViewportSize({ width:390, height:844 });
   await page.goto('/');
-  await expect(page.getByRole('heading',{ name:'Platform Overview' })).toBeVisible();
+  await expect(page.getByRole('heading',{ name:'Institutional intelligence' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-mobile.png'), fullPage:true });
   await page.keyboard.press('Tab');

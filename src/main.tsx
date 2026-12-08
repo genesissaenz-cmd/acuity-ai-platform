@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowDown, ArrowRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X, Building2, Users, Bot } from 'lucide-react';
+import { Activity, ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X, Building2, Users, Bot, Search, ChevronDown, Command } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
 import type { Run } from '../server/store.ts';
 import type { Conversation, Reference, tools, integrations } from '../server/catalog.ts';
@@ -12,12 +12,16 @@ import { EvaluationLab } from './evaluation.tsx';
 import { api, post, message, download } from './client.ts';
 import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
 import { ConfirmDeletion } from './lifecycle.tsx';
+import { CommandPalette, type CommandItem } from './command-palette.tsx';
+import { IntelligenceNetwork } from './intelligence-network.tsx';
 import './style.css';
 
 const pages = [
-  ['overview', 'Overview', LayoutGrid], ['marketing-workflows','Marketing Workflow',Target], ['institutions','Institutions',Building2], ['members','Users & Roles',Users], ['assistants','Assistants',Bot], ['domains', 'Domains', Network], ['knowledge', 'Knowledge Base', BookOpen],
-  ['tools', 'Tools & Integrations', Plug], ['providers', 'AI Providers', Settings2], ['history', 'Execution History', Activity],
-  ['usage', 'Usage & Costs', CircleDollarSign], ['evaluations', 'Evaluation Lab', FlaskConical], ['skills', 'Skills Studio', Layers3], ['workspace', 'AI Workspace', MessageSquare],
+  ['overview', 'Overview', LayoutGrid], ['workspace', 'AI Workspace', MessageSquare], ['marketing-workflows','Marketing Workflow',Target],
+  ['institutions','Institutions',Building2], ['members','Users & Roles',Users], ['assistants','Assistants',Bot], ['domains', 'Domains', Network],
+  ['knowledge', 'Knowledge Base', BookOpen], ['tools', 'Tools & Integrations', Plug], ['providers', 'AI Providers', Settings2],
+  ['history', 'Execution History', Activity], ['usage', 'Usage & Costs', CircleDollarSign], ['evaluations', 'Evaluation Lab', FlaskConical],
+  ['skills', 'Skills Studio', Layers3],
 ] as const;
 type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
@@ -92,6 +96,7 @@ function RunDetails({ run, follow, compact = false }: { run: Run; follow?: () =>
 function App() {
   const [page, setPage] = useState(getPage);
   const [menu, setMenu] = useState(false);
+  const [commandOpen,setCommandOpen]=useState(false);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
@@ -165,6 +170,15 @@ function App() {
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
   }, [menu]);
+  useEffect(()=>{
+    function shortcut(event:KeyboardEvent){
+      if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){
+        event.preventDefault();setCommandOpen(true);
+      }
+    }
+    window.addEventListener('keydown',shortcut);
+    return ()=>window.removeEventListener('keydown',shortcut);
+  },[]);
   const adminOnly=['skills','providers','evaluations','institutions','members','assistants'];
   const admin=data?.settings.role==='admin';
   const canOpen=!data || admin || (!adminOnly.includes(page) && !(page==='marketing-workflows' && data.settings.role!=='marketer'));
@@ -293,6 +307,12 @@ function App() {
 
   function openRun(run: Run) { setCurrent(run); location.hash = 'history'; }
   function openSkill(name: string) { setActiveSkill(name); location.hash = 'skills'; }
+  function useDashboardSkill(skill:CatalogSkill,assistant?:string){
+    setSelection(skill.name+'@'+skill.metadata.version);setAssistantId(assistant??'');setTask('');setError('');location.hash='workspace';
+  }
+  function useDashboardAssistant(assistant:{id:string}){
+    setAssistantId(assistant.id);setSelection('auto');setTask('');setError('');location.hash='workspace';
+  }
   const mode = data?.settings.mode === 'openai' ? 'OpenAI enabled' : 'Fixture mode';
   const metered = data?.runs.flatMap(run => run.usage.map(item => ({ item,run }))) ?? [];
   const totals = metered.map(entry => entry.item);
@@ -309,43 +329,51 @@ function App() {
     usage:'Review model-reported token counts and estimated processing costs.',
 
   };
+  const visiblePages=pages.filter(([key]) => admin || (!adminOnly.includes(key) && (key!=='marketing-workflows'||data?.settings.role==='marketer')));
+  const commandItems:CommandItem[]=[
+    ...visiblePages.map(([key,label])=>({id:'page:'+key,label,description:intro[key as Page]??'Open the '+label+' module.',group:'Module',keywords:[key],run:()=>{location.hash=key;}})),
+    ...(data?.assistants??[]).map(assistant=>({id:'assistant:'+assistant.id,label:assistant.name,description:`${assistant.domain} assistant · v${assistant.version}`,group:'Assistant',keywords:[assistant.domain],run:()=>useDashboardAssistant(assistant)})),
+    ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skill',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)}))
+  ];
   return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <aside className={'sidebar ' + (menu ? 'open' : '')} aria-label="Sidebar">
       <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>{admin ? 'Control Center' : 'Personal Workspace'}</small></span></a>
       <nav aria-label="Primary navigation">
         <p className="nav-label">{admin?'CONTROL CENTER':'WORKSPACE'}</p>
-        {pages.filter(([key]) => admin || (!adminOnly.includes(key) && (key!=='marketing-workflows'||data?.settings.role==='marketer'))).map(([key,label,Icon]) => <div key={key}>
-          {key === 'skills' && <p className="nav-label">DEVELOPMENT</p>}{key==='workspace' && admin && <p className="nav-label">PERSONAL</p>}
+        {visiblePages.map(([key,label,Icon]) => <div key={key}>
+          {({overview:'Workspace',institutions:'Institution',knowledge:'Resources',history:'Operations',skills:'Capabilities'} as Partial<Record<Page,string>>)[key]
+            && <p className="nav-label">{({overview:'Workspace',institutions:'Institution',knowledge:'Resources',history:'Operations',skills:'Capabilities'} as Partial<Record<Page,string>>)[key]}</p>}
           <a className={page === key ? 'selected' : ''} aria-current={page === key ? 'page' : undefined} href={'#'+key} title={collapsed ? label : undefined} aria-label={label}><Icon size={18}/><span className="nav-label">{label}</span></a>
         </div>)}
       </nav>
       <div className="sidebar-bottom"><div className="avatar">DO</div><div className="nav-label"><strong>{data?.organization ?? 'Demo Organization'}</strong><small>Local operator</small></div></div>
     </aside>
     <div className="surface">
-      <header className="topbar"><div className="crumb"><button className="icon-button menu-toggle" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} type="button" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button><button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} type="button" onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}</button><span>Control Center</span><ChevronRight size={14}/><strong>{title}</strong></div><span className="environment"><i/> Fixture mode</span></header>
+      <header className="topbar"><div className="crumb"><button className="icon-button menu-toggle" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} type="button" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button><button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} type="button" onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}</button><span className="crumb-institution">{data?.organization??'Personal workspace'}</span><ChevronRight size={14}/><strong>{title}</strong></div>
+        <div className="topbar-actions">
+          <button className="command-trigger" type="button" onClick={()=>setCommandOpen(true)} aria-label="Search Acuity"><Search size={16}/><span>Search Acuity</span><kbd><Command size={12}/> K</kbd></button>
+          <a className="topbar-activity" href="#history" aria-label={`${data?.runs.filter(run=>run.status==='queued'||run.status==='running').length??0} active executions. Open execution history`}>
+            <Activity size={17}/>{Boolean(data?.runs.some(run=>run.status==='queued'||run.status==='running'))&&<i/>}
+          </a>
+          {admin&&<a className="topbar-settings" href="#providers" aria-label="Open settings"><Settings2 size={17}/><span>Settings</span></a>}
+          <details className="profile-menu"><summary aria-label="Account controls"><span className="profile-avatar">LO</span><span className="profile-copy"><strong>Local operator</strong><small>{data?.settings.role??'Account'}</small></span><ChevronDown size={14}/></summary>
+            <div className="profile-popover"><strong>{data?.organization??'Personal workspace'}</strong><small>Fixture identity · {data?.settings.role??'loading'}</small>
+              {admin&&<a href="#institutions">Institution settings <ArrowUpRight size={13}/></a>}
+            </div>
+          </details>
+          <span className="environment" role="status" aria-label="Fixture mode" title="Fixture mode"><i/> Fixture mode</span>
+        </div>
+      </header>
       <main id="main" tabIndex={-1}>
       {loadError && <p className="error" role="alert">{loadError} <button type="button" onClick={load}>Retry</button></p>}
       {!data && !loadError && <p role="status">Loading sandbox…</p>}
       {data && canOpen && <>
-        <div className="page-head"><div><h1>{page === 'overview' ? 'Platform Overview' : title}</h1><p>{page === 'overview' ? 'Monitor your local AI runtime, marketing skills, and task activity.' : intro[page]}</p></div>
-          {page === 'overview' && <a className="primary" href="#workspace"><Plus size={18}/> New task</a>}
-        </div>
-        {page === 'overview' && <>
-          <section className="runtime-strip"><div><strong>Sandbox runtime</strong><p>Local fixtures · Marketing and enrollment</p></div><a className="text-link" href="#providers">Provider readiness <ArrowRight size={15}/></a></section>
-          <div className="metrics">
-            <Metric icon={<Layers3 size={18}/>} label="Registered skills" value={String(data.skills.length)} note="Marketing & enrollment"/>
-            <Metric icon={<Activity size={18}/>} label="Executions" value={String(data.runs.length)} note="Up to 100 recent tasks"/>
-            <Metric icon={<BookOpen size={18}/>} label="Knowledge sources" value={String(data.knowledge.length)} note="Approved synthetic references"/>
-            <Metric icon={<CircleDollarSign size={18}/>} label="Estimated model cost" value={money(estimate)} note="Recent provider usage"/>
-          </div>
-          <div className="overview-grid">
-            <Panel title="Recent executions" action={<a className="text-link" href="#history">View history <ArrowRight size={15}/></a>}><RunList runs={data.runs.slice(0,4)} open={openRun}/></Panel>
-            <Panel title="Available skills" action={<a className="text-link" href="#skills">Open Skills Studio <ArrowRight size={15}/></a>}>
-              {data.skills.map(skill => <button key={skill.name} className="skill-row" type="button" onClick={() => openSkill(skill.name)}><SkillIcon name={skill.name}/><span><strong>{skill.metadata.title}</strong><small>{skill.metadata.domain} · v{skill.metadata.version}</small></span><ChevronRight size={16}/></button>)}
-            </Panel>
-          </div>
-        </>}
+        {page!=='overview'&&<div className="page-head"><div><h1>{title}</h1><p>{intro[page]}</p></div></div>}
+        {page==='overview'&&<IntelligenceNetwork role={data.settings.role} organization={data.organization} domains={data.domains} skills={data.skills}
+          assistants={data.assistants??[]} runs={data.runs} integrations={data.integrations} onOpenSkill={skill=>openSkill(skill.name)}
+          onUseSkill={useDashboardSkill} onUseAssistant={useDashboardAssistant} onOpenRun={openRun} onRefresh={load}
+          onManageDomains={()=>{location.hash='domains';}}/>}
         {page === 'workspace' && <div className="workspace-grid conversation-layout">
           <div className="stack conversation-sidebar">
             <Panel title="Conversations" action={<button className="icon-button" type="button" aria-label="New conversation" disabled={busy}
@@ -361,7 +389,7 @@ function App() {
               {conversations.items?.length===0 && !editingConversation && <p className="section-pad muted">{conversationSearch?'No conversations match your search.':'Your first task starts a conversation.'}</p>}
               <CollectionNavigation {...conversations}/>
             </Panel>
-            <Panel title="Example tasks">{examples.map(example => <button type="button" key={example} className="example" onClick={() => { setTask(example); document.getElementById('task')?.focus(); }}>{example}<ArrowRight size={16}/></button>)}</Panel>
+            <Panel title="Example tasks"><div className="workspace-examples">{examples.map(example => <button type="button" key={example} className="example" onClick={() => { setTask(example); document.getElementById('task')?.focus(); }}>{example}<ArrowRight size={16}/></button>)}</div></Panel>
             {!conversationId && data.runs.some(run => !run.conversationId) && <Panel title="Earlier workspace tasks">
               {data.runs.filter(run => !run.conversationId).map(run => <button type="button" key={run.id} className="example" onClick={() => openRun(run)}>{run.task}<ChevronRight size={15}/></button>)}
             </Panel>}
@@ -451,11 +479,12 @@ function App() {
           <Metric icon={<Activity size={18}/>} label="Output tokens" value={totals.reduce((sum,item) => sum+item.output,0).toLocaleString()} note="Provider reported"/>
           <Metric icon={<CircleDollarSign size={18}/>} label="Estimated model cost" value={money(estimate)} note="Up to 100 recent executions"/>
           </div><Panel title="Usage ledger">{totals.length ? <div className="scroll"><table><thead><tr><th>Execution</th><th>Provider model</th><th>Input</th><th>Output</th><th>Cached</th><th>Rate date</th><th>Estimate</th></tr></thead><tbody>{metered.map(({item,run},index) => <tr key={run.id+'-'+index}><td><button className="task-link" type="button" onClick={() => openRun(run)}>{run.id.slice(0,8)}</button><small>{run.mode} · {run.tenant ?? 'Local'}</small></td><td>{item.model}</td><td>{item.input}</td><td>{item.output}</td><td>{item.cached ?? '—'}</td><td>{item.rateDate}</td><td>{money(item.estimate)}</td></tr>)}</tbody></table></div> : <p className="section-pad muted">No provider usage recorded. Fixture executions make no billable calls.</p>}<p className="section-pad muted">Estimates use configured model rates. Provider billing and external tool charges are unavailable in this sandbox.</p></Panel>{data.settings.role==='admin' && <UsageReport/>}</div>}
-        <footer><span>Acuity AI Sandbox</span><span><i/> {mode}</span></footer>
+        {page!=='overview'&&<footer><span>Acuity AI · {data.organization??'Personal workspace'}</span><span><i/> {mode}</span></footer>}
       </>}
       {!canOpen && <p className="error" role="alert">This page requires an authorized role.</p>}
       </main>
     </div>
+    <CommandPalette open={commandOpen} items={commandItems} onClose={()=>setCommandOpen(false)}/>
   </div>;
 }
 
