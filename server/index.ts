@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createApp, demoIdentity } from './app.ts';
-import { fixtureConfig } from './config.ts';
+import { fixtureConfig, postgresUsagePseudonymSecret } from './config.ts';
 import { PostgresDatabase } from './db/postgres-database.ts';
 import { stdoutDiagnostics, telemetry } from './observability.ts';
 import { fixture } from './provider.ts';
@@ -13,6 +13,7 @@ const log=telemetry(stdoutDiagnostics);
 process.umask(0o077);
 const backend=process.env.ACUITY_STORAGE ?? 'sqlite';
 if (backend!=='sqlite' && backend!=='postgres') throw new Error('Choose sqlite or postgres storage.');
+if (backend==='postgres') postgresUsagePseudonymSecret(process.env.ACUITY_USAGE_PSEUDONYM_SECRET);
 let store:Store;
 if (backend==='postgres') {
   store=new Store(await PostgresDatabase.open(process.env.DATABASE_URL,{

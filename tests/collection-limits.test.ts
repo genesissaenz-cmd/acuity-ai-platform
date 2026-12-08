@@ -135,6 +135,27 @@ test('bounded reference, run, evaluation, audit, members, and usage pages retain
   assert.equal((await foreign.get(reportPath+'&cursor='+encodeURIComponent(report.nextCursor))).status,400);
 });
 
+test('usage aggregation includes executions beyond the former 10000-row ceiling',async t=>{
+  const {store}=await storage(t);
+  await store.seed(demoIdentity.tenant);
+  const owner=await server(t,store,demoIdentity);
+  const started=new Date().toISOString();
+  const statement=store.db.prepare('INSERT INTO executions(tenant,actor,id,started,payload) VALUES(?,?,?,?,?)');
+  await store.db.transaction(async()=>{
+    for(let index=0;index<10_005;index++) {
+      const id='usage-cap-'+index;
+      await statement.run(demoIdentity.tenant,demoIdentity.user,id,started,JSON.stringify({id,status:'completed',mode:'fixture',
+        reservation:0,usage:[],skills:[],invoked:[],tools:[],sources:[],sections:[],started,duration:0}));
+    }
+  },{tenant:demoIdentity.tenant});
+  const response=await owner.get('/api/usage/report?dimension=user&since='+started.slice(0,10)+'&limit=1');
+  assert.equal(response.status,200);
+  const report=await response.json();
+  assert.equal(report.scanned,10_005);
+  assert.equal(report.groups[0].executions,10_005);
+  assert.equal(report.capped,false);
+});
+
 test('write capacity is shared across sessions, endpoints, and actors in the same tenant',async t=>{
   const {store}=await storage(t);
   const env={ACUITY_LIMIT_WRITE_ACTOR_PER_MINUTE:'2',ACUITY_LIMIT_WRITE_TENANT_PER_MINUTE:'3'};

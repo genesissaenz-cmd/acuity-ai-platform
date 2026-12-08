@@ -1,8 +1,10 @@
 import type { Skill } from './skills.ts';
+import { createHash } from 'node:crypto';
 
 export type Source = { id: string; title: string; kind: string; body: string; version?:number; origin?:'knowledge.lookup'|'synthetic.lookup' };
 export type Section = { heading: string; body: string; sourceIds: string[] };
-export type Usage = { model: string; input: number; output: number; estimate: number; rateDate: string; cached?:number };
+export type Usage = { model: string; input: number; output: number; estimate: number; rateDate: string; rateCardId?:string;
+  inputRateMicrosPerMTok?:number;outputRateMicrosPerMTok?:number;cached?:number };
 export type Result = { section: Section | null; usage: Usage | null; retries?:number };
 import type { Attachment } from './attachments.ts';
 export type Context = { task: string; skill: Skill; sources: Source[]; prior: Section[]; history: string; assistant?:string; attachments?:Attachment[]; signal?:AbortSignal };
@@ -149,6 +151,9 @@ export function createProvider(env = process.env, request?: typeof fetch): Provi
   const inputRate=Number(env.ACUITY_INPUT_USD_PER_MTOK ?? (model==='gpt-5.4-mini' ? '0.75' : ''));
   const outputRate=Number(env.ACUITY_OUTPUT_USD_PER_MTOK ?? (model==='gpt-5.4-mini' ? '4.5' : ''));
   const rateDate=env.ACUITY_RATE_DATE ?? '2026-12-04';
+  const inputRateMicrosPerMTok=Math.round(inputRate*1_000_000);
+  const outputRateMicrosPerMTok=Math.round(outputRate*1_000_000);
+  const rateCardId='sha256:'+createHash('sha256').update(JSON.stringify({provider:'openai',model,inputRateMicrosPerMTok,outputRateMicrosPerMTok,rateDate})).digest('hex');
   const dailyCap=Number(env.ACUITY_DAILY_USD);
   const effectiveDate=new Date(rateDate+'T00:00:00.000Z');
   const maxInputTokens=MAX_REQUEST_BYTES+2048;
@@ -211,9 +216,11 @@ export function createProvider(env = process.env, request?: typeof fetch): Provi
       const inputTokens=counts?.input_tokens;
       const outputTokens=counts?.output_tokens;
       const cached=object(counts?.input_tokens_details)?.cached_tokens;
-      const usage:Usage|null=count(inputTokens,maxInputTokens) && count(outputTokens,MAX_OUTPUT_TOKENS)
+      const validUsage=count(inputTokens,maxInputTokens) && count(outputTokens,MAX_OUTPUT_TOKENS);
+      const estimateMicros=validUsage ? Math.round((inputTokens*inputRateMicrosPerMTok+outputTokens*outputRateMicrosPerMTok)/1_000_000) : 0;
+      const usage:Usage|null=validUsage
         ? {model,input:inputTokens,output:outputTokens,cached:count(cached,inputTokens)?cached:undefined,
-          estimate:(inputTokens*inputRate+outputTokens*outputRate)/1_000_000,rateDate} : null;
+          estimate:estimateMicros/1_000_000,rateDate,rateCardId,inputRateMicrosPerMTok,outputRateMicrosPerMTok} : null;
       return {section:resultSection(payload,skill,sources,key),usage,retries};
     }
   };

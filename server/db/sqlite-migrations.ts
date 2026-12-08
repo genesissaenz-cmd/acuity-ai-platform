@@ -51,7 +51,34 @@ const migrations = [
     );
   ` },
   lifecycleMigration,
-  collectionLimitsMigration
+  collectionLimitsMigration,
+  { version:6, sql:`
+    CREATE TABLE IF NOT EXISTS usage_rate_cards (
+      id TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, effective_date TEXT NOT NULL,
+      input_rate_micros_per_mtok INTEGER NOT NULL CHECK(input_rate_micros_per_mtok>=0),
+      output_rate_micros_per_mtok INTEGER NOT NULL CHECK(output_rate_micros_per_mtok>=0), created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS usage_ledger (
+      tenant TEXT NOT NULL, subject_hash TEXT NOT NULL, execution TEXT NOT NULL, event_key TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('reservation','usage','release','correction','provider-reported')),
+      amount_micros INTEGER NOT NULL, currency TEXT NOT NULL CHECK(currency='USD'), model TEXT NOT NULL, rate_card_id TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL CHECK(input_tokens>=0), output_tokens INTEGER NOT NULL CHECK(output_tokens>=0),
+      cached_tokens INTEGER NOT NULL CHECK(cached_tokens>=0), rate_date TEXT NOT NULL, occurred_at TEXT NOT NULL,
+      reason TEXT CHECK(reason IS NULL OR reason IN ('delayed_usage','provider_retry','unknown_usage_resolution')),
+      PRIMARY KEY(tenant,execution,event_key)
+    );
+    CREATE INDEX IF NOT EXISTS usage_ledger_tenant_time ON usage_ledger(tenant,occurred_at,execution);
+    CREATE INDEX IF NOT EXISTS usage_ledger_subject_time ON usage_ledger(tenant,subject_hash,occurred_at,execution);
+    CREATE UNIQUE INDEX IF NOT EXISTS usage_ledger_provider_event ON usage_ledger(tenant,event_key) WHERE kind='provider-reported';
+    CREATE TRIGGER IF NOT EXISTS usage_ledger_no_update BEFORE UPDATE ON usage_ledger
+      BEGIN SELECT RAISE(ABORT,'usage_ledger is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS usage_ledger_no_delete BEFORE DELETE ON usage_ledger
+      BEGIN SELECT RAISE(ABORT,'usage_ledger is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS usage_rate_cards_no_update BEFORE UPDATE ON usage_rate_cards
+      BEGIN SELECT RAISE(ABORT,'usage_rate_cards are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS usage_rate_cards_no_delete BEFORE DELETE ON usage_rate_cards
+      BEGIN SELECT RAISE(ABORT,'usage_rate_cards are immutable'); END;
+  ` }
 ];
 
 export function migrateSqlite(db:DatabaseSync) {

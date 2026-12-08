@@ -13,7 +13,7 @@ export class SqliteDatabase implements Database {
   private closing=false;
   constructor(path:string) {
     this.handle=new DatabaseSync(path);
-    this.handle.exec('PRAGMA busy_timeout=500; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
+    this.handle.exec('PRAGMA busy_timeout=500; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON;');
     migrateSqlite(this.handle);
   }
   private async withHandle<T>(operation:()=>T|Promise<T>):Promise<T> {

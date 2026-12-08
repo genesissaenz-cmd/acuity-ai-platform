@@ -21,7 +21,7 @@ npm run postgres:fixtures -- transfer-fixtures /path/to/synthetic.sqlite
 
 The server tests use unique temporary schemas and require permission to create them. The test suite reports a skip without the local URL. Keep synthetic snapshots outside Git. Production data imports require a reviewed source, schema and tenant mapping, row counts and restore rehearsal.
 
-The HTTP adapter uses one PostgreSQL connection per server process through a bounded worker bridge. This keeps transaction behavior shared with SQLite. Network latency blocks that process's current request while its database statement finishes. Measure throughput under hosted latency and move to asynchronous pooled repositories before higher-volume hosting. Do not mix legacy isolated repository admissions and HTTP admissions in the same running deployment. The fixture entry point rejects production mode and non-loopback database hosts.
+The HTTP adapter uses asynchronous PostgreSQL pooling with bounded acquisition, queue, statement, transaction and shutdown behavior. Transaction work stays on one client. SQLite preserves the same service contract through its serialized asynchronous adapter. The local entry point rejects production mode and non-loopback database hosts. Hosted pool sizing and failure behavior still require validation against the selected managed database and connection budget.
 
 ## Replit handoff checklist
 

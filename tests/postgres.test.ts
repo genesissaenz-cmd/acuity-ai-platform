@@ -8,6 +8,9 @@ import { Pool } from 'pg';
 import { localPostgresUrl } from '../server/db/local-url.ts';
 import { migratePostgres, PostgresExecutionRepository } from '../server/db/postgres.ts';
 import { transferSqliteFixtures } from '../server/db/postgres-transfer.ts';
+import { PostgresDatabase } from '../server/db/postgres-database.ts';
+import { Pagination } from '../server/pagination.ts';
+import { usageReport } from '../server/usage-report.ts';
 import { Store, type Identity, type Run } from '../server/store.ts';
 
 const connectionString = process.env.ACUITY_LOCAL_POSTGRES_URL ? localPostgresUrl(process.env.ACUITY_LOCAL_POSTGRES_URL) : undefined;
@@ -35,7 +38,7 @@ async function postgres(t:TestContext) {
 test('PostgreSQL versions, concurrent migration, tenant foreign keys and rollback',{skip},async t => {
   const pool = await postgres(t);
   const updates = await Promise.all([migratePostgres(pool),migratePostgres(pool)]);
-  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5,6,7]);
+  assert.deepEqual(updates.flat().sort((a,b) => a-b),[1,2,3,4,5,6,7,8]);
   assert.deepEqual(await migratePostgres(pool),[]);
   await pool.query("INSERT INTO institutions VALUES ('a','{}'), ('b','{}')");
   await pool.query("INSERT INTO institution_members VALUES ('a','member','{}'), ('b','member','{}')");
@@ -43,6 +46,46 @@ test('PostgreSQL versions, concurrent migration, tenant foreign keys and rollbac
   await assert.rejects(pool.query("INSERT INTO assistant_profiles VALUES ('missing','assistant','{}')"),{code:'23503'});
   await pool.query("INSERT INTO evaluation_scenarios VALUES ('a','scenario','{}')");
   await assert.rejects(pool.query("INSERT INTO evaluation_results (tenant,id,scenario,value) VALUES ('b','result','scenario','{}')"),{code:'23503'});
+  const stamp=new Date().toISOString();
+  await pool.query("INSERT INTO executions(tenant,actor,id,started,payload) VALUES ('a','member','metered',$1,'{}')",[stamp]);
+  await pool.query(`INSERT INTO usage_ledger(tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,
+    input_tokens,output_tokens,cached_tokens,rate_date,occurred_at) VALUES ('a',$1,'metered','usage:0','usage',4,'USD','fixture','rate-v1',1,2,0,'2026-12-07',$2)`,['a'.repeat(64),stamp]);
+  await assert.rejects(pool.query("UPDATE usage_ledger SET amount_micros=0 WHERE execution='metered'"));
+  await assert.rejects(pool.query("DELETE FROM usage_ledger WHERE execution='metered'"));
+  await assert.rejects(pool.query('TRUNCATE usage_ledger'));
+  assert.equal((await pool.query("SELECT SUM(amount_micros) AS amount FROM usage_ledger WHERE tenant='a'")).rows[0].amount,'4');
+});
+
+test('PostgreSQL store appends metering idempotently and reports ledger balances',{skip},async t=>{
+  const schema='acuity_ledger_'+randomUUID().replaceAll('-','');
+  const admin=new Pool({connectionString,max:1});
+  await admin.query('CREATE SCHEMA '+schema);
+  const scoped=new URL(connectionString!);
+  scoped.searchParams.set('options','-c search_path='+schema);
+  const database=await PostgresDatabase.open(scoped.href);
+  t.after(async()=>{await database.close();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();});
+  const store=new Store(database);
+  const identity={...first,tenant:'metering-fixture',user:'metering-person'};
+  const started=new Date().toISOString();
+  const run=sample(identity,'metered-run',{mode:'openai',provider:'mock-fixture',reservation:.02,started,conversationId:undefined,
+    leaseOwner:'test-worker',leaseUntil:new Date(Date.now()+60_000).toISOString()});
+  assert.equal(await store.reserve(identity,run,1),true);
+  run.status='running';
+  run.usage=[{model:'mock-model',input:10,output:5,estimate:.002,rateDate:started.slice(0,10),rateCardId:'sha256:synthetic-rate-v1',
+    inputRateMicrosPerMTok:100_000,outputRateMicrosPerMTok:200_000}];
+  assert.equal(await store.update(identity,run),true);
+  run.status='completed';
+  run.reservation=.002;
+  assert.equal(await store.update(identity,run),true);
+  const report=await usageReport(store,identity.tenant,'model',started.slice(0,10),
+    {identity,pagination:new Pagination('p'.repeat(32)),query:{}});
+  assert.equal(report.groups[0]?.estimated,.002);
+  assert.equal(report.groups[0]?.reserved,0);
+  assert.equal(Number((await database.prepare('SELECT COUNT(*) AS total FROM usage_ledger WHERE tenant=? AND execution=?')
+    .get(identity.tenant,run.id))?.total),3);
+  assert.equal(Number((await database.prepare('SELECT input_rate_micros_per_mtok FROM usage_rate_cards WHERE id=?')
+    .get('sha256:synthetic-rate-v1'))?.input_rate_micros_per_mtok),100_000);
+  await assert.rejects(database.prepare('UPDATE usage_rate_cards SET input_rate_micros_per_mtok=0 WHERE id=?').run('sha256:synthetic-rate-v1'),/append-only/);
 });
 
 test('PostgreSQL admission serializes reservations, handles duplicates, and scopes history',{skip},async t => {
@@ -81,9 +124,14 @@ test('SQLite fixture transfer preserves historical records, rejects repeats, and
   const source = new Store(path);
   const historical = sample(first,'historical',{status:'completed',sections:[{heading:'Synthetic result',body:'Test only',sourceIds:['demo-policy']}]});
   (await source.seed(first.tenant));
+  await source.db.prepare('INSERT INTO usage_rate_cards VALUES(?,?,?,?,?,?,?)')
+    .run('sha256:fixture-rate','fixture','synthetic-model','2026-12-07',100,200,historical.started);
   (await source.db.prepare('INSERT INTO conversations VALUES (?,?,?,?)')
     .run(first.tenant,first.user,'conversation',JSON.stringify({id:'conversation',title:'Synthetic plan'})));
   assert.equal((await source.reserve(first,historical,0)),true);
+  await source.db.prepare(`INSERT INTO usage_ledger(tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,
+    input_tokens,output_tokens,cached_tokens,rate_date,occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(first.tenant,'a'.repeat(64),historical.id,'fixture-reservation','reservation',100,'USD','fixture','unavailable',0,0,0,'2026-12-07',historical.started);
   (await source.db.prepare('INSERT INTO studio_audit VALUES (?,?)').run(first.tenant,'{"action":"fixture.created"}'));
   (await source.db.prepare('INSERT INTO evaluation_results VALUES (?,?,?,?)').run(first.tenant,'result','scenario','{"status":"pass"}'));
   await assert.rejects(transferSqliteFixtures(path,pool),{code:'23503'});
@@ -92,9 +140,12 @@ test('SQLite fixture transfer preserves historical records, rejects repeats, and
   (await source.db.close());
   const counts = await transferSqliteFixtures(path,pool);
   assert.equal(counts.executions,1);
+  assert.equal(counts.usage_ledger,1);
+  assert.equal(counts.usage_rate_cards,1);
   assert.equal(counts.knowledge,2);
   assert.equal(counts.evaluation_results,1);
   assert.deepEqual(await new PostgresExecutionRepository(pool).get(first,'historical'),historical);
+  assert.equal((await pool.query("SELECT subject_hash FROM usage_ledger WHERE tenant='fixture-alpha' AND execution='historical'")).rows[0].subject_hash,'a'.repeat(64));
   await assert.rejects(transferSqliteFixtures(path,pool),/empty target/);
 });
 

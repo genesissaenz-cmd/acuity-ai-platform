@@ -15,3 +15,8 @@ export function fixtureConfig(env:NodeJS.ProcessEnv) {
   if (host !== '127.0.0.1' && host !== 'localhost') throw new Error('The fixture server requires a loopback host.');
   return { host,port:portNumber(env.PORT,4173),databasePath:env.ACUITY_DB || fileURLToPath(new URL('../data/sandbox.sqlite',import.meta.url)) };
 }
+
+export function postgresUsagePseudonymSecret(raw:string|undefined) {
+  if (!raw || Buffer.byteLength(raw)<32) throw new Error('PostgreSQL fixture storage requires a stable usage pseudonym secret of at least 32 bytes.');
+  return raw;
+}

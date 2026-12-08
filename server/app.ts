@@ -159,6 +159,12 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
     (await catalog.requireAdmin(identity));
     res.json((await usageReport(store,identity.tenant,req.query.dimension,req.query.since,{identity,pagination:pages.pagination,query:req.query})));
   });
+  app.post('/api/usage/reconcile',async(req,res)=>{
+    (await catalog.requireAdmin(identity));
+    if (provider.mode!=='fixture' || req.body?.source!=='synthetic-fixture') throw new CatalogError(403,'Only synthetic fixture usage can be reconciled locally.');
+    const {source:_source,...record}=req.body;
+    res.status(201).json(await store.reconcileSyntheticUsage(identity,record));
+  });
   app.get('/api/providers',async (_req,res) => {
     (await catalog.requireAdmin(identity));
     res.json({ name:'OpenAI', model:env.ACUITY_MODEL || 'gpt-5.4-mini', credentialsPresent:Boolean(env.OPENAI_API_KEY),

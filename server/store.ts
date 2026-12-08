@@ -1,4 +1,5 @@
 import { SqliteDatabase } from './db/sqlite.ts';
+import { UsageLedger } from './usage-ledger.ts';
 import type { Database, TransactionOptions } from './db/database.ts';
 import { CatalogError } from './catalog.ts';
 import type { Assistant } from './governance.ts';
@@ -23,9 +24,11 @@ export type Run = {
 
 export class Store {
   db: Database;
+  private readonly usageLedger:UsageLedger;
 
-  constructor(path: string | Database) {
+  constructor(path: string | Database,usagePseudonymSecret=process.env.ACUITY_USAGE_PSEUDONYM_SECRET ?? 'fixture-only-usage-pseudonym-v1') {
     this.db=typeof path==='string' ? new SqliteDatabase(path) : path;
+    this.usageLedger=new UsageLedger(this.db,usagePseudonymSecret);
   }
 
   async seed(tenant: string) {
@@ -102,6 +105,8 @@ export class Store {
       }
       if (run.leaseOwner && !run.leaseUntil) run.leaseUntil=new Date((await this.databaseNow())+LEASE_MS).toISOString();
       (await this.db.prepare('INSERT INTO executions VALUES (?, ?, ?, ?, ?)').run(tenant, user, run.id, run.started, JSON.stringify(run)));
+      if (run.mode==='openai' && run.reservation>0) await this.usageLedger.append({tenant,actor:user,execution:run.id,eventKey:'reservation',kind:'reservation',
+        amountMicros:Math.ceil(run.reservation*1_000_000),currency:'USD',model:run.provider ?? 'unreported',rateCardId:'unavailable',input:0,output:0,cached:0,rateDate:run.started.slice(0,10),occurredAt:run.started});
       await afterInsert?.();
       return true;
     },{tenant});
@@ -146,9 +151,33 @@ export class Store {
   }
 
   private async persist({tenant,user}:Identity,run:Run) {
+    const prior=await this.get({tenant,user,role:'admin'},run.id);
     (await this.db.prepare('UPDATE executions SET payload=? WHERE tenant=? AND actor=? AND id=?')
       .run(JSON.stringify(run),tenant,user,run.id));
+    if (!prior) return;
+    const retryReservation=(run.retryReservation ?? 0)-(prior.retryReservation ?? 0);
+    if (retryReservation>0) await this.usageLedger.append({tenant,actor:user,execution:run.id,
+      eventKey:'retry-reservation:'+Math.round((run.retryReservation ?? 0)*1_000_000),kind:'reservation',
+      amountMicros:Math.ceil(retryReservation*1_000_000),currency:'USD',model:run.provider ?? 'unreported',rateCardId:'unavailable',
+      input:0,output:0,cached:0,rateDate:run.started.slice(0,10),occurredAt:new Date().toISOString()});
+    const previousKeys=new Set(prior.usage.map((usage,index)=>`${index}:${usage.model}:${usage.input}:${usage.output}:${usage.cached ?? 0}:${usage.rateDate}`));
+    for (const [index,usage] of run.usage.entries()) {
+      const eventKey=`usage:${index}:${usage.model}:${usage.input}:${usage.output}:${usage.cached ?? 0}:${usage.rateDate}:${usage.rateCardId ?? 'unavailable'}`;
+      if (previousKeys.has(`${index}:${usage.model}:${usage.input}:${usage.output}:${usage.cached ?? 0}:${usage.rateDate}`)) continue;
+      const amountMicros=Math.round(usage.estimate*1_000_000);
+      if (!Number.isSafeInteger(amountMicros) || amountMicros<0) throw new Error('Invalid usage amount.');
+      await this.usageLedger.append({tenant,actor:user,execution:run.id,eventKey,kind:'usage',amountMicros,currency:'USD',model:usage.model,
+        input:usage.input,output:usage.output,cached:usage.cached ?? 0,rateDate:usage.rateDate,rateCardId:usage.rateCardId ?? 'unavailable',occurredAt:new Date().toISOString(),
+        inputRateMicrosPerMTok:usage.inputRateMicrosPerMTok,outputRateMicrosPerMTok:usage.outputRateMicrosPerMTok});
+    }
+    if (run.status==='completed' && ['queued','running'].includes(prior.status)) {
+      const reserved=Math.max(0,Math.ceil((prior.reservation+(prior.retryReservation ?? 0))*1_000_000));
+      if (reserved>0) await this.usageLedger.append({tenant,actor:user,execution:run.id,eventKey:'release:final',kind:'release',amountMicros:-reserved,
+        currency:'USD',model:run.provider ?? 'unreported',rateCardId:'unavailable',input:0,output:0,cached:0,rateDate:run.started.slice(0,10),occurredAt:new Date().toISOString()});
+    }
   }
+
+  reconcileSyntheticUsage(identity:Identity,record:unknown) { return this.usageLedger.reconcileSynthetic(identity,record); }
 
   async update(identity:Identity,run:Run,authorize?:()=>Promise<unknown>) {
     return this.db.transaction(async ()=>{

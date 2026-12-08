@@ -177,6 +177,13 @@ test('offboarding requires current tenant administrator, removes live data, pres
   const foreign=await start(t,store,admin,otherTenant);
   const {id}=await owner.conversation('Obsolete tenant fixture');
   const untouched=await foreign.conversation('Other tenant workspace');
+  const execution='metering-'+id;
+  const now=new Date().toISOString();
+  await store.db.prepare('INSERT INTO executions(tenant,actor,id,started,payload) VALUES(?,?,?,?,?)')
+    .run(baseTenant,admin,execution,now,JSON.stringify({id:execution,status:'completed',mode:'openai',reservation:0,usage:[]}));
+  await store.db.prepare(`INSERT INTO usage_ledger(tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,
+    input_tokens,output_tokens,cached_tokens,rate_date,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(baseTenant,'a'.repeat(64),execution,'usage:0','usage',1,'USD','synthetic-model','synthetic-rate-card',1,1,0,'2026-12-07',now);
   await owner.payload(owner.post(api+'/export',{confirmation:baseTenant,collection:'members'}));
   assert.equal((await peer.post(api+'/offboard',{confirmation:baseTenant})).status,403);
   assert.equal((await owner.post(api+'/offboard',{confirmation:otherTenant})).status,400);
@@ -184,6 +191,9 @@ test('offboarding requires current tenant administrator, removes live data, pres
   assert.equal((await owner.get('/api/bootstrap')).status,403);
   assert.equal((await foreign.get('/api/conversations/'+untouched.id)).status,200);
   assert.equal((await store.db.prepare('SELECT 1 FROM conversations WHERE tenant=? AND id=?').get(baseTenant,id)),undefined);
+  const retained=await store.db.prepare('SELECT subject_hash FROM usage_ledger WHERE tenant=? AND execution=?').get(baseTenant,execution);
+  assert.equal(retained?.subject_hash,'a'.repeat(64));
+  assert.equal((await store.db.prepare('SELECT 1 FROM executions WHERE tenant=? AND id=?').get(baseTenant,execution)),undefined);
   const logs=await store.db.prepare('SELECT value FROM studio_audit WHERE tenant=?').all(baseTenant);
   assert.match(JSON.stringify(logs),/privacy\.tenant\.offboard/);
   assert.doesNotMatch(JSON.stringify(logs),/local-operator|Obsolete tenant fixture/);

@@ -128,7 +128,7 @@ export async function admitRequest(req:Request,res:Response,db:Database,limits:R
   const mutation=!['GET','HEAD','OPTIONS'].includes(req.method);
   let cost=1;
   const path=req.path.toLowerCase();
-  if (path.startsWith('/usage/report') || path.startsWith('/lifecycle/') || (mutation && path.startsWith('/evaluations/run'))) cost=5;
+  if (path.startsWith('/usage/report') || path.startsWith('/usage/reconcile') || path.startsWith('/lifecycle/') || (mutation && path.startsWith('/evaluations/run'))) cost=5;
   else if (mutation && (path.startsWith('/studio/import') || path.startsWith('/runs'))) cost=3;
   const reject=(retryAfter:number)=>{
     res.set('Retry-After',String(retryAfter));

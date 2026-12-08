@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -89,6 +90,9 @@ test('OpenAI adapter isolates the server key, records returned usage, and filter
   assert.equal(run.status, 'completed');
   assert.deepEqual(run.sections[0].sourceIds, ['demo-policy']);
   assert.equal(run.usage[0].estimate, 0.000975);
+  assert.equal(run.usage[0].inputRateMicrosPerMTok,750_000);
+  assert.equal(run.usage[0].outputRateMicrosPerMTok,4_500_000);
+  assert.match(run.usage[0].rateCardId ?? '',/^sha256:[a-f0-9]{64}$/);
   assert.doesNotMatch(await (await api.get('/api/bootstrap')).text(), new RegExp(sentinel));
 });
 test('records sanitized provider failures and retains a conservative budget reservation', async t => {
@@ -101,7 +105,34 @@ test('records sanitized provider failures and retains a conservative budget rese
   const run: Run = await response.json();
   assert.equal(run.status, 'failed');
   assert.equal(run.reservation, 0.02);
+  const ledger=await store.db.prepare('SELECT kind,amount_micros FROM usage_ledger WHERE tenant=? AND execution=?').all(demoIdentity.tenant,run.id);
+  assert.deepEqual(ledger.map(item=>[item.kind,Number(item.amount_micros)]),[['reservation',20_000]]);
   assert.doesNotMatch(JSON.stringify(run), /sensitive provider failure/);
+  const reconciler=await serve(t,store,fixture);
+  const reconciliation={source:'synthetic-fixture',execution:run.id,eventId:'mock-invoice-row-1',model:'test',amountMicros:5000,
+    input:20,output:10,cached:0,rateDate:run.started.slice(0,10),reason:'delayed_usage'};
+  assert.equal((await reconciler.postTo('/api/usage/reconcile',{source:'synthetic-fixture',execution:run.id,reason:5})).status,400);
+  assert.equal((await reconciler.postTo('/api/usage/reconcile',{...reconciliation,eventId:undefined})).status,400);
+  const first=await (await reconciler.postTo('/api/usage/reconcile',reconciliation)).json() as {duplicate:boolean;reservationReleasedMicros:number};
+  assert.equal(first.duplicate,false);
+  assert.equal(first.reservationReleasedMicros,20_000);
+  const duplicates=await Promise.all([1,2].map(()=>reconciler.postTo('/api/usage/reconcile',reconciliation).then(response=>response.json()))) as {duplicate:boolean}[];
+  assert.ok(duplicates.every(result=>result.duplicate));
+  assert.equal((await reconciler.postTo('/api/usage/reconcile',{...reconciliation,amountMicros:9000})).status,409);
+  const otherExecution=randomUUID();
+  await store.db.prepare('INSERT INTO executions(tenant,actor,id,started,payload) VALUES(?,?,?,?,?)')
+    .run(demoIdentity.tenant,demoIdentity.user,otherExecution,run.started,JSON.stringify({id:otherExecution,status:'completed',mode:'fixture',reservation:0,usage:[]}));
+  assert.equal((await reconciler.postTo('/api/usage/reconcile',{...reconciliation,execution:otherExecution})).status,409);
+  const viewer=await serve(t,store,fixture,{...demoIdentity,user:'read-only',role:'viewer'});
+  assert.equal((await viewer.postTo('/api/usage/reconcile',reconciliation)).status,403);
+  const otherTenant=await serve(t,store,fixture,{...demoIdentity,tenant:'other-tenant'});
+  assert.equal((await otherTenant.postTo('/api/usage/reconcile',reconciliation)).status,404);
+  const report=await (await reconciler.get('/api/usage/report?dimension=model&since='+run.started.slice(0,10))).json();
+  assert.equal(report.groups.find((item:{label:string})=>item.label==='test')?.providerReported,.005);
+  assert.equal(report.groups.find((item:{label:string})=>item.label==='test')?.reserved,0);
+  assert.equal((await store.db.prepare("SELECT reason FROM usage_ledger WHERE tenant=? AND execution=? AND kind='provider-reported'")
+    .get(demoIdentity.tenant,run.id))?.reason,'delayed_usage');
+  assert.match(JSON.stringify(await store.db.prepare('SELECT value FROM studio_audit WHERE tenant=?').all(demoIdentity.tenant)),/usage\.reconciled/);
   assert.equal((await api.post({ task:'Draft an email again', selection:'auto' })).status, 429);
 });
 test('concurrent executions reserve budget before any provider work completes', async t => {
@@ -459,17 +490,19 @@ test('SQLite migration adopts legacy records and is recorded once across reopen'
   assert.equal(result.conversation.title,'Previous local conversation');
   const reopened = new Store(path);
   try {
-    assert.equal((await reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get())?.total,5);
+    assert.equal((await reopened.db.prepare('SELECT count(*) AS total FROM acuity_schema_migrations').get())?.total,6);
     assert.equal((await reopened.db.prepare('SELECT count(*) AS total FROM conversations').get())?.total,1);
   } finally { (await reopened.db.close()); }
 });
 
 test('environment configuration remains fail-closed and custom endpoints use only the mock transport', async () => {
-  const { fixtureConfig } = await import('../server/config.ts');
+  const { fixtureConfig,postgresUsagePseudonymSecret } = await import('../server/config.ts');
   assert.equal(fixtureConfig({ PORT:'5032',ACUITY_HOST:'localhost' }).port,5032);
   assert.throws(() => fixtureConfig({ PORT:'65536' }),/TCP port/);
   assert.throws(() => fixtureConfig({ ACUITY_HOST:'0.0.0.0' }),/loopback/);
   assert.throws(() => fixtureConfig({ NODE_ENV:'production' }),/authentication integration/);
+  assert.throws(()=>postgresUsagePseudonymSecret(undefined),/32 bytes/);
+  assert.equal(postgresUsagePseudonymSecret('synthetic-secret-material-32-bytes'),'synthetic-secret-material-32-bytes');
   const env = { ACUITY_MODE:'openai', OPENAI_API_KEY:'test-sentinel', ACUITY_DAILY_USD:'1',
     ACUITY_PROVIDER_ENDPOINT:'https://gateway.example.invalid/responses' };
   const mock = createProvider(env,async url => {
@@ -537,7 +570,8 @@ test('usage in execution history stays inside the tenant and actor boundary', as
   const issuer = { ...demoIdentity,user:'metered-operator' };
   const provider:Provider = { ...fixture,mode:'openai',reservation:0.01,dailyCap:1,async run(context) {
     const result = await fixture.run(context);
-    return { ...result,usage:{model:'mock-private-model',input:20,output:12,estimate:0.001,rateDate:'2026-12-04'} };
+    return { ...result,usage:{model:'mock-private-model',input:20,output:12,estimate:0.001,rateDate:'2026-12-04',
+      rateCardId:'sha256:mock-card-v1',inputRateMicrosPerMTok:750_000,outputRateMicrosPerMTok:4_500_000} };
   }};
   const owner = await serve(t,store,provider,issuer);
   const peer = await serve(t,store,fixture,{...issuer,user:'peer-admin'});
@@ -546,6 +580,31 @@ test('usage in execution history stays inside the tenant and actor boundary', as
   assert.equal(response.status,201);
   const record:Run = await response.json();
   assert.equal(record.usage[0]?.model,'mock-private-model');
+  const ledger=await store.db.prepare('SELECT tenant,kind,event_key,amount_micros,rate_card_id,subject_hash FROM usage_ledger WHERE tenant=? AND execution=? ORDER BY event_key')
+    .all(issuer.tenant,record.id);
+  assert.equal(ledger.filter(row=>row.kind==='reservation').length,1);
+  assert.equal(ledger.filter(row=>row.kind==='usage').length,1);
+  assert.equal(ledger.filter(row=>row.kind==='release').length,1);
+  assert.equal(Number(ledger.find(row=>row.kind==='usage')?.amount_micros),1000);
+  assert.equal(ledger.reduce((sum,row)=>sum+Number(row.amount_micros),0),1000);
+  assert.equal(ledger.find(row=>row.kind==='usage')?.rate_card_id,'sha256:mock-card-v1');
+  const card=await store.db.prepare('SELECT model,input_rate_micros_per_mtok,output_rate_micros_per_mtok FROM usage_rate_cards WHERE id=?')
+    .get('sha256:mock-card-v1');
+  assert.equal(card?.model,'mock-private-model');
+  assert.equal(Number(card?.input_rate_micros_per_mtok),750_000);
+  assert.equal(Number(card?.output_rate_micros_per_mtok),4_500_000);
+  await assert.rejects(store.db.prepare('UPDATE usage_rate_cards SET output_rate_micros_per_mtok=0 WHERE id=?').run('sha256:mock-card-v1'),/immutable/);
+  assert.notEqual(ledger[0]?.subject_hash,issuer.user);
+  assert.equal(String(ledger[0]?.subject_hash).length,64);
+  await assert.rejects(store.db.prepare('UPDATE usage_ledger SET amount_micros=0 WHERE tenant=? AND execution=?').run(issuer.tenant,record.id),/append-only/);
+  await assert.rejects(store.db.prepare('DELETE FROM usage_ledger WHERE tenant=? AND execution=?').run(issuer.tenant,record.id),/append-only/);
+  await assert.rejects(store.db.prepare(`INSERT OR REPLACE INTO usage_ledger
+    (tenant,subject_hash,execution,event_key,kind,amount_micros,currency,model,rate_card_id,input_tokens,output_tokens,cached_tokens,rate_date,occurred_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ledger[0]?.tenant,'a'.repeat(64),record.id,String(ledger[0]?.event_key),'usage',0,'USD','fixture','fixture',0,0,0,'2026-12-04',new Date().toISOString()),/append-only/);
+  const report=await (await owner.get('/api/usage/report?dimension=model&since=2026-12-04')).json();
+  assert.equal(report.groups.find((item:{label:string})=>item.label==='mock-private-model')?.estimated,0.001);
+  assert.equal(report.groups.find((item:{label:string})=>item.label==='mock-private-model')?.reserved,0);
+  assert.match(report.accounting,/neither is an invoice or charge/);
   for (const reader of [peer,foreign]) {
     assert.equal((await reader.get('/api/runs/'+record.id)).status,404);
     assert.doesNotMatch(await (await reader.get('/api/bootstrap')).text(),/mock-private-model/);

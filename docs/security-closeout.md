@@ -1,5 +1,7 @@
 # Security closeout and infrastructure hardening
 
+This is the historical closeout record for commit `2ffa8e3`. Its “Remaining limitations by severity” section reflects that earlier state; the current status of pagination, sustained performance and accounting is superseded by [commercial architecture assurance](commercial-architecture-assurance.md).
+
 Baseline commit is `04a34e5`. This increment preserves the local fixture-only entry point and the React, Vite, Express and TypeScript stack. The original audit remains the historical evidence record. This report records the changes and limitations of the closeout increment.
 
 ## PostgreSQL architecture

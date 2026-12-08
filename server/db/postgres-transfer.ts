@@ -9,6 +9,8 @@ const tables = [
   { name:'assistant_profiles',columns:['tenant','id','value'] },
   { name:'marketing_workflows',columns:['tenant','id','revision','value'] },
   { name:'executions',columns:['tenant','actor','id','started','payload'] },
+  { name:'usage_rate_cards',columns:['id','provider','model','effective_date','input_rate_micros_per_mtok','output_rate_micros_per_mtok','created_at'] },
+  { name:'usage_ledger',columns:['tenant','subject_hash','execution','event_key','kind','amount_micros','currency','model','rate_card_id','input_tokens','output_tokens','cached_tokens','rate_date','occurred_at','reason'] },
   { name:'execution_cancellations',columns:['tenant','actor','id'] },
   { name:'knowledge',columns:['tenant','id','title','kind','body'] },
   { name:'studio_skills',columns:['tenant','id','value'] },
