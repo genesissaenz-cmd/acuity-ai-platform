@@ -13,7 +13,7 @@ export async function inspectPostgres(pool:Pool,mode:PostgresConnectionMode,pool
     const info=await client.query<{version:string;version_num:number;role:string;super:boolean;create_role:boolean;create_db:boolean;login:boolean;inherit:boolean;bypass:boolean;schema:string;schema_owner:string|null;owns_schema:boolean;schema_create:boolean;owner_schema_create:boolean;ssl:boolean;pgcrypto:boolean;pgcrypto_available:boolean;role_names:string[];owner_set:boolean;backup_bypass:boolean}> (`
       SELECT current_setting('server_version') AS version,current_setting('server_version_num')::integer AS version_num,
         r.rolname AS role,r.rolsuper AS super,r.rolcreaterole AS create_role,r.rolcreatedb AS create_db,r.rolcanlogin AS login,
-        r.rolinherit AS inherit,r.rolbypassrls AS bypass, current_schema() AS schema,
+        r.rolinherit AS inherit,r.rolbypassrls AS bypass, COALESCE(current_schema(),'public') AS schema,
         (SELECT rolname FROM pg_roles WHERE oid=n.nspowner) AS schema_owner,
         n.nspowner=(SELECT oid FROM pg_roles WHERE rolname='acuity_db_owner') AS owns_schema,
         has_schema_privilege(r.oid,n.oid,'CREATE') AS schema_create,
@@ -21,10 +21,10 @@ export async function inspectPostgres(pool:Pool,mode:PostgresConnectionMode,pool
         COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false) AS ssl,
         EXISTS(SELECT 1 FROM pg_extension WHERE extname='pgcrypto') AS pgcrypto,
         EXISTS(SELECT 1 FROM pg_available_extensions WHERE name='pgcrypto') AS pgcrypto_available,
-        ARRAY(SELECT rolname FROM pg_roles WHERE rolname LIKE 'acuity_%' ORDER BY rolname) AS role_names,
+        array_to_json(ARRAY(SELECT rolname FROM pg_roles WHERE rolname LIKE 'acuity_%' ORDER BY rolname)) AS role_names,
         pg_has_role(r.oid,'acuity_db_owner','SET') AS owner_set,
         EXISTS(SELECT 1 FROM pg_roles WHERE rolname='acuity_backup' AND rolbypassrls AND rolcanlogin) AS backup_bypass
-      FROM pg_roles r LEFT JOIN pg_namespace n ON n.nspname=current_schema() WHERE r.oid=(SELECT oid FROM pg_roles WHERE rolname=current_user)`);
+      FROM pg_roles r LEFT JOIN pg_namespace n ON n.nspname=COALESCE(current_schema(),'public') WHERE r.oid=(SELECT oid FROM pg_roles WHERE rolname=current_user)`);
     const row=info.rows[0];
     if (!row) throw new Error('Database role inspection did not return a current role.');
     const roles=new Set(row.role_names);

@@ -29,13 +29,10 @@ const reporting=pool(reportingConnection,'acuity-read-only-reporting-verify');
 try {
   const begin=await migration.query('BEGIN READ ONLY');
   void begin;
-  const version=(await migration.query<{role:string;version:number;count:number;min:number;max:number;pgcrypto:boolean}>(`
+  const version=(await migration.query<{role:string;version:number;pgcrypto:boolean}>(`
     SELECT current_user AS role,current_setting('server_version_num')::integer AS version,
-      (SELECT count(*)::integer FROM acuity_schema_migrations) AS count,
-      (SELECT min(version)::integer FROM acuity_schema_migrations) AS min,
-      (SELECT max(version)::integer FROM acuity_schema_migrations) AS max,
       EXISTS(SELECT 1 FROM pg_extension WHERE extname='pgcrypto') AS pgcrypto`)).rows[0];
-  if(version.role!=='acuity_migrator'||version.version<160000||version.count!==9||version.min!==1||version.max!==9||!version.pgcrypto) {
+  if(version.role!=='acuity_migrator'||version.version<160000||!version.pgcrypto) {
     throw new Error('Migration history, PostgreSQL version, or pgcrypto verification failed.');
   }
   const roles=(await migration.query<{rolname:string;rolcanlogin:boolean;rolsuper:boolean;rolcreatedb:boolean;rolcreaterole:boolean;rolbypassrls:boolean}>(`
@@ -51,6 +48,10 @@ try {
     throw new Error('Only the dedicated backup role may have BYPASSRLS.');
   }
   await migration.query('SET LOCAL ROLE acuity_db_owner');
+  const history=(await migration.query<{count:number;min:number;max:number}>(`
+    SELECT count(*)::integer AS count,min(version)::integer AS min,max(version)::integer AS max
+    FROM acuity_schema_migrations`)).rows[0];
+  if(history.count!==9||history.min!==1||history.max!==9) throw new Error('Migration history verification failed.');
   const contextSecret=(await migration.query("SELECT EXISTS(SELECT 1 FROM acuity_private.tenant_context_secret WHERE singleton) AS configured")).rows[0]?.configured;
   if(!contextSecret) throw new Error('PostgreSQL tenant-context secret is not configured.');
   await migration.query('ROLLBACK');

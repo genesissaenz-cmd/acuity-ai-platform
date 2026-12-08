@@ -33,7 +33,15 @@ try {
   }
   const applied=await migratePostgres(pool);
   await setPostgresTenantContextSecret(pool,secret);
-  const versions=(await pool.query<{version:number}>('SELECT version FROM acuity_schema_migrations ORDER BY version')).rows.map(row=>Number(row.version));
-  if(versions.length!==9||versions.some((version,index)=>version!==index+1)) throw new Error('Post-migration version verification failed.');
-  console.log(JSON.stringify({target:target??'local fixture',appliedMigrations:applied,verifiedMigrationCount:versions.length,tenantContextSecretConfigured:true}));
+  await pool.query('BEGIN READ ONLY');
+  try {
+    await pool.query('SET LOCAL ROLE acuity_db_owner');
+    const versions=(await pool.query<{version:number}>('SELECT version FROM acuity_schema_migrations ORDER BY version')).rows.map(row=>Number(row.version));
+    if(versions.length!==9||versions.some((version,index)=>version!==index+1)) throw new Error('Post-migration version verification failed.');
+    await pool.query('ROLLBACK');
+    console.log(JSON.stringify({target:target??'local fixture',appliedMigrations:applied,verifiedMigrationCount:versions.length,tenantContextSecretConfigured:true}));
+  } catch(error) {
+    await pool.query('ROLLBACK').catch(()=>{});
+    throw error;
+  }
 } finally { await pool.end(); }
