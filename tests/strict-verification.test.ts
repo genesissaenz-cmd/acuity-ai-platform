@@ -12,5 +12,9 @@ test('strict TAP reporting rejects skipped mandatory database tests',()=>{
 });
 
 test('strict browser reporting rejects a suite with skipped scenarios',()=>{
-  assert.throws(()=>assertCompleteBrowser('browser checks','12 passed\n1 skipped'),/without skips/);
+  assert.throws(()=>assertCompleteBrowser('browser checks','12 passed\n1 skipped',12),/without skips/);
+});
+
+test('strict browser reporting rejects an incomplete suite even without reported skips',()=>{
+  assert.throws(()=>assertCompleteBrowser('browser checks','1 passed',12),/all 12 mandatory tests/);
 });

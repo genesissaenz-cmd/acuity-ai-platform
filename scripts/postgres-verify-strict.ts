@@ -70,5 +70,5 @@ const browserEnv={...env,ACUITY_BROWSER_POSTGRES_URL:process.env.ACUITY_BROWSER_
   ACUITY_BROWSER_REPORTING_POSTGRES_URL:process.env.ACUITY_BROWSER_REPORTING_POSTGRES_URL};
 const browser=spawnSync('npm',['run','test:browser','--','--reporter=list'],{cwd:projectRoot,env:browserEnv,encoding:'utf8',maxBuffer:40*1024*1024,timeout:180_000});
 if(browser.error||browser.status!==0){process.stderr.write('\nPostgreSQL browser suite failed\n'+(browser.stdout??'').slice(-12000)+(browser.stderr??'').slice(-12000));throw browser.error??new Error(`PostgreSQL browser suite exited ${browser.status}.`);}
-const browserSummary=assertCompleteBrowser('PostgreSQL browser suite',browser.stdout);
+const browserSummary=assertCompleteBrowser('PostgreSQL browser suite',browser.stdout,12);
 process.stdout.write(`PostgreSQL browser suite: ${browserSummary.passed} passed; 0 skipped.\n`);
