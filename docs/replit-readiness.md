@@ -7,7 +7,7 @@ This is targeted preparation for the intended first hosted environment. It does 
 | Capability | Current evidence | Status |
 |---|---|---|
 | Import from private GitHub | Replit documents importing existing public or private GitHub repositories. No import was performed. | Documented; requires owner-approved source transfer and actual import validation |
-| Linux / Node | The repo declares Node `>=24.14 <25`, includes `.node-version`, and Replit config requests its `nodejs-24` module. Build and tests ran on macOS Node 24.14.0. | App code locally verified; Replit module availability and exact patch need actual project validation |
+| Linux / Node | The repo declares Node `>=24.14 <25`, includes `.node-version`, and Replit config requests `nodejs-24`. Replit's official module definition currently pins Node 24.22.3. Build and tests ran on macOS Node 24.14.0. | The current module pin meets the declared minimum; verify the actual installed runtime after import |
 | Build and package install | Lockfile, `npm ci`, TypeScript/Vite build scripts, and Replit build command are configured. | Locally verified after clean install; hosted build unverified |
 | HTTP ports and ingress | Hosted entry binds `0.0.0.0`, validates an exact HTTPS origin, sets explicit proxy hops and exposes one configured port. | Locally unit-tested; Replit ingress and TLS termination require hosted validation |
 | Replit-managed PostgreSQL | Replit documents Helium PostgreSQL 16, separate development and production databases, private app access, and no SSL for Helium. | Documented; Acuity roles, privileges, migrations, extension and application behavior require actual validation |
@@ -20,6 +20,16 @@ This is targeted preparation for the intended first hosted environment. It does 
 | Monitoring | Replit documents uptime, requests/status/duration, CPU/RAM and logs retained 30 days; uptime monitoring requires a paid plan. | Documented; available plan, alerts and controls require owner review |
 | Backup and restore | Replit documents production PITR enabled by default with a 7-day window (up to 28 days for some plans) and scheduled snapshots with plan-dependent retention. Restores replace live data; code rollback is separate. | Documented; selected policy and an isolated restore rehearsal are required |
 | Active Replit capability probe | A separate generic SQL/psql package contains only synthetic test objects and requires explicit authorization plus a database name identifying it as disposable. It was not uploaded or run. | Package prepared locally; actual Replit validation requires authorization |
+
+## Agent import compatibility follow-up
+
+The reported import screen's exact warning is not explained by public Replit documentation. The docs say General Agent works with any framework and GitHub imports automatically get General Agent. The warning is not evidence that React/Vite/Express/TypeScript is unsupported, and a repository-side cause cannot be confirmed without Replit's validator result.
+
+The repository did have a concrete Run configuration defect: `.replit` named `package.json` as its entrypoint and had no top-level development `run` command. Replit documents that an entrypoint is executed if no `run` command exists. The project now opens on its Vite `index.html` and has an explicit `start:replit:dev` workflow. That workflow requires a Replit workspace, uses only the development database target, enforces the assigned `*.replit.dev` origin, and starts the same hosted code path that requires a real authentication adapter plus verified restricted runtime/reporting PostgreSQL roles. It does not expose the local fixture administrator. Missing setup fails closed; preview will not become ready until the separate dev database is migrated and identity and role credentials are configured.
+
+The `.replit` port mapping remains internal 4173 to external 80, matching the server default. Its trusted proxy hop count is explicit. The package engine (`>=24.14 <25`), `.node-version` (`24.14.0`), lockfile and requested `nodejs-24` module agree. Replit's current official module definition pins Node 24.22.3, which meets the minimum; verify the actual installed version after import. Retry the import after the configuration changes are on the selected GitHub branch. If the warning persists, Replit's import diagnostics or support will be needed to identify the classifier result.
+
+Documentation reviewed: [General Agent](https://docs.replit.com/features/agent/general-agent), [GitHub/provider import](https://docs.replit.com/build/import-from-providers), [app configuration](https://docs.replit.com/features/project-setup/configuration), [ports](https://docs.replit.com/features/project-setup/ports), and Replit's [Node.js 24 module registration and pin](https://github.com/replit/nixmodules/blob/main/flake.nix#L83-L94).
 
 ## What migration 009 requires
 

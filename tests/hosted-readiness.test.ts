@@ -52,6 +52,24 @@ test('managed PostgreSQL config distinguishes all three environments and blocks 
   assert.throws(()=>hostedConfiguration(env({ACUITY_DATABASE_PROVIDER:'replit-managed',DATABASE_URL:undefined})),/inside a Replit/);
 });
 
+test('Replit workspace startup is explicitly isolated to its development database and assigned HTTPS origin',()=>{
+  const values=env({ACUITY_RUNTIME_MODE:'replit-development',ACUITY_DATABASE_TARGET:'development',ACUITY_DATABASE_PROVIDER:'replit-managed',
+    DATABASE_URL:'postgresql://acuity_runtime:synthetic@helium.internal.test:5432/acuity',
+    ACUITY_REPORTING_DATABASE_URL_DEVELOPMENT:'postgresql://acuity_reporting:synthetic@helium.internal.test:5432/acuity',
+    REPL_ID:'synthetic-repl-id',REPLIT_DEV_DOMAIN:'acuity-dev.replit.dev',ACUITY_PUBLIC_ORIGIN:undefined});
+  const config=hostedConfiguration(values);
+  assert.equal(config.runtimeMode,'replit-development');assert.equal(config.target,'development');
+  assert.equal(config.provider,'replit-managed');assert.equal(config.origin.origin,'https://acuity-dev.replit.dev');
+  for(const bad of [
+    {...values,REPL_ID:undefined},
+    {...values,REPLIT_DEV_DOMAIN:'attacker.example.test'},
+    {...values,ACUITY_DATABASE_TARGET:'production'},
+    {...values,ACUITY_DATABASE_PROVIDER:'external'},
+    {...values,ACUITY_PUBLIC_ORIGIN:'https://attacker.example.test'},
+    {...values,REPLIT_DEPLOYMENT:'1'},
+  ]) assert.throws(()=>hostedConfiguration(bad));
+});
+
 test('verified identity mapping rejects untrusted issuers, revoked sessions and inactive Acuity membership',async()=>{
   let state:{issuer:string;subject:string;active:boolean}|null={issuer:'https://id.example.test',subject:'opaque-subject',active:true};
   const seen:Array<{issuer:string;actor:string;tenant:string|null}>=[];

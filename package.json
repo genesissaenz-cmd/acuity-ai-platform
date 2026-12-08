@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "start:hosted": "node server/hosted.ts",
+    "start:replit:dev": "npm run build && node server/replit-development.ts",
     "test:browser": "playwright test",
     "test:postgres": "node scripts/postgres-verify-strict.ts --postgres-only",
     "test:postgres:strict": "node scripts/postgres-verify-strict.ts",

@@ -3,6 +3,7 @@
 - Preserve React, Vite, Express, TypeScript, and the existing SQLite/PostgreSQL adapters.
 - Do not run database migrations from application startup. Use the explicit migration command and verify the resulting schema and role grants.
 - Keep local fixture startup loopback-only. Hosted startup must use the separate `start:hosted` entry point and must fail closed without a real identity adapter and restricted PostgreSQL roles.
+- Replit workspace Run uses `start:replit:dev`, which builds and starts the hosted runtime against the isolated development database and the Replit editor origin. It requires a real identity adapter and verified restricted runtime/reporting roles; never switch it to the local fixture entry point to make Preview appear.
 - Do not enable fixture administrator authentication, live AI inference, external integrations, deployment, or infrastructure provisioning without separate owner authorization.
 - Keep every secret in the Replit Secrets tool and all non-sensitive values in project configuration. Never print connection strings or secrets.
 - Use synthetic records in development and test changes against a disposable PostgreSQL database before any hosted database.

@@ -1,6 +1,11 @@
 language = "javascript"
-entrypoint = "package.json"
+entrypoint = "index.html"
 modules = ["nodejs-24"]
+run = "npm run start:replit:dev"
+
+[env]
+NODE_ENV = "production"
+ACUITY_TRUSTED_PROXY_HOPS = "1"
 
 [[ports]]
 localPort = 4173
