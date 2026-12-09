@@ -1,6 +1,6 @@
 import { localPostgresUrl } from './local-url.ts';
 
-export type PostgresConnectionMode = 'fixture' | 'replit-managed' | 'external';
+export type PostgresConnectionMode = 'fixture' | 'replit-managed' | 'external' | 'render-internal';
 
 /** Keep local fixture URLs loopback-only. Hosted external URLs require certificate validation. */
 export function postgresConnectionUrl(value:string|undefined,mode:PostgresConnectionMode) {
@@ -16,6 +16,16 @@ export function postgresConnectionUrl(value:string|undefined,mode:PostgresConnec
       throw new Error('Replit-managed PostgreSQL must use the platform connection URL without local or SSL overrides.');
     }
     return {connectionString:url.href,ssl:false as const};
+  }
+  if (mode==='render-internal') {
+    const parameters=[...url.searchParams];
+    if (!url.hostname.toLowerCase().endsWith('.render.com') || parameters.length!==1
+        || parameters[0][0]!=='sslmode' || parameters[0][1]!=='require') {
+      throw new Error('Render PostgreSQL requires an internal Render hostname and sslmode=require.');
+    }
+    // Render's private database endpoint uses a Render-managed certificate that
+    // cannot be checked with verify-full. `require` still rejects plaintext.
+    return {connectionString:url.href};
   }
   const parameters=[...url.searchParams];
   if(parameters.length!==1||parameters[0][0]!=='sslmode'||parameters[0][1]!=='verify-full') {

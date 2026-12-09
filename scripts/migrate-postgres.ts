@@ -4,16 +4,17 @@ import { postgresConnectionUrl,type PostgresConnectionMode } from '../server/db/
 import { migratePostgres, setPostgresTenantContextSecret } from '../server/db/postgres.ts';
 
 const mode=process.env.ACUITY_PG_MIGRATION_MODE as PostgresConnectionMode|undefined ?? 'fixture';
-if (!['fixture','replit-managed','external'].includes(mode)) throw new Error('Set ACUITY_PG_MIGRATION_MODE to fixture, replit-managed, or external.');
+if (!['fixture','replit-managed','external','render-internal'].includes(mode)) throw new Error('Set ACUITY_PG_MIGRATION_MODE to fixture, replit-managed, external, or render-internal.');
 const target=process.env.ACUITY_DATABASE_TARGET;
 if (mode!=='fixture'&&(!['development','staging','production'].includes(target??'')||process.env.ACUITY_PG_MIGRATION_CONFIRMATION!=='I_APPROVE_EXPLICIT_MIGRATION')) {
   throw new Error('Hosted migrations require a named target and ACUITY_PG_MIGRATION_CONFIRMATION=I_APPROVE_EXPLICIT_MIGRATION.');
 }
 if(mode==='replit-managed'&&process.env.REPLIT_DEPLOYMENT!=='1') throw new Error('Replit-managed migrations can only run inside Replit.');
+if(mode==='render-internal'&&(process.env.RENDER!=='true'||!process.env.RENDER_SERVICE_ID)) throw new Error('Render internal migrations can only run inside a Render service.');
 const url=mode==='fixture'?process.env.ACUITY_MIGRATION_DATABASE_URL:process.env[`ACUITY_MIGRATION_DATABASE_URL_${target!.toUpperCase()}`];
 if (!url) throw new Error('Set the migration-only database URL for the selected target.');
 const connection=postgresConnectionUrl(url,mode);
-if(mode==='external') {
+if(mode==='external'||mode==='render-internal') {
   const host=new URL(connection.connectionString).hostname.toLowerCase();
   const allowed=(process.env.ACUITY_DATABASE_HOST_ALLOWLIST??'').split(',').map(item=>item.trim().toLowerCase()).filter(Boolean);
   if(!allowed.includes(host)) throw new Error('External migration host is outside ACUITY_DATABASE_HOST_ALLOWLIST.');

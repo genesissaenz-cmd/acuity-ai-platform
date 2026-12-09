@@ -71,6 +71,8 @@ Local defaults are loopback, port 4173 and a SQLite file under the repository's 
 
 The controlled provider contract tests may set `ACUITY_PROVIDER_ENDPOINT` to verify request routing against their injected transport. The normal app entry point uses fixtures regardless of that setting. See the [standing hosting decision and migration plan](migrations/README.md).
 
+For an isolated Render staging deployment with Clerk authentication and Render-internal PostgreSQL, see the [Render deployment profile](docs/render-deployment.md). This does not change the fixture-only `npm start` path.
+
 ## Consolidated V1 fixture walkthrough
 
 Open **Institutions**, **Users & Roles**, and **Assistants** to inspect the synthetic organization, manage memberships and create versioned assistant profiles. The **Marketing Workflow** demonstrates a shared three-skill draft, administrator review, referral issuance and attribution from matching mock events. Use **Usage & Costs** for tenant-scoped reports and **Evaluation Lab** for exact run inspection and human reviews. Sign-in remains a local fixture binding selected at process startup.

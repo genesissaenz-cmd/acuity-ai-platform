@@ -21,8 +21,7 @@ if (!authentication || typeof authentication.authenticate!=='function' || typeof
   throw new Error('Hosted authentication requires server verification and request middleware.');
 }
 const log=telemetry(stdoutDiagnostics);
-const databaseMode=config.provider;
-const databaseSettings={...PostgresDatabase.settings(process.env),connectionMode:databaseMode as 'replit-managed'|'external'};
+const databaseSettings={...PostgresDatabase.settings(process.env),connectionMode:config.provider};
 const runtimeDatabase=await PostgresDatabase.open(config.runtimeUrl,{...databaseSettings,expectedRole:'acuity_runtime',diagnostic:event=>log.emit('warn',event)});
 let reportingDatabase:PostgresDatabase|undefined;
 try {
@@ -37,7 +36,7 @@ const store=new Store(runtimeDatabase);
 const app=createApp(store,loadSkills(),fixture,demoIdentity,process.env,true,authentication,stdoutDiagnostics,reportingDatabase);
 await app.locals.initialize();
 await store.recover(true);
-const server=app.listen(config.port,config.host,()=>log.emit('info','server_listening',{backend:'postgres'}));
+const server=app.listen(config.port,config.host,()=>log.emit('info','server_listening',{backend:config.provider}));
 server.requestTimeout=30_000;
 server.headersTimeout=10_000;
 server.keepAliveTimeout=5_000;
@@ -60,7 +59,7 @@ async function shutdown() {
   await closed;clearTimeout(deadline);
   await app.locals.stopJobs();await recovery;
   await reportingDatabase?.close();await store.db.close();
-  log.emit('info','server_stopped',{backend:'postgres'});
+  log.emit('info','server_stopped',{backend:config.provider});
 }
 for (const signal of ['SIGINT','SIGTERM'] as const) process.once(signal,()=>{
   void shutdown().catch(()=>{log.emit('error','shutdown_failed');process.exitCode=1;});

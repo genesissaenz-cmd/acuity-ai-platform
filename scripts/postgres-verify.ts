@@ -3,7 +3,8 @@ import { postgresConnectionUrl,type PostgresConnectionMode } from '../server/db/
 import { verifyPostgresSecurity } from '../server/db/postgres-verification.ts';
 
 const mode=process.env.ACUITY_PG_VERIFY_MODE as PostgresConnectionMode|undefined ?? 'fixture';
-if(!['fixture','replit-managed','external'].includes(mode)) throw new Error('Set ACUITY_PG_VERIFY_MODE to fixture, replit-managed, or external.');
+if(!['fixture','replit-managed','external','render-internal'].includes(mode)) throw new Error('Set ACUITY_PG_VERIFY_MODE to fixture, replit-managed, external, or render-internal.');
+if(mode==='render-internal'&&(process.env.RENDER!=='true'||!process.env.RENDER_SERVICE_ID)) throw new Error('Render internal verification can only run inside a Render service.');
 const target=process.env.ACUITY_DATABASE_TARGET;
 const key=target?.toUpperCase();
 const migrationUrl=target?process.env[`ACUITY_MIGRATION_DATABASE_URL_${key}`]:process.env.ACUITY_MIGRATION_DATABASE_URL;
@@ -13,7 +14,7 @@ if(!migrationUrl||!runtimeUrl||!reportingUrl) throw new Error('Set distinct migr
 const remote=process.env.ACUITY_PG_VERIFY_ALLOW_REMOTE==='READ_ONLY_ONLY';
 if(mode!=='fixture'&&!remote) throw new Error('Remote verification requires ACUITY_PG_VERIFY_ALLOW_REMOTE=READ_ONLY_ONLY.');
 const migrationConnection=postgresConnectionUrl(migrationUrl,mode);
-if(mode==='external') {
+if(mode==='external'||mode==='render-internal') {
   const allow=(process.env.ACUITY_DATABASE_HOST_ALLOWLIST??'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean);
   if(!allow.length||[migrationUrl,runtimeUrl,reportingUrl].some(value=>!allow.includes(new URL(value).hostname.toLowerCase()))) {
     throw new Error('All external database destinations must be in ACUITY_DATABASE_HOST_ALLOWLIST.');

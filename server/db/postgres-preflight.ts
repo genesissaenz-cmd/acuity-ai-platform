@@ -45,6 +45,7 @@ export async function inspectPostgres(pool:Pool,mode:PostgresConnectionMode,pool
       migrationPrerequisites:result(migrationReady,`Migration login is acuity_migrator with owner SET membership and schema CREATE=${migrationReady}.`),
       backupRecoveryRoles:result(roles.has('acuity_backup')&&row.backup_bypass&&roles.has('acuity_recovery'),`Dedicated BYPASSRLS backup and recovery roles exist=${roles.has('acuity_backup')&&row.backup_bypass&&roles.has('acuity_recovery')}; backup credentials, custody and restore rehearsal remain operational checks.`),
       tls:mode==='external'?result(row.ssl,'External database TLS session must be encrypted and certificate-validated (sslmode=verify-full).'):
+        mode==='render-internal'?result(row.ssl,'Render internal PostgreSQL TLS is required (sslmode=require); the Render-managed certificate is encrypted but not hostname-validated.'):
         mode==='replit-managed'?{status:'unverified',detail:'Replit documents Helium as private to the app and without SSL; confirm this is the Replit-managed endpoint in the Replit deployment.'}:result(!row.ssl,'Loopback fixture connections do not require TLS.'),
       connectionPooling:pooling==='unknown'?{status:'unverified',detail:'Set ACUITY_PG_POOLING=direct or transaction after checking the selected provider connection endpoint.'}:
         result(true,pooling==='direct'?'Direct connection; bounded node-postgres pooling is configured.':'Transaction pooling is compatible with the current transaction-local tenant context and transaction-scoped advisory locks; hosted validation remains required.'),
@@ -52,6 +53,7 @@ export async function inspectPostgres(pool:Pool,mode:PostgresConnectionMode,pool
     };
     if (mode==='replit-managed' && process.env.REPLIT_DEPLOYMENT!=='1') checks.tls=result(false,'Replit-managed connection mode requires REPLIT_DEPLOYMENT=1.');
     if (mode==='external' && !row.ssl) checks.tls=result(false,'External database connection is not encrypted.');
+    if (mode==='render-internal' && (process.env.RENDER!=='true'||!process.env.RENDER_SERVICE_ID)) checks.tls=result(false,'Render internal connection mode requires a Render service.');
     checks.migrationPrerequisites=result(migrationReady,`Migration preflight is intended to run as restricted acuity_migrator after bootstrap; schema owner can create objects=${row.owner_schema_create}.`);
     await client.query('ROLLBACK');
     return {databaseVersion:row.version,currentRole:row.role,checks};
@@ -64,10 +66,10 @@ export async function inspectPostgres(pool:Pool,mode:PostgresConnectionMode,pool
 export function validatePreflightTarget(value:string|undefined,mode:PostgresConnectionMode,allowRemote=false) {
   if (mode!=='fixture'&&!allowRemote) throw new Error('Remote inspection needs ACUITY_PG_PREFLIGHT_ALLOW_REMOTE=READ_ONLY_ONLY.');
   const connection=postgresConnectionUrl(value,mode);
-  if(mode==='external') {
+  if(mode==='external'||mode==='render-internal') {
     const host=new URL(connection.connectionString).hostname.toLowerCase();
     const allowed=(process.env.ACUITY_PG_PREFLIGHT_HOST_ALLOWLIST??'').split(',').map(item=>item.trim().toLowerCase()).filter(Boolean);
-    if(!allowed.includes(host)) throw new Error('External preflight host is outside ACUITY_PG_PREFLIGHT_HOST_ALLOWLIST.');
+    if(!allowed.includes(host)) throw new Error('Preflight host is outside ACUITY_PG_PREFLIGHT_HOST_ALLOWLIST.');
   }
   return connection;
 }

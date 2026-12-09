@@ -36,6 +36,8 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function createApp(store: Store, skills: Skill[], provider: Provider, initialIdentity = demoIdentity, env = process.env, managedFixture=false, authentication?:AuthenticationProvider,sink?:DiagnosticSink,reportingDatabase?:Database) {
   if (env.NODE_ENV==='production' && !authentication) throw new Error('Production requires institutional authentication.');
   const app = express();
+  // Clerk must inspect each request before logging, origin checks, and body parsing.
+  if (authentication?.middleware) app.use(authentication.middleware);
   const catalog = new Catalog(store.db,skills);
   const governance=managedFixture ? new Governance(store.db,catalog) : undefined;
   if (authentication && !governance) throw new Error('An authentication provider requires membership resolution.');
@@ -96,7 +98,6 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
     }
     next();
   });
-  if (authentication?.middleware) app.use(authentication.middleware);
   const runJson = express.json({ limit:'12kb' });
   const studioJson = express.json({ limit:'96kb' });
   app.use('/api',(req,res,next) => {

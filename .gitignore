@@ -4,6 +4,7 @@ data/
 .env*
 !.env.example
 !.env.production.example
+!.env.render.example
 playwright-report/
 test-results/
 *.sqlite*

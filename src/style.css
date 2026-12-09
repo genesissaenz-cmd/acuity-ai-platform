@@ -240,6 +240,11 @@ nav a.selected svg{color:#8ccaff}
 .crumb strong{color:#e6f1ff;font-weight:600;white-space:nowrap}
 .crumb-institution{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar-actions{display:flex;align-items:center;gap:9px;min-width:0}
+.clerk-account-controls{display:flex;align-items:center;gap:10px}
+.clerk-gate{min-height:100vh;display:grid;place-items:center;padding:24px;background:#f7f8fa;color:#152238}
+.clerk-gate>section{max-width:560px;padding:28px;background:white;border:1px solid #dce2e9;border-radius:14px;box-shadow:0 16px 48px #14233a18}
+.clerk-gate h1{margin:0 0 10px;font-size:24px}
+.clerk-gate p{color:#526173;line-height:1.55;margin:0 0 20px}
 .topbar .icon-button{color:#adbed1}
 .topbar .icon-button:hover,.topbar-activity:hover,.topbar-settings:hover{background:#14263b;color:#fff}
 .command-trigger,.topbar-activity,.topbar-settings{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:38px;border:1px solid #29405a;border-radius:8px;background:#0b1829;color:#b8cbe0;text-decoration:none}

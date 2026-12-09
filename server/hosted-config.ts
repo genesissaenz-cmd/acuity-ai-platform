@@ -14,19 +14,24 @@ export function hostedConfiguration(env:NodeJS.ProcessEnv):HostedConfiguration {
   if (runtimeMode==='replit-development' && !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+replit\.dev$/i.test(env.REPLIT_DEV_DOMAIN!)) {
     throw new Error('Replit development mode requires the assigned Replit development hostname.');
   }
-  if (target==='production' && env.REPLIT_DEPLOYMENT!=='1' && env.ACUITY_HOSTED_CONFIRMATION!=='I_CONFIRM_HOSTED_STARTUP') {
+  const renderDeployment=env.RENDER==='true' && Boolean(env.RENDER_SERVICE_ID);
+  const managedDeployment=env.REPLIT_DEPLOYMENT==='1' || renderDeployment;
+  if (target==='production' && !managedDeployment && env.ACUITY_HOSTED_CONFIRMATION!=='I_CONFIRM_HOSTED_STARTUP') {
     throw new Error('Production target requires the host deployment marker or an explicit isolated local confirmation.');
   }
   const provider=env.ACUITY_DATABASE_PROVIDER;
-  if (provider!=='replit-managed' && provider!=='external') throw new Error('Set ACUITY_DATABASE_PROVIDER to replit-managed or external.');
+  if (provider!=='replit-managed' && provider!=='external' && provider!=='render-internal') {
+    throw new Error('Set ACUITY_DATABASE_PROVIDER to replit-managed, external, or render-internal.');
+  }
   if (provider==='replit-managed' && env.REPLIT_DEPLOYMENT!=='1' && runtimeMode!=='replit-development') throw new Error('Replit-managed PostgreSQL is accepted only inside a Replit deployment or isolated development workspace.');
+  if (provider==='render-internal' && !renderDeployment) throw new Error('Render internal PostgreSQL is accepted only inside a Render service.');
   if (runtimeMode==='replit-development' && provider!=='replit-managed') throw new Error('Replit development mode requires its isolated Replit-managed development database.');
   const targetKey=target.toUpperCase();
   const runtimeUrl=provider==='replit-managed'?env.DATABASE_URL:env[`ACUITY_DATABASE_URL_${targetKey}`];
   const reportingUrl=env[`ACUITY_REPORTING_DATABASE_URL_${targetKey}`];
   if (!runtimeUrl || !reportingUrl) throw new Error(`Missing runtime or reporting database URL for ${target}.`);
   let databaseHostAllowlist:string[]=[];
-  if (provider==='external') {
+  if (provider==='external' || provider==='render-internal') {
     databaseHostAllowlist=(env.ACUITY_DATABASE_HOST_ALLOWLIST ?? '').split(',').map(host=>host.trim().toLowerCase()).filter(Boolean);
     if (!databaseHostAllowlist.length||databaseHostAllowlist.some(host=>!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host))) {
       throw new Error('External PostgreSQL requires an exact ACUITY_DATABASE_HOST_ALLOWLIST.');

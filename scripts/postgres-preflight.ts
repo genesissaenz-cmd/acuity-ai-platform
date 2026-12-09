@@ -3,7 +3,8 @@ import { inspectPostgres,validatePreflightTarget } from '../server/db/postgres-p
 import type { PostgresConnectionMode } from '../server/db/connection-url.ts';
 
 const mode=process.env.ACUITY_PG_PREFLIGHT_MODE as PostgresConnectionMode|undefined;
-if (!['fixture','replit-managed','external'].includes(mode ?? '')) throw new Error('Set ACUITY_PG_PREFLIGHT_MODE to fixture, replit-managed, or external.');
+if (!['fixture','replit-managed','external','render-internal'].includes(mode ?? '')) throw new Error('Set ACUITY_PG_PREFLIGHT_MODE to fixture, replit-managed, external, or render-internal.');
+if(mode==='render-internal'&&(process.env.RENDER!=='true'||!process.env.RENDER_SERVICE_ID)) throw new Error('Render internal preflight can only run inside a Render service.');
 const url=process.env.ACUITY_PG_PREFLIGHT_URL ?? (mode==='replit-managed'?process.env.DATABASE_URL:undefined);
 const allowRemote=process.env.ACUITY_PG_PREFLIGHT_ALLOW_REMOTE==='READ_ONLY_ONLY';
 const connection=validatePreflightTarget(url,mode!,allowRemote);

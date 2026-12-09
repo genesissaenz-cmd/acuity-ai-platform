@@ -14,7 +14,10 @@ import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
 import { ConfirmDeletion } from './lifecycle.tsx';
 import { CommandPalette, type CommandItem } from './command-palette.tsx';
 import { IntelligenceNetwork } from './intelligence-network.tsx';
+import { ClerkAccountControls, ClerkHostedRoot } from './clerk-hosted.tsx';
 import './style.css';
+
+const clerkHostedAuth=import.meta.env.VITE_ACUITY_CLERK_AUTH==='true';
 
 const pages = [
   ['overview', 'Overview', LayoutGrid], ['workspace', 'AI Workspace', MessageSquare], ['marketing-workflows','Marketing Workflow',Target],
@@ -146,7 +149,7 @@ function App() {
   },[conversationId]);
   async function load() {
     try { setData(await api<Data>('/api/bootstrap')); setLoadError(''); }
-    catch { setLoadError('The sandbox is unavailable. Check that the local server is running.'); }
+    catch(error) { setLoadError(message(error)); }
   }
   useEffect(() => {
     void load();
@@ -355,12 +358,14 @@ function App() {
           <a className="topbar-activity" href="#history" aria-label={`${data?.runs.filter(run=>run.status==='queued'||run.status==='running').length??0} active executions. Open execution history`}>
             <Activity size={17}/>{Boolean(data?.runs.some(run=>run.status==='queued'||run.status==='running'))&&<i/>}
           </a>
-          <details className="profile-menu"><summary aria-label="Account controls"><span className="profile-avatar">LO</span><span className="profile-copy"><strong>Local operator</strong><small>{data?.settings.role??'Account'}</small></span><ChevronDown size={14}/></summary>
-            <div className="profile-popover"><strong>{data?.organization??'Personal workspace'}</strong><small>Fixture identity · {data?.settings.role??'loading'}</small>
-              {admin&&<a href="#institutions">Institution settings <ArrowUpRight size={13}/></a>}
-            </div>
-          </details>
-          <span className="environment" role="status" aria-label="Fixture mode" title="Fixture mode"><i/> Fixture mode</span>
+          {clerkHostedAuth ? <ClerkAccountControls/> : <>
+            <details className="profile-menu"><summary aria-label="Account controls"><span className="profile-avatar">LO</span><span className="profile-copy"><strong>Local operator</strong><small>{data?.settings.role??'Account'}</small></span><ChevronDown size={14}/></summary>
+              <div className="profile-popover"><strong>{data?.organization??'Personal workspace'}</strong><small>Fixture identity · {data?.settings.role??'loading'}</small>
+                {admin&&<a href="#institutions">Institution settings <ArrowUpRight size={13}/></a>}
+              </div>
+            </details>
+            <span className="environment" role="status" aria-label="Fixture mode" title="Fixture mode"><i/> Fixture mode</span>
+          </>}
         </div>
       </header>
       <main id="main" tabIndex={-1}>
@@ -490,4 +495,6 @@ function Metric({ icon, label, value, note }: { icon: ReactNode; label: string; 
   return <div className="metric"><span className="metric-label">{icon}{label}</span><strong>{value}</strong><small>{note}</small></div>;
 }
 
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(clerkHostedAuth
+  ? <ClerkHostedRoot renderApp={organizationId=><App key={organizationId}/>}/>
+  : <App/>);
