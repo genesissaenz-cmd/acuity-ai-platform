@@ -16,6 +16,8 @@ import type { DomainVisualizationInput, DomainVisualizationRecord } from './doma
 type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure' | 'Refined Intelligence Core';
 type MaterialPreset = 'Neural Filament' | 'Photonic Intelligence' | 'Digital Topology';
 type FinishPreset = 'Photonic Sphere · Approved' | 'Platinum Intelligence' | 'Glacial Intelligence' | 'Photonic Depth';
+type OrbitalTreatment = 'Legacy Project 01' | 'Pure Photonic Core' | 'Symmetrical Precision Rings' | 'Minimal Equatorial';
+type RenderQuality = 'Adaptive' | 'High Definition';
 type LabParams = {
   preset: Preset; materialPreset: MaterialPreset; density: number; layers: number; separation: number; coreSize: number;
   resolution: number; lineThickness: number; curvature: number; openness: number;
@@ -24,7 +26,7 @@ type LabParams = {
   keyX: number; keyY: number; keyZ: number; keyIntensity: number; keyColor: string;
   fillX: number; fillY: number; fillZ: number; fillIntensity: number; fillColor: string;
   rimX: number; rimY: number; rimZ: number; rimIntensity: number; rimColor: string;
-  exposure: number; pixelRatio: number;
+  exposure: number; pixelRatio: number; renderQuality: RenderQuality; orbitalTreatment: OrbitalTreatment;
   showOuter: boolean; showMiddle: boolean; showCore: boolean;
   noiseFrequency: number; noiseAmplitude: number; displacementStrength: number;
   fresnelExponent: number; fresnelIntensity: number; emissiveStrength: number; detailIntensity: number;
@@ -55,7 +57,7 @@ const DEFAULTS: LabParams = {
   keyX: -3.2, keyY: 3.4, keyZ: 4.2, keyIntensity: 500, keyColor: '#e2edf5',
   fillX: 3.5, fillY: 0.7, fillZ: 2.4, fillIntensity: 75, fillColor: '#4775a3',
   rimX: 0.8, rimY: 2.1, rimZ: -3.1, rimIntensity: 460, rimColor: '#c2d7e8',
-  exposure: 1.07, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35),
+  exposure: 1.07, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35), renderQuality: 'Adaptive', orbitalTreatment: 'Pure Photonic Core',
   showOuter: true, showMiddle: true, showCore: true,
   noiseFrequency: 2.4, noiseAmplitude: 0.35, displacementStrength: 0.022,
   fresnelExponent: 2.4, fresnelIntensity: 0.35, emissiveStrength: 0.48, detailIntensity: 0.48,
@@ -140,13 +142,15 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.info.autoReset = false;
 renderer.toneMappingExposure = params.exposure;
-renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
+const effectivePixelRatio = () => THREE.MathUtils.clamp(params.renderQuality === 'High Definition' ? params.pixelRatio : Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5), 0.5, 2);
+renderer.setPixelRatio(effectivePixelRatio());
 
 const camera = new THREE.PerspectiveCamera(params.fieldOfView, 1, 0.1, 100);
 camera.position.set(0, 0, params.cameraDistance);
 camera.lookAt(0, 0, 0);
 
 const composer = new EffectComposer(renderer);
+composer.setPixelRatio(renderer.getPixelRatio());
 const renderPass = new RenderPass(scene, camera);
 composer.addPass(renderPass);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), params.bloomStrength, params.bloomRadius, params.bloomThreshold);
@@ -176,6 +180,36 @@ scene.add(structure);
 const particleRoot = new THREE.Group();
 particleRoot.rotation.set(params.rotationX, params.rotationY, 0);
 scene.add(particleRoot);
+const orbitalGroup = new THREE.Group();
+particleRoot.add(orbitalGroup);
+const orbitalResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }> = [];
+function clearOrbitalTreatment() {
+  orbitalGroup.clear();
+  orbitalResources.forEach(resource => { resource.geometry.dispose(); resource.material.dispose(); });
+  orbitalResources.length = 0;
+}
+function makeOrbitalRing(radius: number, tilt: THREE.Euler, color: string, opacity: number, tubeRadius: number) {
+  const points = Array.from({ length: 513 }, (_, index) => {
+    const angle = index / 512 * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 0).applyEuler(tilt);
+  });
+  const curve = new THREE.CatmullRomCurve3(points, true, 'centripetal');
+  const geometry = new THREE.TubeGeometry(curve, 512, tubeRadius, 8, true);
+  const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  orbitalGroup.add(mesh); orbitalResources.push({ geometry, material });
+}
+function setOrbitalTreatment(treatment = params.orbitalTreatment) {
+  params.orbitalTreatment = treatment;
+  clearOrbitalTreatment();
+  orbitalGroup.visible = treatment !== 'Legacy Project 01';
+  if (treatment === 'Symmetrical Precision Rings') {
+    const rotations = [new THREE.Euler(Math.PI / 2, 0, 0), new THREE.Euler(0, Math.PI / 2, 0), new THREE.Euler(Math.PI / 2, 0, Math.PI / 3)];
+    rotations.forEach((rotation, index) => makeOrbitalRing(1.13 + index * 0.028, rotation, index === 1 ? '#9ec7e5' : '#c2d3df', index === 1 ? 0.28 : 0.22, 0.0018));
+  }
+  if (treatment === 'Minimal Equatorial') makeOrbitalRing(1.16, new THREE.Euler(Math.PI / 2 - 0.12, 0.05, 0), '#bacbda', 0.36, 0.0022);
+  if (typeof gui !== 'undefined') gui.controllersRecursive().forEach(controller => controller.updateDisplay());
+}
 const spatial = new SpatialInteractionController(camera, particleRoot);
 const fixtureScopeSelect = document.querySelector<HTMLSelectElement>('#fixture-scope')!;
 const directoryToggle = document.querySelector<HTMLButtonElement>('#directory-mobile-toggle')!;
@@ -273,6 +307,11 @@ let particleSystems: ParticleSystemHandle[] = [];
 let particleBuildQueued = false;
 let lastStableParticleGeometryCount = 0;
 let qualityLastFrame = 0;
+let qualityWindowStart = 0;
+let qualityIntervals = 0;
+let qualityIntervalSum = 0;
+let slowQualityWindows = 0;
+let fastQualityWindows = 0;
 let adaptiveScale = 1;
 let renderQualityProfile = `${window.innerWidth < 720 ? 'mobile' : 'desktop'}-${(window.devicePixelRatio || 1) > 1.5 ? 'high-dpr' : 'standard-dpr'}`;
 const layerGroups = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
@@ -328,6 +367,8 @@ function currentParticleOptions(): ParticleOptions {
     motionSpeed: params.motionSpeed,
     fresnelStrength: params.particleFresnel,
     imageMapEnabled: params.imageMapEnabled,
+    orbitalTreatment: params.orbitalTreatment === 'Legacy Project 01' ? 'legacy' : params.orbitalTreatment === 'Symmetrical Precision Rings' ? 'precision' : params.orbitalTreatment === 'Minimal Equatorial' ? 'equatorial' : 'pure',
+    pixelRatio: renderer.getPixelRatio(),
   };
 }
 
@@ -874,6 +915,7 @@ function rebuildGeometry() {
 
 const gui = new GUI({ title: 'NUCLEUS / RENDER CONTROLS', width: 286 });
 gui.close();
+setOrbitalTreatment();
   const geometryFolder = gui.addFolder('Geometry study');
 let updateShaderFolder = () => {};
 geometryFolder.add(params, 'preset', ['Refined Intelligence Core', 'Computational Lattice', 'Layered Intelligence Core', 'Filament Structure'])
@@ -961,6 +1003,8 @@ particleFolder.add(params, 'particleFormation', ['Photonic Sphere', 'Neural Inte
     applyFormationPreset(formation);
     rebuildParticleSystems();
   });
+particleFolder.add(params, 'orbitalTreatment', ['Legacy Project 01', 'Pure Photonic Core', 'Symmetrical Precision Rings', 'Minimal Equatorial'])
+  .name('Orbital treatment').onChange((treatment: OrbitalTreatment) => { setOrbitalTreatment(treatment); rebuildParticleSystems(); });
 particleFolder.add(params, 'surfaceCount', 5000, 40000, 1000).name('Surface points').onChange(() => rebuildParticleSystems());
 particleFolder.add(params, 'internalCount', 0, 18000, 500).name('Internal points').onChange(() => rebuildParticleSystems());
 particleFolder.add(params, 'environmentCount', 0, 5000, 100).name('Environmental points').onChange(() => rebuildParticleSystems());
@@ -996,7 +1040,12 @@ addLightControls(gui.addFolder('Rim / contrast'), rim, 'rim');
 const renderFolder = gui.addFolder('Renderer');
 renderFolder.add(params, 'exposure', 0.35, 2, 0.01).name('Exposure').onChange((v: number) => renderer.toneMappingExposure = v);
 updateExposureControl = () => renderer.toneMappingExposure = params.exposure;
-renderFolder.add(params, 'pixelRatio', 0.5, Math.min(window.devicePixelRatio || 1, 1.5), 0.05).name('Pixel ratio').onChange((v: number) => { renderer.setPixelRatio(Math.min(v, window.devicePixelRatio || 1, 1.5)); resize(); });
+renderFolder.add(params, 'renderQuality', ['Adaptive', 'High Definition']).name('Resolution mode').onChange((mode: RenderQuality) => {
+  params.pixelRatio = mode === 'High Definition' ? 2 : Math.min(window.devicePixelRatio || 1, 1.35);
+  resize(); syncParticleControls();
+  gui.controllersRecursive().forEach(controller => controller.updateDisplay());
+});
+renderFolder.add(params, 'pixelRatio', 0.5, 2, 0.05).name('Pixel ratio').onChange(() => { resize(); syncParticleControls(); });
 const finishingFolder = gui.addFolder('Cinematic finishing');
 finishingFolder.add(params, 'finishPreset', Object.keys(FINISH_PRESETS)).name('Art direction').onChange((v: FinishPreset) => applyFinishPreset(v));
 finishingFolder.add(params, 'finishingEnabled').name('Bloom / finishing').onChange(syncFinishing);
@@ -1152,6 +1201,7 @@ document.addEventListener('keydown', (event) => {
 function resetControls() {
   Object.assign(params, DEFAULTS);
   adaptiveScale = 1;
+  setOrbitalTreatment(params.orbitalTreatment);
   materialFrom = shaderStyle[params.materialPreset];
   materialTo = materialFrom;
   materialBlend = 1;
@@ -1168,7 +1218,7 @@ function resetControls() {
   rim.position.set(params.rimX, params.rimY, params.rimZ); rim.intensity = params.rimIntensity; rim.color.set(params.rimColor);
   syncFinishing();
   bloomPass.strength = params.bloomStrength; bloomPass.radius = params.bloomRadius; bloomPass.threshold = params.bloomThreshold;
-  renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(effectivePixelRatio());
   particleRoot.visible = params.preset === 'Refined Intelligence Core';
   structure.rotation.set(params.rotationX, params.rotationY, 0);
   gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
@@ -1193,9 +1243,14 @@ function resize() {
   const baseRadius = Math.tan(fov * 0.5) * baseDistance;
   const desiredRadius = Math.min(baseRadius * verticalFill, baseRadius * (isMobile ? 0.8 : 0.7) * camera.aspect);
   particleRoot.scale.setScalar(THREE.MathUtils.clamp(desiredRadius / Math.max(0.001, baseRadius) * params.sphereSize, 0.3, 1.7));
-  const effectivePixelRatio = Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5);
-  if (renderer.getPixelRatio() !== effectivePixelRatio) renderer.setPixelRatio(effectivePixelRatio);
+  const pixelRatio = effectivePixelRatio();
+  if (renderer.getPixelRatio() !== pixelRatio) {
+    renderer.setPixelRatio(pixelRatio);
+    composer.setPixelRatio(pixelRatio);
+    particleSystems.forEach(system => updateParticleSystem(system, currentParticleOptions(), shaderTime));
+  }
   renderer.setSize(width, height, false);
+  composer.setPixelRatio(pixelRatio);
   composer.setSize(width, height);
   syncFinishing();
   const nextProfile = `${isMobile ? 'mobile' : 'desktop'}-${(window.devicePixelRatio || 1) > 1.5 ? 'high-dpr' : 'standard-dpr'}`;
@@ -1301,15 +1356,23 @@ function frame(now: number) {
   if (disposed) return;
   if (!contextLost && visible && !document.hidden) {
     const rawInterval = Math.max(0, now - lastFrameTime);
-    if (params.adaptiveQuality && params.preset === 'Refined Intelligence Core' && now - qualityLastFrame > 1800) {
-      if (rawInterval > 26 && adaptiveScale > 0.46) {
-        adaptiveScale = Math.max(0.46, adaptiveScale * 0.82);
-        qualityLastFrame = now;
-        rebuildParticleSystems();
-      } else if (rawInterval < 18.5 && adaptiveScale < 1) {
-        adaptiveScale = Math.min(1, adaptiveScale + 0.08);
-        qualityLastFrame = now;
-        rebuildParticleSystems();
+    if (params.adaptiveQuality && params.preset === 'Refined Intelligence Core') {
+      if (qualityWindowStart === 0) qualityWindowStart = now;
+      qualityIntervals++; qualityIntervalSum += rawInterval;
+      if (now - qualityWindowStart >= 1400) {
+        const averageInterval = qualityIntervalSum / Math.max(1, qualityIntervals);
+        slowQualityWindows = averageInterval > 20.5 ? slowQualityWindows + 1 : 0;
+        fastQualityWindows = averageInterval < 17.5 ? fastQualityWindows + 1 : 0;
+        const lowerQuality = slowQualityWindows >= 2 && adaptiveScale > 0.55;
+        const restoreQuality = fastQualityWindows >= 4 && adaptiveScale < 1;
+        qualityWindowStart = now; qualityIntervals = 0; qualityIntervalSum = 0;
+        if (lowerQuality) {
+          adaptiveScale = Math.max(0.55, adaptiveScale * 0.9);
+          slowQualityWindows = 0; fastQualityWindows = 0; qualityLastFrame = now; rebuildParticleSystems();
+        } else if (restoreQuality) {
+          adaptiveScale = Math.min(1, adaptiveScale + 0.05);
+          slowQualityWindows = 0; fastQualityWindows = 0; qualityLastFrame = now; rebuildParticleSystems();
+        }
       }
     }
     const dt = Math.min(rawInterval / 1000, 0.1);
@@ -1407,6 +1470,7 @@ function dispose() {
   visibilityObserver.disconnect();
   annotations.dispose();
   clearParticleSystems();
+  clearOrbitalTreatment();
   focusMarkerGeometry.dispose();
   focusMarkerMaterial.dispose();
   window.removeEventListener('resize', resize);
@@ -1456,9 +1520,13 @@ window.setInterval(() => {
     preset: params.preset,
     renderer: 'Three.js WebGLRenderer',
     finishPreset: params.finishPreset,
+    orbitalTreatment: params.orbitalTreatment,
+    renderQuality: params.renderQuality,
     finishingEnabled: params.finishingEnabled,
     renderTargetsAllocated: 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length,
     renderTargetsActive: params.finishingEnabled ? 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length : 0,
+    postTarget: [composer.readBuffer.width, composer.readBuffer.height],
+    bloomTarget: [bloomPass.renderTargetsHorizontal[0]?.width ?? 0, bloomPass.renderTargetsHorizontal[0]?.height ?? 0],
     antialiasing: params.antialiasQuality,
     antialiasingActive: antialiasPass.enabled,
     toneMapping: params.toneMap,
@@ -1487,6 +1555,33 @@ window.setInterval(() => {
 }, 1000);
 rebuildGeometry();
 updateShaderFolder();
+function captureHighResolutionStill(scale = 2) {
+  const priorQuality = params.renderQuality;
+  const priorRatio = params.pixelRatio;
+  params.renderQuality = 'High Definition';
+  params.pixelRatio = THREE.MathUtils.clamp(scale, 1, 2);
+  try {
+    resize();
+    renderer.info.reset();
+    if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
+    return renderer.domElement.toDataURL('image/png');
+  } finally {
+    params.renderQuality = priorQuality;
+    params.pixelRatio = priorRatio;
+    resize();
+    gui.controllersRecursive().forEach(controller => controller.updateDisplay());
+  }
+}
+document.querySelector<HTMLButtonElement>('#capture-still')?.addEventListener('click', () => {
+  try {
+    const download = document.createElement('a');
+    download.href = captureHighResolutionStill(2);
+    download.download = 'acuity-nucleus-review-2x.png';
+    download.click();
+  } catch (error) {
+    status.textContent = `STILL CAPTURE FAILED · ${error instanceof Error ? error.message : 'unknown error'}`;
+  }
+});
 Object.assign(window, {
   __graphicsLab: {
     setPreset(preset: Preset) {
@@ -1528,6 +1623,13 @@ Object.assign(window, {
     setFinishPreset(preset: FinishPreset) {
       applyFinishPreset(preset);
     },
+    setOrbitalTreatment(treatment: OrbitalTreatment) { setOrbitalTreatment(treatment); rebuildParticleSystems(); },
+    setRenderQuality(quality: RenderQuality) {
+      params.renderQuality = quality;
+      params.pixelRatio = quality === 'High Definition' ? 2 : Math.min(window.devicePixelRatio || 1, 1.35);
+      resize(); syncParticleControls(); gui.controllersRecursive().forEach(controller => controller.updateDisplay());
+    },
+    captureStill: captureHighResolutionStill,
     focusRegion(index: number) {
       const domain = authorizedDomains.find(record => domainAnchorIndex(record) === THREE.MathUtils.clamp(Math.round(index), 0, 6));
       if (domain) selectDomain(domain.id);
@@ -1592,6 +1694,8 @@ Object.assign(window, {
         preset: params.preset,
         renderer: 'Three.js WebGLRenderer',
         finishPreset: params.finishPreset,
+        orbitalTreatment: params.orbitalTreatment,
+        renderQuality: params.renderQuality,
         finishingEnabled: params.finishingEnabled,
         renderTargetsAllocated: 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length,
         renderTargetsActive: params.finishingEnabled ? 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length : 0,
@@ -1610,6 +1714,8 @@ Object.assign(window, {
         rotation: [Number(particleRoot.rotation.x.toFixed(3)), Number(particleRoot.rotation.y.toFixed(3))],
         pixelRatio: renderer.getPixelRatio(),
         drawingBuffer: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
+        postTarget: [composer.readBuffer.width, composer.readBuffer.height],
+        bloomTarget: [bloomPass.renderTargetsHorizontal[0]?.width ?? 0, bloomPass.renderTargetsHorizontal[0]?.height ?? 0],
         timingSamples,
         averageCpuSubmitMs: Number((renderStartSum / Math.max(1, timingSamples)).toFixed(3)),
         averageFrameIntervalMs: Number(reportedFrameIntervalMs.toFixed(3)),

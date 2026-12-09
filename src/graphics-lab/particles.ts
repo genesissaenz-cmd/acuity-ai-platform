@@ -20,6 +20,8 @@ export type ParticleOptions = {
   motionSpeed: number;
   fresnelStrength: number;
   imageMapEnabled: boolean;
+  orbitalTreatment: 'legacy' | 'pure' | 'precision' | 'equatorial';
+  pixelRatio: number;
 };
 
 export type ParticleSystemHandle = {
@@ -40,6 +42,7 @@ uniform float uTime;
 uniform float uMotionSpeed;
 uniform float uDisplacement;
 uniform float uPointSize;
+uniform float uPixelRatio;
 uniform float uSizeVariation;
 uniform float uFocalIntensity;
 uniform float uRimIntensity;
@@ -59,7 +62,7 @@ void main() {
   float t = uTime * uMotionSpeed;
   float phase = aPhase + t * (0.62 + aSeed * 0.48);
   float wave = sin(phase + p.y * 3.1) * cos(phase * 0.73 + p.x * 2.8);
-  float local = 0.62 + 0.38 * sin(aPhase * 1.7 + t * 0.32);
+  float local = 0.985 + 0.015 * sin(aPhase * 1.7 + t * 0.32);
   p += normal * wave * uDisplacement * (0.35 + aLayer * 0.32);
   p += vec3(sin(phase * 0.41), cos(phase * 0.37), sin(phase * 0.29)) * uDisplacement * 0.12 * aLayer;
   vec3 pointerDelta = p - uPointer;
@@ -68,7 +71,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float perspective = 8.4 / max(1.0, -mv.z);
-  gl_PointSize = clamp(aSize * uPointSize * (1.0 + aSeed * uSizeVariation) * perspective, 0.8, 5.5);
+  gl_PointSize = clamp(aSize * uPointSize * (1.0 + aSeed * uSizeVariation) * perspective * uPixelRatio, 1.15 * uPixelRatio, 6.0 * uPixelRatio);
   vBrightness = aBrightness * local;
   vPhase = phase;
   vSeed = aSeed;
@@ -99,6 +102,7 @@ uniform float uDepthFade;
 uniform float uDepthContrast;
 uniform float uParticleContrast;
 uniform float uPathwayBrightness;
+uniform float uRefinedPoint;
 uniform vec3 uFocusPosition;
 uniform float uFocusStrength;
 uniform float uFocusIllumination;
@@ -117,14 +121,17 @@ varying vec3 vParticlePosition;
 void main() {
   vec2 uv = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(uv, uv);
-  if (r2 > 1.0) discard;
-  float disk = exp(-r2 * 3.4);
-  float core = exp(-r2 * 15.0);
+  float r = sqrt(r2);
+  float coverageWidth = max(fwidth(r), 0.012);
+  float edgeCoverage = 1.0 - smoothstep(1.0 - coverageWidth, 1.0 + coverageWidth, r);
+  float disk = exp(-r2 * 4.2);
+  float core = exp(-r2 * 18.0);
   vec3 N = normalize(vec3(uv, sqrt(max(0.0001, 1.0 - r2))));
   vec3 V = normalize(vViewPosition);
   float facing = max(dot(normalize(vNormal), V), 0.0);
   float fresnel = pow(1.0 - facing, 2.2) * uFresnel;
-  float pulse = 0.76 + 0.24 * sin(vPhase + uTime * 0.18);
+  float legacyPulse = 0.76 + 0.24 * sin(vPhase + uTime * 0.18);
+  float pulse = mix(legacyPulse, 0.985 + 0.015 * sin(vPhase + uTime * 0.08), uRefinedPoint);
   float route = mix(1.0, 0.78 + 0.44 * smoothstep(0.52, 0.96, sin(vPhase * 2.1 + vSeed * 8.0) * 0.5 + 0.5), clamp(uPathwayBrightness - 1.0, 0.0, 1.0));
   float lum = vBrightness * pulse * uBrightness * route;
   vec3 col = mix(vParticleColor, uHighlight, clamp(vSeed * uColorVariation + fresnel * 0.72 + core * 0.22, 0.0, 0.92));
@@ -145,7 +152,7 @@ void main() {
   depthAttenuation = mix(depthAttenuation, pow(depthAttenuation, 1.0 + uDepthContrast), uDepthContrast);
   float internalBoost = mix(1.0, uInternalBoost, 1.0 - smoothstep(0.28, 0.8, vLayer));
   col *= internalBoost * depthAttenuation;
-  float alpha = uOpacity * disk * (0.28 + lum * 0.7) * depth * depthAttenuation * focusGain * (1.0 + innerMask * uInspectionDepth * 0.12);
+  float alpha = uOpacity * edgeCoverage * disk * (0.28 + lum * 0.7) * depth * depthAttenuation * focusGain * (1.0 + innerMask * uInspectionDepth * 0.12);
   gl_FragColor = vec4(col, alpha);
   if (uDirectOutput > 0.5) {
     #include <tonemapping_fragment>
@@ -212,7 +219,7 @@ function fibonacci(index: number, count: number) {
   return new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r);
 }
 
-function makeSurface(count: number, formation: ParticleFormation, density: number, seed: number, imageMapEnabled: boolean) {
+function makeSurface(count: number, formation: ParticleFormation, density: number, seed: number, imageMapEnabled: boolean, orbitalTreatment: ParticleOptions['orbitalTreatment']) {
   const rand = seeded(seed);
   const cfg = FORMATIONS[formation];
   const positions = new Float32Array(count * 3);
@@ -222,10 +229,14 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
   const phases = new Float32Array(count);
   const seeds = new Float32Array(count);
   const layers = new Float32Array(count);
+  const legacyPathways = orbitalTreatment === 'legacy';
   const pathwayCount = formation === 'Photonic Sphere' ? 20 : formation === 'Neural Intelligence' ? 16 : 12;
   for (let i = 0; i < count; i++) {
-    const n = fibonacci(i, count).add(new THREE.Vector3((rand() - 0.5) * 0.014, (rand() - 0.5) * 0.014, (rand() - 0.5) * 0.014)).normalize();
-    const pathway = i % 5 === 0;
+    // Seeded positional dither breaks the visible Fibonacci spiral at presentation scale
+    // while preserving its even coverage and deterministic reset behavior.
+    const jitter = legacyPathways ? 0.014 : 0.02;
+    const n = fibonacci(i, count).add(new THREE.Vector3((rand() - 0.5) * jitter, (rand() - 0.5) * jitter, (rand() - 0.5) * jitter)).normalize();
+    const pathway = legacyPathways && i % 5 === 0;
     if (pathway) {
       const route = i % pathwayCount;
       const routeIndex = Math.floor(i / pathwayCount);
@@ -239,10 +250,13 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
     }
     const phi = Math.atan2(n.z, n.x);
     const lat = Math.asin(n.y);
-    const wave = Math.sin(phi * cfg.bands + lat * 5.0) * 0.035 + Math.cos(phi * 3.0 - lat * 8.0) * cfg.bulge;
+    const legacyWave = Math.sin(phi * cfg.bands + lat * 5.0) * 0.035 + Math.cos(phi * 3.0 - lat * 8.0) * cfg.bulge;
+    const wave = legacyPathways ? legacyWave : Math.sin(phi * 2.0 + lat * 2.4) * 0.008 + Math.cos(phi * 3.0 - lat * 1.8) * cfg.bulge * 0.16;
     const pole = Math.pow(Math.abs(n.y), cfg.clusterPower + 0.4);
-    const band = Math.pow(0.5 + 0.5 * Math.sin(phi * cfg.bands + lat * 3), cfg.densityMode === 0 ? 2.5 : 1.25);
-    const cluster = rand() < density * 0.38 ? 1 : 0.68;
+    const band = legacyPathways
+      ? Math.pow(0.5 + 0.5 * Math.sin(phi * cfg.bands + lat * 3), cfg.densityMode === 0 ? 2.5 : 1.25)
+      : 0.76 + 0.24 * (0.5 + 0.5 * Math.sin(phi * 1.8 - lat * 2.2 + 0.4));
+    const cluster = legacyPathways ? (rand() < density * 0.38 ? 1 : 0.68) : 0.78 + 0.22 * THREE.MathUtils.smoothstep(0.5 + 0.5 * Math.cos(phi * 2.1 - lat * 3.2 + 0.8), 0.28, 0.96);
     const continuumFlow = formation === 'Computational Continuum' ? Math.sin(phi * 3.0 - lat * 5.6) * 0.074 + Math.cos(phi * 5.0 + lat * 2.5) * 0.026 : 0;
     const neuralOpening = formation === 'Neural Intelligence' ? Math.pow(Math.max(0, Math.cos(phi * 2.0 + lat * 2.7)), 10) * 0.12 : 0;
     const r = cfg.radius + wave + continuumFlow - neuralOpening;
@@ -255,10 +269,11 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
     positions[k + 1] = n.y * r;
     positions[k + 2] = z * r;
     normals[k] = x; normals[k + 1] = n.y; normals[k + 2] = z;
-    sizes[i] = (0.72 + Math.pow(rand(), 1.9) * 1.15) * (pathway ? 1.1 : 1);
+    const sizeNoise = rand();
+    sizes[i] = (legacyPathways ? 0.72 + Math.pow(sizeNoise, 1.9) * 1.15 : 0.78 + Math.pow(sizeNoise, 2.35) * 0.92) * (pathway ? 1.1 : 1);
     const lobe = 0.5 + 0.5 * Math.cos(phi * 2.1 - lat * 3.2 + 0.8);
     const dimSide = 0.28 + 0.72 * Math.pow(THREE.MathUtils.clamp(0.5 + 0.5 * (n.x * -0.42 + n.y * 0.22 + n.z * 0.88), 0, 1), 1.4);
-    const mappedLight = imageMapEnabled ? 0.38 + sampleReferenceMap(phi, lat) * 1.12 : 0.78;
+    const mappedLight = imageMapEnabled && legacyPathways ? 0.38 + sampleReferenceMap(phi, lat) * 1.12 : 0.78;
     const neuralCluster = formation === 'Neural Intelligence' ? 0.72 + 0.62 * Math.pow(0.5 + 0.5 * Math.sin(phi * 5.0 + lat * 7.0), 2) : 1;
     brightness[i] = THREE.MathUtils.clamp((0.22 + band * 0.48 + pole * 0.15 + lobe * 0.24) * dimSide * cluster * mappedLight * neuralCluster * (pathway ? 1.65 : 1), 0.08, 1.6);
     phases[i] = rand() * Math.PI * 2;
@@ -339,7 +354,7 @@ export function createParticleSystem(
   seed: number,
 ): ParticleSystemHandle {
   const data = layer === 'surface'
-    ? makeSurface(count, options.formation, options.surfaceDensity, seed, options.imageMapEnabled)
+    ? makeSurface(count, options.formation, options.surfaceDensity, seed, options.imageMapEnabled, options.orbitalTreatment)
     : layer === 'internal'
       ? makeInternal(count, options.formation, options.internalDepth, options.clusterDensity, seed)
       : makeEnvironment(count, seed);
@@ -366,6 +381,7 @@ export function createParticleSystem(
       uMotionSpeed: { value: options.motionSpeed },
       uDisplacement: { value: layer === 'surface' ? options.displacementAmplitude : options.displacementAmplitude * 0.62 },
       uPointSize: { value: options.size },
+      uPixelRatio: { value: options.pixelRatio },
       uSizeVariation: { value: options.sizeVariation },
       uFocalIntensity: { value: 1 },
       uRimIntensity: { value: 1 },
@@ -383,6 +399,7 @@ export function createParticleSystem(
       uDepthContrast: { value: 0.5 },
       uParticleContrast: { value: 1 },
       uPathwayBrightness: { value: 1 },
+      uRefinedPoint: { value: Number(options.orbitalTreatment !== 'legacy') },
       uFocusPosition: { value: new THREE.Vector3(0, 0, 1) },
       uFocusStrength: { value: 0 },
       uFocusIllumination: { value: 0.3 },
@@ -408,6 +425,8 @@ export function updateParticleSystem(system: ParticleSystemHandle, options: Part
   u.uMotionSpeed.value = options.motionSpeed;
   u.uDisplacement.value = options.displacementAmplitude * (system.layer === 'surface' ? 1 : system.layer === 'internal' ? 0.62 : 0.8);
   u.uPointSize.value = options.size;
+  u.uPixelRatio.value = options.pixelRatio;
+  u.uRefinedPoint.value = Number(options.orbitalTreatment !== 'legacy');
   u.uSizeVariation.value = options.sizeVariation;
   u.uOpacity.value = options.opacity * (system.layer === 'environment' ? 0.34 : system.layer === 'internal' ? 0.72 : 1);
   u.uBrightness.value = options.brightness * (system.layer === 'environment' ? 0.48 : system.layer === 'internal' ? 0.78 : 1);

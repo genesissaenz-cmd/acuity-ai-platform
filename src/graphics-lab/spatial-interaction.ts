@@ -81,11 +81,17 @@ export class SpatialInteractionController {
   private readonly inverseRootMatrix = new THREE.Matrix4();
   private readonly cameraDirection = new THREE.Vector3(0, 0, 1);
   private readonly cameraPose = { target: new THREE.Vector3(), position: new THREE.Vector3() };
+  private readonly viewCenter = new THREE.Vector3();
 
-  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly root: THREE.Group) {
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly root: THREE.Group, center = new THREE.Vector3()) {
+    this.viewCenter.copy(center);
     this.rotation.set(root.rotation.x, root.rotation.y);
     this.zoomDistance = camera.position.length();
     this.camera.lookAt(this.lookTarget);
+  }
+
+  setViewCenter(center: THREE.Vector3) {
+    this.viewCenter.copy(center);
   }
 
   setPointer(ndc: THREE.Vector2) {
@@ -256,7 +262,7 @@ export class SpatialInteractionController {
   }
 
   private desiredCameraPose(settings: SpatialSettings, inspection = this.inspection) {
-    const target = this.cameraPose.target.set(0, 0, 0);
+    const target = this.cameraPose.target.copy(this.viewCenter);
     const direction = this.cameraDirection.set(0, 0, 1);
     let distance = this.zoomDistance;
     if (this.selectedRegion !== null) {
@@ -270,8 +276,8 @@ export class SpatialInteractionController {
       distance = THREE.MathUtils.clamp(settings.cameraFocusDistance + (this.zoomDistance - 3.25) - inspection * 0.34, settings.zoomMinimum, settings.zoomMaximum);
     }
     if (this.selectedRegion === null && settings.interactionEnabled && settings.pointerParallaxEnabled) {
-      target.x = this.parallax.x * settings.pointerParallaxIntensity * 0.16;
-      target.y = this.parallax.y * settings.pointerParallaxIntensity * 0.1;
+      target.x += this.parallax.x * settings.pointerParallaxIntensity * 0.16;
+      target.y += this.parallax.y * settings.pointerParallaxIntensity * 0.1;
     }
     this.cameraPose.position.copy(target).addScaledVector(direction, distance);
     return this.cameraPose;
