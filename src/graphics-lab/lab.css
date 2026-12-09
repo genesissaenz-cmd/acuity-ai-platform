@@ -11,12 +11,20 @@
 html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { min-width: 320px; min-height: 320px; }
 .lab { position: relative; width: 100%; height: 100%; overflow: hidden; background: #05080d; }
-#nucleus-canvas { display: block; width: 100%; height: 100%; outline: none; }
+#nucleus-canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: pan-y; cursor: grab; }
+#nucleus-canvas:active { cursor: grabbing; }
 .lab-mark, .status { position: absolute; top: 26px; z-index: 2; font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; color: #748497; user-select: none; }
 .lab-mark { left: 30px; display: flex; align-items: center; gap: 9px; }
 .mark-dot { width: 6px; height: 6px; border-radius: 50%; background: #72b9f8; box-shadow: 0 0 9px #72b9f855; }
 .mark-divider { color: #394655; margin: 0 2px; }
 .status { top: auto; left: 30px; bottom: 26px; color: #617283; }
+.spatial-controls { position: absolute; z-index: 4; right: 30px; bottom: 18px; display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid #263443; border-radius: 7px; background: #080d15dc; color: #93a4b5; backdrop-filter: blur(10px); font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.spatial-controls label { padding: 0 4px; color: #8294a7; text-transform: uppercase; letter-spacing: .1em; }
+.spatial-controls select, .spatial-controls button { min-height: 30px; border: 1px solid #273747; border-radius: 4px; background: #101923; color: #c3d2df; padding: 0 9px; font: inherit; }
+.spatial-controls button { cursor: pointer; }
+.spatial-controls button:hover, .spatial-controls select:hover { background: #182838; border-color: #49627a; }
+.spatial-controls :focus-visible { outline: 2px solid #9ac7f0; outline-offset: 2px; }
+.spatial-controls output { min-width: 72px; padding: 0 5px; color: #7890a5; text-align: right; }
 .fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; background: #05080d; color: #95a6b7; font-size: 14px; }
 .fallback[hidden], .error-message[hidden] { display: none; }
 .fallback-orb { width: min(52vw, 52vh, 300px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #a4c6e2, #344a60 38%, #15212e 65%, #070b10 78%); box-shadow: inset -20px -12px 34px #000b; }
@@ -31,6 +39,10 @@ body { min-width: 320px; min-height: 320px; }
 @media (max-width: 600px) {
   .lab-mark { top: 19px; left: 18px; font-size: 9px; gap: 6px; }
   .status { top: auto; left: 18px; bottom: 18px; font-size: 9px; }
+  .spatial-controls { left: 10px; right: 10px; bottom: 44px; justify-content: center; gap: 4px; padding: 5px; }
+  .spatial-controls label { display: none; }
+  .spatial-controls select, .spatial-controls button { min-height: 32px; padding: 0 7px; font-size: 9px; }
+  .spatial-controls output { display: none; }
   .lil-gui.root { top: 46px !important; right: 10px !important; width: min(260px, calc(100vw - 20px)) !important; max-height: calc(100vh - 58px); }
   .error-message { width: calc(100% - 40px); }
 }

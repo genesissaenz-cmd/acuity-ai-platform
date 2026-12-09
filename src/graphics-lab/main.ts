@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { nucleusFragmentShader, nucleusVertexShader } from './shaders.js';
 import { createParticleSystem, type ParticleFormation, type ParticleLayer, type ParticleOptions, type ParticleSystemHandle, updateParticleSystem } from './particles.js';
+import { FOCUS_REGIONS, SpatialInteractionController, type SpatialSettings } from './spatial-interaction.js';
 
 type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure' | 'Refined Intelligence Core';
 type MaterialPreset = 'Neural Filament' | 'Photonic Intelligence' | 'Digital Topology';
@@ -36,6 +37,10 @@ type LabParams = {
   surfaceVisible: boolean; internalVisible: boolean; environmentVisible: boolean; adaptiveQuality: boolean;
   finishPreset: FinishPreset; finishingEnabled: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number;
   whiteBalance: number; blueAccent: number; focalIntensity: number; rimGain: number; internalIllumination: number; atmosphericAttenuation: number; depthContrast: number; pathwayBrightness: number; particleContrast: number;
+  interactionEnabled: boolean; pointerParallaxEnabled: boolean; particleResponseEnabled: boolean; focusLightingEnabled: boolean; ambientRotationEnabled: boolean; manualRotationEnabled: boolean;
+  pointerParallaxIntensity: number; pointerSmoothing: number; rotationSensitivity: number; inertia: number; damping: number; ambientRotationSpeed: number;
+  zoomMinimum: number; zoomMaximum: number; cameraFocusDistance: number; transitionDuration: number; focusIlluminationStrength: number;
+  unfocusedRegionAttenuation: number; particleResponseIntensity: number; selectedFocusRegion: string; inspectionDepth: number; shadowDetail: number;
   toneMap: string; antialiasQuality: string;
 };
 
@@ -44,10 +49,10 @@ const DEFAULTS: LabParams = {
   resolution: 96, lineThickness: 0.006, curvature: 0.46, openness: 0.56, structureScale: 1,
   cameraDistance: 3.25, fieldOfView: 38, sphereSize: 1,
   materialColor: '#547b9f', roughness: 0.52, metalness: 0.24,
-  keyX: -3.2, keyY: 3.4, keyZ: 4.2, keyIntensity: 440, keyColor: '#b8dcf8',
+  keyX: -3.2, keyY: 3.4, keyZ: 4.2, keyIntensity: 500, keyColor: '#e2edf5',
   fillX: 3.5, fillY: 0.7, fillZ: 2.4, fillIntensity: 75, fillColor: '#4775a3',
-  rimX: 0.8, rimY: 2.1, rimZ: -3.1, rimIntensity: 560, rimColor: '#8ec8ff',
-  exposure: 1.12, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35),
+  rimX: 0.8, rimY: 2.1, rimZ: -3.1, rimIntensity: 460, rimColor: '#c2d7e8',
+  exposure: 1.07, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35),
   showOuter: true, showMiddle: true, showCore: true,
   noiseFrequency: 2.4, noiseAmplitude: 0.35, displacementStrength: 0.022,
   fresnelExponent: 2.4, fresnelIntensity: 0.35, emissiveStrength: 0.48, detailIntensity: 0.48,
@@ -60,8 +65,12 @@ const DEFAULTS: LabParams = {
   particleOpacity: 0.88, particleBrightness: 1.55, colorVariation: 0.76, internalDepth: 0.62,
   displacementAmplitude: 0.014, motionSpeed: 0.18, particleFresnel: 0.82, imageMapEnabled: true, connectionsVisible: false,
   surfaceVisible: true, internalVisible: true, environmentVisible: false, adaptiveQuality: true,
-  finishPreset: 'Photonic Sphere · Approved', finishingEnabled: false, bloomStrength: 0.16, bloomRadius: 0.32, bloomThreshold: 0.82, toneMap: 'ACES Filmic', antialiasQuality: 'Off',
-  whiteBalance: 0, blueAccent: 0.08, focalIntensity: 1, rimGain: 1, internalIllumination: 1, atmosphericAttenuation: 0.5, depthContrast: 0.5, pathwayBrightness: 1, particleContrast: 1,
+  finishPreset: 'Platinum Intelligence', finishingEnabled: true, bloomStrength: 0.1, bloomRadius: 0.22, bloomThreshold: 0.92, toneMap: 'ACES Filmic', antialiasQuality: 'SMAA',
+  whiteBalance: 0.015, blueAccent: 0.01, focalIntensity: 1.06, rimGain: 0.82, internalIllumination: 0.98, atmosphericAttenuation: 0.26, depthContrast: 0.68, pathwayBrightness: 1.04, particleContrast: 1.14,
+  interactionEnabled: true, pointerParallaxEnabled: true, particleResponseEnabled: true, focusLightingEnabled: true, ambientRotationEnabled: true, manualRotationEnabled: true,
+  pointerParallaxIntensity: 0.055, pointerSmoothing: 9, rotationSensitivity: 0.0042, inertia: 0.88, damping: 6.5, ambientRotationSpeed: 0.012,
+  zoomMinimum: 2.45, zoomMaximum: 4.2, cameraFocusDistance: 3.05, transitionDuration: 640, focusIlluminationStrength: 0.44,
+  unfocusedRegionAttenuation: 0.72, particleResponseIntensity: 0.42, selectedFocusRegion: 'Region 01', inspectionDepth: 0.62, shadowDetail: 0.22,
 };
 
 const FINISH_PRESETS: Record<FinishPreset, Pick<LabParams, 'finishingEnabled' | 'antialiasQuality' | 'bloomStrength' | 'bloomRadius' | 'bloomThreshold' | 'exposure' | 'whiteBalance' | 'blueAccent' | 'focalIntensity' | 'rimGain' | 'internalIllumination' | 'atmosphericAttenuation' | 'depthContrast' | 'pathwayBrightness' | 'particleContrast' | 'keyColor' | 'keyIntensity' | 'rimColor' | 'rimIntensity'>> = {
@@ -101,6 +110,17 @@ const status = document.querySelector<HTMLOutputElement>('#render-status')!;
 const contextMessage = document.querySelector<HTMLElement>('#context-message')!;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const params = { ...DEFAULTS };
+const spatialSettings: SpatialSettings = {
+  interactionEnabled: params.interactionEnabled, pointerParallaxEnabled: params.pointerParallaxEnabled,
+  particleResponseEnabled: params.particleResponseEnabled, focusLightingEnabled: params.focusLightingEnabled,
+  ambientRotationEnabled: params.ambientRotationEnabled, manualRotationEnabled: params.manualRotationEnabled,
+  pointerParallaxIntensity: params.pointerParallaxIntensity, pointerSmoothing: params.pointerSmoothing,
+  rotationSensitivity: params.rotationSensitivity, inertia: params.inertia, damping: params.damping,
+  ambientRotationSpeed: params.ambientRotationSpeed, zoomMinimum: params.zoomMinimum, zoomMaximum: params.zoomMaximum,
+  cameraFocusDistance: params.cameraFocusDistance, transitionDuration: params.transitionDuration,
+  focusIlluminationStrength: params.focusIlluminationStrength, unfocusedRegionAttenuation: params.unfocusedRegionAttenuation,
+  particleResponseIntensity: params.particleResponseIntensity, inspectionDepth: params.inspectionDepth, shadowDetail: params.shadowDetail,
+};
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#030711');
 
@@ -151,7 +171,29 @@ scene.add(key, fill, rim);
 const structure = new THREE.Group();
 scene.add(structure);
 const particleRoot = new THREE.Group();
+particleRoot.rotation.set(params.rotationX, params.rotationY, 0);
 scene.add(particleRoot);
+const spatial = new SpatialInteractionController(camera, particleRoot);
+const spatialRegionSelect = document.querySelector<HTMLSelectElement>('#region-select')!;
+const inspectRegionButton = document.querySelector<HTMLButtonElement>('#inspect-region')!;
+const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoom-out')!;
+const zoomInButton = document.querySelector<HTMLButtonElement>('#zoom-in')!;
+const returnOverviewButton = document.querySelector<HTMLButtonElement>('#return-overview')!;
+const spatialStateOutput = document.querySelector<HTMLOutputElement>('#spatial-state')!;
+const focusMarkerGeometry = new THREE.BufferGeometry();
+const focusMarkerPositions = new Float32Array(FOCUS_REGIONS.length * 3);
+FOCUS_REGIONS.forEach((region, index) => focusMarkerPositions.set(region.clone().multiplyScalar(1.015).toArray(), index * 3));
+focusMarkerGeometry.setAttribute('position', new THREE.BufferAttribute(focusMarkerPositions, 3));
+focusMarkerGeometry.setAttribute('aRegionIndex', new THREE.Float32BufferAttribute(FOCUS_REGIONS.map((_, index) => index), 1));
+const focusMarkerMaterial = new THREE.ShaderMaterial({
+  uniforms: { uSelectedRegion: { value: -1 }, uFocusAmount: { value: 0 } },
+  vertexShader: 'attribute float aRegionIndex; uniform float uSelectedRegion; uniform float uFocusAmount; varying float vSelected; void main(){ vSelected=1.0-step(0.5,abs(aRegionIndex-uSelectedRegion)); vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=mix(2.2,6.2,vSelected*uFocusAmount); }',
+  fragmentShader: 'varying float vSelected; void main(){ vec2 p=gl_PointCoord-0.5; float r=length(p); float dotMark=1.0-smoothstep(0.2,0.5,r); float ring=smoothstep(0.34,0.43,r)*(1.0-smoothstep(0.45,0.5,r)); float a=max(dotMark*0.34,ring*vSelected*0.62); vec3 c=mix(vec3(0.42,0.59,0.74),vec3(0.62,0.82,1.0),vSelected); gl_FragColor=vec4(c,a); }',
+  transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+});
+const focusMarkers = new THREE.Points(focusMarkerGeometry, focusMarkerMaterial);
+focusMarkers.frustumCulled = false;
+particleRoot.add(focusMarkers);
 let particleSystems: ParticleSystemHandle[] = [];
 let particleBuildQueued = false;
 let lastStableParticleGeometryCount = 0;
@@ -214,10 +256,68 @@ function currentParticleOptions(): ParticleOptions {
   };
 }
 
+function currentSpatialSettings(): SpatialSettings {
+  spatialSettings.interactionEnabled = params.interactionEnabled;
+  spatialSettings.pointerParallaxEnabled = params.pointerParallaxEnabled;
+  spatialSettings.particleResponseEnabled = params.particleResponseEnabled;
+  spatialSettings.focusLightingEnabled = params.focusLightingEnabled;
+  spatialSettings.ambientRotationEnabled = params.ambientRotationEnabled;
+  spatialSettings.manualRotationEnabled = params.manualRotationEnabled;
+  spatialSettings.pointerParallaxIntensity = params.pointerParallaxIntensity;
+  spatialSettings.pointerSmoothing = params.pointerSmoothing;
+  spatialSettings.rotationSensitivity = params.rotationSensitivity;
+  spatialSettings.inertia = params.inertia;
+  spatialSettings.damping = params.damping;
+  spatialSettings.ambientRotationSpeed = params.ambientRotationSpeed;
+  spatialSettings.zoomMinimum = params.zoomMinimum;
+  spatialSettings.zoomMaximum = params.zoomMaximum;
+  spatialSettings.cameraFocusDistance = params.cameraFocusDistance;
+  spatialSettings.transitionDuration = params.transitionDuration;
+  spatialSettings.focusIlluminationStrength = params.focusIlluminationStrength;
+  spatialSettings.unfocusedRegionAttenuation = params.unfocusedRegionAttenuation;
+  spatialSettings.particleResponseIntensity = params.particleResponseIntensity;
+  spatialSettings.inspectionDepth = params.inspectionDepth;
+  spatialSettings.shadowDetail = params.shadowDetail;
+  return spatialSettings;
+}
+
+function regionName(index: number | null) {
+  return index === null ? 'Overview' : `Region ${String(index + 1).padStart(2, '0')}`;
+}
+
+function syncFocusSelection(focus = true) {
+  const index = Math.max(0, Number(spatialRegionSelect.value));
+  params.selectedFocusRegion = regionName(index);
+  if (focus) spatial.selectRegion(index, currentSpatialSettings(), reducedMotion.matches);
+  focusMarkerMaterial.uniforms.uSelectedRegion.value = index;
+  inspectRegionButton.setAttribute('aria-pressed', 'false');
+  inspectRegionButton.textContent = 'Inspect';
+  spatialStateOutput.textContent = `${regionName(index)} · focus`;
+  updateSpatialControllers();
+  syncSpatialUniforms();
+}
+
+function resetSpatialOverview() {
+  spatial.setOverviewDistance(params.cameraDistance, currentSpatialSettings());
+  spatial.returnToOverview(currentSpatialSettings(), reducedMotion.matches);
+  params.selectedFocusRegion = 'Region 01';
+  spatialRegionSelect.value = '0';
+  focusMarkerMaterial.uniforms.uSelectedRegion.value = -1;
+  focusMarkerMaterial.uniforms.uFocusAmount.value = 0;
+  inspectRegionButton.setAttribute('aria-pressed', 'false');
+  inspectRegionButton.textContent = 'Inspect';
+  spatialStateOutput.textContent = 'Overview';
+  updateSpatialControllers();
+  syncSpatialUniforms();
+}
+
+function updateSpatialControllers() {
+  if (typeof gui !== 'undefined') gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+}
+
 function clearParticleSystems() {
-  particleSystems.forEach((system) => system.dispose());
+  particleSystems.forEach((system) => { system.points.removeFromParent(); system.dispose(); });
   particleSystems = [];
-  particleRoot.clear();
 }
 
 function rebuildParticleSystems() {
@@ -249,6 +349,7 @@ function rebuildParticleSystems() {
       make('environment', options.environmentCount, 21839);
     }
     lastStableParticleGeometryCount = particleSystems.length;
+    applySpatialFrame(0, reducedMotion.matches);
     syncFinishing();
   });
 }
@@ -727,10 +828,10 @@ visibilityFolder.add(params, 'showOuter').name('Outer structure').onChange((v: b
 visibilityFolder.add(params, 'showMiddle').name('Middle structure').onChange((v: boolean) => layerGroups[1].visible = v);
 visibilityFolder.add(params, 'showCore').name('Internal core').onChange((v: boolean) => layerGroups[2].visible = v);
 const cameraFolder = gui.addFolder('Camera');
-cameraFolder.add(params, 'cameraDistance', 2.2, 8, 0.01).name('Distance').onChange((v: number) => { camera.position.z = v; resize(); });
+cameraFolder.add(params, 'cameraDistance', 2.2, 5.2, 0.01).name('Distance').onChange((v: number) => { params.cameraDistance = THREE.MathUtils.clamp(v, params.zoomMinimum, params.zoomMaximum); spatial.setOverviewDistance(params.cameraDistance, currentSpatialSettings()); resize(); });
 cameraFolder.add(params, 'fieldOfView', 18, 75, 1).name('Field of view').onChange((v: number) => { camera.fov = v; resize(); });
-cameraFolder.add(params, 'rotationX', -Math.PI, Math.PI, 0.01).name('Structure angle X').onChange((v: number) => structure.rotation.x = v);
-cameraFolder.add(params, 'rotationY', -Math.PI, Math.PI, 0.01).name('Structure angle Y').onChange((v: number) => structure.rotation.y = v);
+cameraFolder.add(params, 'rotationX', -Math.PI, Math.PI, 0.01).name('Structure angle X').onChange((v: number) => { structure.rotation.x = v; spatial.setRotation(v, params.rotationY); });
+cameraFolder.add(params, 'rotationY', -Math.PI, Math.PI, 0.01).name('Structure angle Y').onChange((v: number) => { structure.rotation.y = v; spatial.setRotation(params.rotationX, v); });
 const materialFolder = gui.addFolder('Core material');
 materialFolder.addColor(params, 'materialColor').name('Color').onChange((v: string) => coreMaterial.color.set(v));
 materialFolder.add(params, 'roughness', 0, 1, 0.01).name('Roughness').onChange((v: number) => coreMaterial.roughness = v);
@@ -847,13 +948,142 @@ finishingFolder.add(params, 'atmosphericAttenuation', 0, 1, 0.01).name('Atmosphe
 finishingFolder.add(params, 'depthContrast', 0, 1, 0.01).name('Depth contrast').onChange(syncFinishing);
 finishingFolder.add(params, 'pathwayBrightness', 0.5, 1.5, 0.01).name('Pathway brightness').onChange(syncFinishing);
 finishingFolder.add(params, 'particleContrast', 0.5, 1.5, 0.01).name('Particle contrast').onChange(syncFinishing);
+finishingFolder.add(params, 'shadowDetail', 0, 0.65, 0.01).name('Shadow detail').onChange(() => syncSpatialUniforms());
+const spatialFolder = gui.addFolder('Spatial interaction');
+spatialFolder.add(params, 'interactionEnabled').name('Enable interaction').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'pointerParallaxEnabled').name('Pointer parallax').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'particleResponseEnabled').name('Particle response').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'focusLightingEnabled').name('Focus illumination').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'ambientRotationEnabled').name('Ambient rotation').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'manualRotationEnabled').name('Drag rotation').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'pointerParallaxIntensity', 0, 0.12, 0.002).name('Parallax intensity').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'pointerSmoothing', 2, 18, 0.5).name('Pointer smoothing').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'rotationSensitivity', 0.001, 0.012, 0.0002).name('Rotation sensitivity').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'inertia', 0, 1.2, 0.02).name('Inertia').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'damping', 1, 12, 0.25).name('Damping').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'ambientRotationSpeed', 0, 0.04, 0.001).name('Ambient speed').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'zoomMinimum', 2.15, 3.4, 0.01).name('Zoom minimum').onChange((v: number) => {
+  params.zoomMaximum = Math.max(params.zoomMaximum, v + 0.25);
+  params.cameraFocusDistance = THREE.MathUtils.clamp(params.cameraFocusDistance, params.zoomMinimum, params.zoomMaximum);
+  updateSpatialControllers();
+});
+spatialFolder.add(params, 'zoomMaximum', 3.1, 5.2, 0.01).name('Zoom maximum').onChange((v: number) => {
+  params.zoomMinimum = Math.min(params.zoomMinimum, v - 0.25);
+  params.cameraFocusDistance = THREE.MathUtils.clamp(params.cameraFocusDistance, params.zoomMinimum, params.zoomMaximum);
+  updateSpatialControllers();
+});
+spatialFolder.add(params, 'cameraFocusDistance', 2.4, 4.4, 0.01).name('Focus distance').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'transitionDuration', 400, 900, 10).name('Transition ms').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'focusIlluminationStrength', 0, 0.8, 0.01).name('Focus light strength').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'unfocusedRegionAttenuation', 0.5, 0.95, 0.01).name('Unfocused attenuation').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'particleResponseIntensity', 0, 1, 0.01).name('Response intensity').onChange(syncSpatialUniforms);
+spatialFolder.add(params, 'selectedFocusRegion', ['Region 01', 'Region 02', 'Region 03', 'Region 04', 'Region 05', 'Region 06', 'Region 07']).name('Selected region').onChange((v: string) => {
+  spatialRegionSelect.value = String(Number(v.slice(-2)) - 1);
+  syncFocusSelection(true);
+});
+spatialFolder.add(params, 'inspectionDepth', 0, 1, 0.01).name('Inspection depth').onChange((v: number) => {
+  if (spatial.selectedRegion !== null && spatial.inspection > 0) spatial.inspect(v, currentSpatialSettings(), reducedMotion.matches, spatial.selectedRegion);
+  syncSpatialUniforms();
+});
+spatialFolder.add({ overview: resetSpatialOverview }, 'overview').name('Reset to overview');
+function applySpatialFrame(dt: number, reduced = reducedMotion.matches) {
+  const frame = spatial.update(dt, currentSpatialSettings(), reduced);
+  focusMarkerMaterial.uniforms.uSelectedRegion.value = frame.focusRegion ?? -1;
+  focusMarkerMaterial.uniforms.uFocusAmount.value = frame.focusStrength;
+  particleSystems.forEach((system) => {
+    const u = system.points.material.uniforms;
+    u.uPointer.value.copy(frame.pointerLocal);
+    u.uPointerStrength.value = frame.pointerStrength;
+    u.uFocusPosition.value.copy(frame.focusLocal);
+    u.uFocusStrength.value = frame.focusStrength;
+    u.uFocusIllumination.value = params.focusIlluminationStrength;
+    u.uUnfocusedAttenuation.value = params.unfocusedRegionAttenuation;
+    u.uInspectionDepth.value = frame.inspectionDepth;
+    u.uShadowDetail.value = params.shadowDetail;
+  });
+  return frame;
+}
+function syncSpatialUniforms() {
+  if (reducedMotion.matches && !disposed && !contextLost && !document.hidden) {
+    updateShaderFrame(0);
+    renderer.info.reset();
+    if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
+  } else applySpatialFrame(0);
+}
+function pointerToNdc(event: PointerEvent) {
+  const rect = canvas.getBoundingClientRect();
+  return new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -(((event.clientY - rect.top) / rect.height) * 2 - 1));
+}
+let dragLastX = 0;
+let dragLastY = 0;
+let dragLastTime = 0;
+let pointerTravel = 0;
+canvas.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !params.interactionEnabled) return;
+  spatial.setPointer(pointerToNdc(event));
+  spatial.beginDrag();
+  dragLastX = event.clientX; dragLastY = event.clientY; dragLastTime = event.timeStamp; pointerTravel = 0;
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', (event) => {
+  const ndc = pointerToNdc(event);
+  spatial.setPointer(ndc);
+  if (!spatial.dragging) return;
+  const dx = event.clientX - dragLastX;
+  const dy = event.clientY - dragLastY;
+  pointerTravel += Math.abs(dx) + Math.abs(dy);
+  if (pointerTravel > 4) spatial.dragBy(dx, dy, (event.timeStamp - dragLastTime) / 1000, currentSpatialSettings());
+  dragLastX = event.clientX; dragLastY = event.clientY; dragLastTime = event.timeStamp;
+});
+function finishPointer(event: PointerEvent) {
+  if (!spatial.dragging) return;
+  if (pointerTravel <= 7) {
+    const selected = spatial.nearestRegion(pointerToNdc(event));
+    if (selected !== null) {
+      spatialRegionSelect.value = String(selected);
+      syncFocusSelection(true);
+    }
+  }
+  spatial.endDrag(currentSpatialSettings());
+  syncSpatialUniforms();
+}
+canvas.addEventListener('pointerup', finishPointer);
+canvas.addEventListener('pointercancel', (event) => { if (spatial.dragging) spatial.endDrag(currentSpatialSettings()); clearPointerOnCancel(event); });
+function clearPointerOnCancel(_event: PointerEvent) { spatial.clearPointer(); }
+canvas.addEventListener('pointerleave', () => { if (!spatial.dragging) spatial.clearPointer(); });
+spatialRegionSelect.addEventListener('change', () => syncFocusSelection(true));
+inspectRegionButton.addEventListener('click', () => {
+  if (spatial.selectedRegion === null) {
+    const index = Number(spatialRegionSelect.value);
+    spatial.selectRegion(index, currentSpatialSettings(), reducedMotion.matches);
+    focusMarkerMaterial.uniforms.uSelectedRegion.value = index;
+  }
+  const nextDepth = spatial.inspection > 0.02 ? 0 : params.inspectionDepth;
+  spatial.inspect(nextDepth, currentSpatialSettings(), reducedMotion.matches, Number(spatialRegionSelect.value));
+  inspectRegionButton.setAttribute('aria-pressed', String(nextDepth > 0));
+  inspectRegionButton.textContent = nextDepth > 0 ? 'Return focus' : 'Inspect';
+  spatialStateOutput.textContent = `${regionName(spatial.selectedRegion)} · ${nextDepth > 0 ? 'deeper inspection' : 'focus'}`;
+  syncSpatialUniforms();
+});
+returnOverviewButton.addEventListener('click', resetSpatialOverview);
+zoomInButton.addEventListener('click', () => { spatial.zoomBy(-0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); });
+zoomOutButton.addEventListener('click', () => { spatial.zoomBy(0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); });
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { resetSpatialOverview(); return; }
+  const target = event.target;
+  if (target instanceof HTMLElement && ['INPUT', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
+  if (event.key === '+' || event.key === '=') { spatial.zoomBy(-0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); }
+  if (event.key === '-' || event.key === '_') { spatial.zoomBy(0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); }
+});
 function resetControls() {
   Object.assign(params, DEFAULTS);
   adaptiveScale = 1;
   materialFrom = shaderStyle[params.materialPreset];
   materialTo = materialFrom;
   materialBlend = 1;
-  camera.position.z = params.cameraDistance;
+  spatial.setOverviewDistance(params.cameraDistance, currentSpatialSettings());
+  spatial.setRotation(params.rotationX, params.rotationY);
+  resetSpatialOverview();
   camera.fov = params.fieldOfView;
   camera.updateProjectionMatrix();
   coreMaterial.color.set(params.materialColor);
@@ -885,7 +1115,8 @@ function resize() {
   const isMobile = width < 720;
   const verticalFill = isMobile ? 0.70 : 0.68;
   const fov = THREE.MathUtils.degToRad(camera.fov);
-  const baseRadius = Math.tan(fov * 0.5) * camera.position.z;
+  const baseDistance = spatial.selectedRegion === null ? params.cameraDistance : params.cameraFocusDistance;
+  const baseRadius = Math.tan(fov * 0.5) * baseDistance;
   const desiredRadius = Math.min(baseRadius * verticalFill, baseRadius * (isMobile ? 0.8 : 0.7) * camera.aspect);
   particleRoot.scale.setScalar(THREE.MathUtils.clamp(desiredRadius / Math.max(0.001, baseRadius) * params.sphereSize, 0.3, 1.7));
   const effectivePixelRatio = Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5);
@@ -910,6 +1141,7 @@ let lastFrameTime = performance.now();
 const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 function updateShaderFrame(dt: number) {
   if (!reducedMotion.matches) shaderTime += dt;
+  applySpatialFrame(dt, reducedMotion.matches);
   const elapsed = performance.now() / 1000 - materialTransitionStart;
   materialBlend = materialFrom === materialTo ? 1 : THREE.MathUtils.smoothstep(elapsed, 0, 0.95);
   camera.updateMatrixWorld();
@@ -939,12 +1171,8 @@ function updateShaderFrame(dt: number) {
   structure.rotation.x = params.rotationX + (reducedMotion.matches ? 0 : Math.sin(shaderTime * 0.12) * 0.012);
   structure.rotation.y = params.rotationY + (reducedMotion.matches ? 0 : shaderTime * 0.035);
   if (params.preset === 'Refined Intelligence Core') {
-    particleRoot.rotation.set(
-      params.rotationX + (reducedMotion.matches ? 0 : Math.sin(shaderTime * 0.08) * 0.008),
-      params.rotationY + (reducedMotion.matches ? 0 : shaderTime * 0.055),
-      0,
-    );
-    particleSystems.forEach((system) => updateParticleSystem(system, currentParticleOptions(), shaderTime));
+    const options = currentParticleOptions();
+    particleSystems.forEach((system) => updateParticleSystem(system, options, shaderTime));
   }
 }
 function syncFinishing() {
@@ -1064,7 +1292,11 @@ function onContextRestored() {
   contextMessage.hidden = true;
   lastFrameTime = performance.now();
   status.textContent = 'WEBGL RESTORED';
-  scheduleFrame();
+  if (reducedMotion.matches) {
+    updateShaderFrame(0);
+    renderer.info.reset();
+    if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
+  } else scheduleFrame();
 }
 function onVisibilityChange() {
   lastFrameTime = performance.now();
@@ -1083,9 +1315,10 @@ function onReducedMotionChange(event: MediaQueryListEvent) {
     materialFrom = materialTo;
     materialBlend = 1;
     structure.rotation.set(params.rotationX, params.rotationY, 0);
-    particleRoot.rotation.set(params.rotationX, params.rotationY, 0);
     particleSystems.forEach((system) => updateParticleSystem(system, currentParticleOptions(), 0));
-  if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
+    updateShaderFrame(0);
+    renderer.info.reset();
+    if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
     cancelAnimationFrame(animationFrameId);
     animationFrameId = 0;
   } else {
@@ -1098,6 +1331,8 @@ function dispose() {
   disposed = true;
   visibilityObserver.disconnect();
   clearParticleSystems();
+  focusMarkerGeometry.dispose();
+  focusMarkerMaterial.dispose();
   window.removeEventListener('resize', resize);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   reducedMotion.removeEventListener?.('change', onReducedMotionChange);
@@ -1157,6 +1392,12 @@ window.setInterval(() => {
     totalParticles: particleSystems.reduce((sum, system) => sum + (system.points.visible ? system.count : 0), 0),
     particleCounts: Object.fromEntries(particleSystems.map((system) => [system.layer, system.count])),
     adaptiveScale,
+    spatialMode: spatial.mode,
+    selectedRegion: spatial.selectedRegion === null ? null : regionName(spatial.selectedRegion),
+    focusRegionCount: FOCUS_REGIONS.length,
+    inspectionDepth: Number(spatial.inspection.toFixed(3)),
+    transitionProgress: Number(spatial.transitionProgress.toFixed(3)),
+    cameraDistance: Number(camera.position.length().toFixed(3)),
     shaderMaterials: shaderMaterials.length,
     gpuTimerExtension: Boolean(gpuTimer),
     lastGpuRenderMs: reportedGpuTimeMs === null ? null : Number(reportedGpuTimeMs.toFixed(3)),
@@ -1179,6 +1420,7 @@ Object.assign(window, {
       rebuildGeometry();
     },
     setFormation(formation: ParticleFormation) {
+      resetSpatialOverview();
       params.preset = 'Refined Intelligence Core';
       params.particleFormation = formation;
       particleRoot.visible = true;
@@ -1208,6 +1450,21 @@ Object.assign(window, {
     setFinishPreset(preset: FinishPreset) {
       applyFinishPreset(preset);
     },
+    focusRegion(index: number) {
+      spatialRegionSelect.value = String(THREE.MathUtils.clamp(Math.round(index), 0, 6));
+      syncFocusSelection(true);
+    },
+    inspectRegion(depth = params.inspectionDepth) {
+      spatial.inspect(depth, currentSpatialSettings(), reducedMotion.matches, Number(spatialRegionSelect.value));
+      inspectRegionButton.setAttribute('aria-pressed', String(depth > 0));
+      inspectRegionButton.textContent = depth > 0 ? 'Return focus' : 'Inspect';
+    },
+    returnToOverview() {
+      resetSpatialOverview();
+    },
+    setZoom(distance: number) {
+      spatial.zoomBy(distance - camera.position.length(), currentSpatialSettings(), reducedMotion.matches);
+    },
     setFinishingEnabled(enabled: boolean) {
       params.finishingEnabled = enabled;
       syncFinishing();
@@ -1220,6 +1477,7 @@ Object.assign(window, {
       if (options.rotationX !== undefined) params.rotationX = options.rotationX;
       if (options.rotationY !== undefined) params.rotationY = options.rotationY;
       structure.rotation.set(params.rotationX, params.rotationY, 0);
+      spatial.setRotation(params.rotationX, params.rotationY);
       gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
       rebuildGeometry();
     },
@@ -1240,6 +1498,12 @@ Object.assign(window, {
         totalParticles: particleSystems.reduce((sum, system) => sum + (system.points.visible ? system.count : 0), 0),
         particleCounts: Object.fromEntries(particleSystems.map((system) => [system.layer, system.count])),
         adaptiveScale,
+        spatialMode: spatial.mode,
+        selectedRegion: spatial.selectedRegion === null ? null : regionName(spatial.selectedRegion),
+        inspectionDepth: spatial.inspection,
+        transitionProgress: Number(spatial.transitionProgress.toFixed(3)),
+        cameraPosition: camera.position.toArray().map((value) => Number(value.toFixed(3))),
+        rotation: [Number(particleRoot.rotation.x.toFixed(3)), Number(particleRoot.rotation.y.toFixed(3))],
         pixelRatio: renderer.getPixelRatio(),
         drawingBuffer: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
         timingSamples,

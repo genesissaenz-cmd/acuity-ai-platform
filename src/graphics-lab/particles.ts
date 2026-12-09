@@ -43,6 +43,8 @@ uniform float uPointSize;
 uniform float uSizeVariation;
 uniform float uFocalIntensity;
 uniform float uRimIntensity;
+uniform vec3 uPointer;
+uniform float uPointerStrength;
 varying float vBrightness;
 varying float vPhase;
 varying float vSeed;
@@ -51,6 +53,7 @@ varying vec3 vNormal;
 varying vec3 vViewPosition;
 varying float vIllumination;
 varying vec3 vParticleColor;
+varying vec3 vParticlePosition;
 void main() {
   vec3 p = position;
   float t = uTime * uMotionSpeed;
@@ -59,6 +62,9 @@ void main() {
   float local = 0.62 + 0.38 * sin(aPhase * 1.7 + t * 0.32);
   p += normal * wave * uDisplacement * (0.35 + aLayer * 0.32);
   p += vec3(sin(phase * 0.41), cos(phase * 0.37), sin(phase * 0.29)) * uDisplacement * 0.12 * aLayer;
+  vec3 pointerDelta = p - uPointer;
+  float pointerFalloff = exp(-dot(pointerDelta, pointerDelta) * 7.0) * uPointerStrength;
+  p += normalize(pointerDelta + normal * 0.025) * pointerFalloff * 0.026;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float perspective = 8.4 / max(1.0, -mv.z);
@@ -68,6 +74,7 @@ void main() {
   vSeed = aSeed;
   vLayer = aLayer;
   vParticleColor = aColor;
+  vParticlePosition = p;
   vNormal = normalize(normalMatrix * normal);
   vViewPosition = -mv.xyz;
   vec3 lightDir = normalize(vec3(-0.42, 0.2, 0.88));
@@ -92,6 +99,12 @@ uniform float uDepthFade;
 uniform float uDepthContrast;
 uniform float uParticleContrast;
 uniform float uPathwayBrightness;
+uniform vec3 uFocusPosition;
+uniform float uFocusStrength;
+uniform float uFocusIllumination;
+uniform float uUnfocusedAttenuation;
+uniform float uInspectionDepth;
+uniform float uShadowDetail;
 varying float vBrightness;
 varying float vPhase;
 varying float vSeed;
@@ -100,6 +113,7 @@ varying vec3 vNormal;
 varying vec3 vViewPosition;
 varying float vIllumination;
 varying vec3 vParticleColor;
+varying vec3 vParticlePosition;
 void main() {
   vec2 uv = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(uv, uv);
@@ -114,15 +128,24 @@ void main() {
   float route = mix(1.0, 0.78 + 0.44 * smoothstep(0.52, 0.96, sin(vPhase * 2.1 + vSeed * 8.0) * 0.5 + 0.5), clamp(uPathwayBrightness - 1.0, 0.0, 1.0));
   float lum = vBrightness * pulse * uBrightness * route;
   vec3 col = mix(vParticleColor, uHighlight, clamp(vSeed * uColorVariation + fresnel * 0.72 + core * 0.22, 0.0, 0.92));
-  col *= lum * (0.20 + disk * 0.88) * max(vIllumination, 0.62);
+  float shadowFloor = mix(0.62, 0.38, clamp(uShadowDetail, 0.0, 1.0));
+  float shadowMask = 1.0 - smoothstep(0.28, 0.94, vIllumination);
+  col *= lum * (0.20 + disk * 0.88) * max(vIllumination, shadowFloor) * (1.0 + shadowMask * uShadowDetail * 0.3);
   col += uHighlight * core * lum * 0.52;
+  float focusDot = dot(normalize(vParticlePosition), normalize(uFocusPosition));
+  float focusMask = smoothstep(0.62, 0.96, focusDot);
+  float focusGain = mix(1.0 - uFocusStrength * (1.0 - uUnfocusedAttenuation), 1.0, focusMask);
+  float innerMask = 1.0 - smoothstep(0.48, 0.84, vLayer);
+  float inspectionGain = 1.0 + innerMask * uInspectionDepth * 0.34;
+  col *= focusGain * inspectionGain * (1.0 + focusMask * uFocusStrength * uFocusIllumination * 0.28);
+  col += uHighlight * focusMask * uFocusStrength * uFocusIllumination * (0.34 + core * 0.18);
   col = max(vec3(0.0), (col - vec3(0.34)) * uParticleContrast + vec3(0.34));
   float depth = mix(0.54, 1.0, clamp((vLayer + 0.25) / 1.6, 0.0, 1.0));
   float depthAttenuation = mix(1.0, mix(0.68, 1.0, depth), uDepthFade);
   depthAttenuation = mix(depthAttenuation, pow(depthAttenuation, 1.0 + uDepthContrast), uDepthContrast);
   float internalBoost = mix(1.0, uInternalBoost, 1.0 - smoothstep(0.28, 0.8, vLayer));
   col *= internalBoost * depthAttenuation;
-  float alpha = uOpacity * disk * (0.28 + lum * 0.7) * depth * depthAttenuation;
+  float alpha = uOpacity * disk * (0.28 + lum * 0.7) * depth * depthAttenuation * focusGain * (1.0 + innerMask * uInspectionDepth * 0.12);
   gl_FragColor = vec4(col, alpha);
   if (uDirectOutput > 0.5) {
     #include <tonemapping_fragment>
@@ -346,6 +369,8 @@ export function createParticleSystem(
       uSizeVariation: { value: options.sizeVariation },
       uFocalIntensity: { value: 1 },
       uRimIntensity: { value: 1 },
+      uPointer: { value: new THREE.Vector3(99, 99, 99) },
+      uPointerStrength: { value: 0 },
       uOpacity: { value: layer === 'environment' ? options.opacity * 0.34 : layer === 'internal' ? options.opacity * 0.72 : options.opacity },
       uBrightness: { value: layer === 'environment' ? options.brightness * 0.48 : layer === 'internal' ? options.brightness * 0.78 : options.brightness },
       uColorVariation: { value: options.colorVariation },
@@ -358,6 +383,12 @@ export function createParticleSystem(
       uDepthContrast: { value: 0.5 },
       uParticleContrast: { value: 1 },
       uPathwayBrightness: { value: 1 },
+      uFocusPosition: { value: new THREE.Vector3(0, 0, 1) },
+      uFocusStrength: { value: 0 },
+      uFocusIllumination: { value: 0.3 },
+      uUnfocusedAttenuation: { value: 0.64 },
+      uInspectionDepth: { value: 0 },
+      uShadowDetail: { value: 0.18 },
     },
     vertexShader: VS,
     fragmentShader: FS,

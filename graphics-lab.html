@@ -15,6 +15,18 @@
         <p>WebGL is unavailable in this browser.</p>
       </div>
       <div class="lab-mark" aria-hidden="true"><span class="mark-dot"></span> ACUITY <span class="mark-divider">/</span> GRAPHICS LAB</div>
+      <section class="spatial-controls" aria-label="Spatial focus controls">
+        <label for="region-select">Region</label>
+        <select id="region-select" aria-label="Select a spatial focus region">
+          <option value="0">Region 01</option><option value="1">Region 02</option><option value="2">Region 03</option>
+          <option value="3">Region 04</option><option value="4">Region 05</option><option value="5">Region 06</option><option value="6">Region 07</option>
+        </select>
+        <button id="inspect-region" type="button" aria-pressed="false">Inspect</button>
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="return-overview" type="button">Overview</button>
+        <output id="spatial-state" aria-live="polite">Overview</output>
+      </section>
       <output class="status" id="render-status" aria-live="polite">INITIALIZING WEBGL</output>
       <section class="error-message" id="context-message" hidden aria-live="assertive">
         <strong>Graphics context paused</strong>
@@ -22,6 +34,6 @@
       </section>
       <noscript><p class="fallback-copy">This graphics preview requires JavaScript and WebGL.</p></noscript>
     </main>
-    <script type="module" src="/src/graphics-lab/main.ts"></script>
+    <script type="module" src="/src/graphics-lab/bootstrap.ts"></script>
   </body>
 </html>
