@@ -11,10 +11,14 @@ export function portNumber(raw:string|undefined,fallback:number) {
 }
 
 export function fixtureConfig(env:NodeJS.ProcessEnv) {
+  const publicDemo=env.ACUITY_PUBLIC_FIXTURE_DEMO==='true' && env.NODE_ENV==='demo';
   if (env.NODE_ENV === 'production') throw new Error('Public deployment requires an institutional authentication integration.');
-  const host = env.ACUITY_HOST ?? '127.0.0.1';
-  if (host !== '127.0.0.1' && host !== 'localhost') throw new Error('The fixture server requires a loopback host.');
-  return { host,port:portNumber(env.PORT,4173),databasePath:env.ACUITY_DB || fileURLToPath(new URL('../data/sandbox.sqlite',import.meta.url)) };
+  if (env.ACUITY_PUBLIC_FIXTURE_DEMO==='true' && !publicDemo) throw new Error('Public fixture mode requires NODE_ENV=demo.');
+  const host = publicDemo ? '0.0.0.0' : env.ACUITY_HOST ?? '127.0.0.1';
+  if (!publicDemo && host !== '127.0.0.1' && host !== 'localhost') throw new Error('The fixture server requires a loopback host.');
+  const databasePath=publicDemo ? '/tmp/acuity-public-demo.sqlite'
+    : env.ACUITY_DB || fileURLToPath(new URL('../data/sandbox.sqlite',import.meta.url));
+  return { host,port:portNumber(env.PORT,4173),databasePath };
 }
 
 export function postgresUsagePseudonymSecret(raw:string|undefined) {
