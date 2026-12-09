@@ -16,7 +16,7 @@ body { min-width: 320px; min-height: 320px; }
 .lab-mark { left: 30px; display: flex; align-items: center; gap: 9px; }
 .mark-dot { width: 6px; height: 6px; border-radius: 50%; background: #72b9f8; box-shadow: 0 0 9px #72b9f855; }
 .mark-divider { color: #394655; margin: 0 2px; }
-.status { right: 30px; color: #617283; }
+.status { top: auto; left: 30px; bottom: 26px; color: #617283; }
 .fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; background: #05080d; color: #95a6b7; font-size: 14px; }
 .fallback[hidden], .error-message[hidden] { display: none; }
 .fallback-orb { width: min(52vw, 52vh, 300px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #a4c6e2, #344a60 38%, #15212e 65%, #070b10 78%); box-shadow: inset -20px -12px 34px #000b; }
@@ -30,7 +30,7 @@ body { min-width: 320px; min-height: 320px; }
 .lil-gui .children { border-left: 1px solid #253545; }
 @media (max-width: 600px) {
   .lab-mark { top: 19px; left: 18px; font-size: 9px; gap: 6px; }
-  .status { top: 19px; right: 17px; font-size: 9px; }
+  .status { top: auto; left: 18px; bottom: 18px; font-size: 9px; }
   .lil-gui.root { top: 46px !important; right: 10px !important; width: min(260px, calc(100vw - 20px)) !important; max-height: calc(100vh - 58px); }
   .error-message { width: calc(100% - 40px); }
 }
