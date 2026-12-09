@@ -15,16 +15,34 @@
         <p>WebGL is unavailable in this browser.</p>
       </div>
       <div class="lab-mark" aria-hidden="true"><span class="mark-dot"></span> ACUITY <span class="mark-divider">/</span> GRAPHICS LAB</div>
-      <section class="spatial-controls" aria-label="Spatial focus controls">
-        <label for="region-select">Region</label>
-        <select id="region-select" aria-label="Select a spatial focus region">
-          <option value="0">Region 01</option><option value="1">Region 02</option><option value="2">Region 03</option>
-          <option value="3">Region 04</option><option value="4">Region 05</option><option value="5">Region 06</option><option value="6">Region 07</option>
-        </select>
-        <button id="inspect-region" type="button" aria-pressed="false">Inspect</button>
-        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-        <button id="return-overview" type="button">Overview</button>
+      <svg class="domain-leaders" data-leaders aria-hidden="true"></svg>
+      <div class="domain-annotations" data-annotations aria-label="Spatial institutional domain anchors"></div>
+      <header class="lab-heading" aria-label="Acuity intelligence visualization">
+        <span class="heading-kicker">ACUITY <i></i> INTELLIGENCE NUCLEUS</span>
+        <span class="heading-caption">SHARED INTELLIGENCE <b>→</b> INSTITUTIONAL DOMAINS</span>
+      </header>
+      <section class="composition-picker" aria-label="Annotation composition">
+        <span>ANNOTATION STUDY</span>
+        <button type="button" data-composition="constellation" aria-pressed="false">01 <b>Constellation</b></button>
+        <button type="button" data-composition="surface" aria-pressed="false">02 <b>Surface</b></button>
+        <button type="button" data-composition="observatory" aria-pressed="true">03 <b>Observatory</b></button>
+      </section>
+      <aside class="domain-directory" aria-label="Authorized institutional domains">
+        <button id="directory-mobile-toggle" class="directory-mobile-toggle" type="button" aria-expanded="false">DOMAINS · 07 <span aria-hidden="true">＋</span></button>
+        <div class="directory-heading"><span>INSTITUTIONAL FRAMEWORK</span><button id="return-overview" type="button">OVERVIEW <span aria-hidden="true">↗</span></button></div>
+        <div data-domain-directory class="directory-list"></div>
+        <p class="directory-footnote">Framework roles &amp; capabilities<br><span>Ambient motion is decorative.</span></p>
+      </aside>
+      <aside class="domain-context" aria-live="polite" aria-label="Selected domain context">
+        <span class="context-eyebrow">DOMAIN PREVIEW <i id="domain-state-indicator"></i><b id="domain-state-label">SYNTHETIC FIXTURE</b></span>
+        <h1 id="domain-context-name">Shared intelligence</h1>
+        <p id="domain-context-description">Select an authorized domain to inspect its framework allocation.</p>
+        <dl><div><dt>DEFINED FUNCTIONS</dt><dd id="domain-function-count">82 <small>ACROSS FRAMEWORK</small></dd></div><div><dt>ALLOCATED POSITIONS</dt><dd id="domain-position-count">30 <small>FRAMEWORK TOTAL</small></dd></div></dl>
+        <div class="context-capabilities"><span>AVAILABLE CONFIGURATION</span><p id="domain-assistants">No assistant configuration supplied.</p><span>APPROVED SKILLS</span><p id="domain-skills">No approved skills supplied.</p><span>RECORDED EXECUTION</span><p id="domain-execution">No execution information supplied.</p></div>
+        <button id="inspect-region" class="context-inspect" type="button" aria-pressed="false" disabled>Inspect domain <span aria-hidden="true">→</span></button>
+      </aside>
+      <section class="lab-controls" aria-label="Development fixture controls">
+        <label for="fixture-scope">LAB FIXTURE</label><select id="fixture-scope" aria-label="Choose authorized domain fixture"><option value="all">Full framework</option><option value="limited">Limited access · 3 domains</option></select>
         <output id="spatial-state" aria-live="polite">Overview</output>
       </section>
       <output class="status" id="render-status" aria-live="polite">INITIALIZING WEBGL</output>

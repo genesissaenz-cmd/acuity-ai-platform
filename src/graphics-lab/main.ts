@@ -9,6 +9,9 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { nucleusFragmentShader, nucleusVertexShader } from './shaders.js';
 import { createParticleSystem, type ParticleFormation, type ParticleLayer, type ParticleOptions, type ParticleSystemHandle, updateParticleSystem } from './particles.js';
 import { FOCUS_REGIONS, SpatialInteractionController, type SpatialSettings } from './spatial-interaction.js';
+import { fullDomainFixture, limitedDomainFixture } from './domain-fixtures.js';
+import { DomainAnnotations, domainAnchorIndex } from './domain-annotations.js';
+import type { DomainVisualizationInput, DomainVisualizationRecord } from './domain-contract.js';
 
 type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure' | 'Refined Intelligence Core';
 type MaterialPreset = 'Neural Filament' | 'Photonic Intelligence' | 'Digital Topology';
@@ -70,7 +73,7 @@ const DEFAULTS: LabParams = {
   interactionEnabled: true, pointerParallaxEnabled: true, particleResponseEnabled: true, focusLightingEnabled: true, ambientRotationEnabled: true, manualRotationEnabled: true,
   pointerParallaxIntensity: 0.055, pointerSmoothing: 9, rotationSensitivity: 0.0042, inertia: 0.88, damping: 6.5, ambientRotationSpeed: 0.012,
   zoomMinimum: 2.45, zoomMaximum: 4.2, cameraFocusDistance: 3.05, transitionDuration: 640, focusIlluminationStrength: 0.44,
-  unfocusedRegionAttenuation: 0.72, particleResponseIntensity: 0.42, selectedFocusRegion: 'Region 01', inspectionDepth: 0.62, shadowDetail: 0.22,
+  unfocusedRegionAttenuation: 0.72, particleResponseIntensity: 0.42, selectedFocusRegion: 'Overview', inspectionDepth: 0.62, shadowDetail: 0.22,
 };
 
 const FINISH_PRESETS: Record<FinishPreset, Pick<LabParams, 'finishingEnabled' | 'antialiasQuality' | 'bloomStrength' | 'bloomRadius' | 'bloomThreshold' | 'exposure' | 'whiteBalance' | 'blueAccent' | 'focalIntensity' | 'rimGain' | 'internalIllumination' | 'atmosphericAttenuation' | 'depthContrast' | 'pathwayBrightness' | 'particleContrast' | 'keyColor' | 'keyIntensity' | 'rimColor' | 'rimIntensity'>> = {
@@ -174,17 +177,33 @@ const particleRoot = new THREE.Group();
 particleRoot.rotation.set(params.rotationX, params.rotationY, 0);
 scene.add(particleRoot);
 const spatial = new SpatialInteractionController(camera, particleRoot);
-const spatialRegionSelect = document.querySelector<HTMLSelectElement>('#region-select')!;
+const fixtureScopeSelect = document.querySelector<HTMLSelectElement>('#fixture-scope')!;
+const directoryToggle = document.querySelector<HTMLButtonElement>('#directory-mobile-toggle')!;
+const domainDirectory = document.querySelector<HTMLElement>('.domain-directory')!;
 const inspectRegionButton = document.querySelector<HTMLButtonElement>('#inspect-region')!;
-const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoom-out')!;
-const zoomInButton = document.querySelector<HTMLButtonElement>('#zoom-in')!;
+
 const returnOverviewButton = document.querySelector<HTMLButtonElement>('#return-overview')!;
 const spatialStateOutput = document.querySelector<HTMLOutputElement>('#spatial-state')!;
-const focusMarkerGeometry = new THREE.BufferGeometry();
-const focusMarkerPositions = new Float32Array(FOCUS_REGIONS.length * 3);
-FOCUS_REGIONS.forEach((region, index) => focusMarkerPositions.set(region.clone().multiplyScalar(1.015).toArray(), index * 3));
-focusMarkerGeometry.setAttribute('position', new THREE.BufferAttribute(focusMarkerPositions, 3));
-focusMarkerGeometry.setAttribute('aRegionIndex', new THREE.Float32BufferAttribute(FOCUS_REGIONS.map((_, index) => index), 1));
+const contextName = document.querySelector<HTMLElement>('#domain-context-name')!;
+const contextDescription = document.querySelector<HTMLElement>('#domain-context-description')!;
+const contextFunctionCount = document.querySelector<HTMLElement>('#domain-function-count')!;
+const contextPositionCount = document.querySelector<HTMLElement>('#domain-position-count')!;
+const contextAssistants = document.querySelector<HTMLElement>('#domain-assistants')!;
+const contextSkills = document.querySelector<HTMLElement>('#domain-skills')!;
+const contextExecution = document.querySelector<HTMLElement>('#domain-execution')!;
+const contextStateIndicator = document.querySelector<HTMLElement>('#domain-state-indicator')!;
+const contextStateLabel = document.querySelector<HTMLElement>('#domain-state-label')!;
+let authorizedDomains: readonly DomainVisualizationRecord[] = fullDomainFixture;
+let selectedDomainId: string | null = null;
+function createFocusMarkerGeometry(records: readonly DomainVisualizationRecord[]) {
+  const positions = new Float32Array(records.length * 3);
+  records.forEach((domain, index) => positions.set(new THREE.Vector3(...domain.anchor).normalize().multiplyScalar(1.015).toArray(), index * 3));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aRegionIndex', new THREE.Float32BufferAttribute(records.map(domainAnchorIndex), 1));
+  return geometry;
+}
+let focusMarkerGeometry = createFocusMarkerGeometry(authorizedDomains);
 const focusMarkerMaterial = new THREE.ShaderMaterial({
   uniforms: { uSelectedRegion: { value: -1 }, uFocusAmount: { value: 0 } },
   vertexShader: 'attribute float aRegionIndex; uniform float uSelectedRegion; uniform float uFocusAmount; varying float vSelected; void main(){ vSelected=1.0-step(0.5,abs(aRegionIndex-uSelectedRegion)); vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=mix(2.2,6.2,vSelected*uFocusAmount); }',
@@ -194,6 +213,62 @@ const focusMarkerMaterial = new THREE.ShaderMaterial({
 const focusMarkers = new THREE.Points(focusMarkerGeometry, focusMarkerMaterial);
 focusMarkers.frustumCulled = false;
 particleRoot.add(focusMarkers);
+function refreshFocusMarkers() {
+  const previous = focusMarkerGeometry;
+  focusMarkerGeometry = createFocusMarkerGeometry(authorizedDomains);
+  focusMarkers.geometry = focusMarkerGeometry;
+  previous.dispose();
+}
+let applicationCallbacks: Pick<DomainVisualizationInput, 'onSelectDomain' | 'onReturnToOverview'> = { onSelectDomain: () => {}, onReturnToOverview: () => {} };
+function selectedDomain() { return authorizedDomains.find(domain => domain.id === selectedDomainId) ?? null; }
+function renderDomainPreview(domain: DomainVisualizationRecord | null) {
+  if (!domain) {
+    const full = authorizedDomains.length === fullDomainFixture.length;
+    contextName.textContent = 'Shared intelligence';
+    contextDescription.textContent = full ? 'Select an authorized domain to inspect its framework allocation.' : 'Select an authorized domain to inspect its supplied configuration.';
+    contextFunctionCount.innerHTML = full ? '82 <small>ACROSS FRAMEWORK</small>' : `${authorizedDomains.reduce((sum, item) => sum + item.definedFunctionCount, 0)} <small>AUTHORIZED FRAMEWORK</small>`;
+    contextPositionCount.innerHTML = full ? '30 <small>FRAMEWORK TOTAL</small>' : `${authorizedDomains.reduce((sum, item) => sum + (item.allocatedPositions ?? 0), 0)} <small>AUTHORIZED POSITIONS</small>`;
+    contextAssistants.textContent = 'No assistant configuration supplied.';
+    contextExecution.textContent = 'No execution information supplied; ambient motion is decorative.';
+    contextSkills.textContent = `${authorizedDomains.length} authorized domains in this synthetic fixture`;
+    contextStateIndicator.style.background = '#70899b';
+    contextStateLabel.textContent = 'SYNTHETIC FIXTURE';
+    inspectRegionButton.disabled = true; inspectRegionButton.setAttribute('aria-pressed', 'false'); inspectRegionButton.textContent = 'Inspect domain →';
+    return;
+  }
+  contextName.textContent = domain.label;
+  contextDescription.textContent = domain.description ?? 'No domain-specific description supplied by the framework.';
+  contextFunctionCount.innerHTML = `${domain.definedFunctionCount} <small>DEFINED FUNCTIONS</small>`;
+  contextPositionCount.innerHTML = domain.allocatedPositions === undefined ? 'Not supplied' : `${domain.allocatedPositions} <small>ALLOCATED POSITIONS</small>`;
+  contextAssistants.textContent = domain.availableAssistants?.length ? domain.availableAssistants.map(item => item.label).join(' · ') : domain.availability === 'unknown' ? 'Configuration availability not supplied.' : 'No assistant configuration supplied.';
+  contextSkills.textContent = domain.approvedSkills?.length ? domain.approvedSkills.map(item => item.label).join(' · ') : 'No approved skills supplied.';
+  contextExecution.textContent = domain.execution ? `${domain.execution.recordedCount} recorded executions${domain.execution.lastRecordedAt ? ` · ${domain.execution.lastRecordedAt}` : ''}` : 'No execution information supplied; ambient motion is decorative.';
+  contextStateIndicator.style.background = domain.availability === 'configured' ? '#86c8ff' : domain.availability === 'unconfigured' ? '#667480' : '#c7aa72';
+  contextStateLabel.textContent = domain.availability === 'configured' ? 'CONFIGURED · FIXTURE' : domain.availability === 'unconfigured' ? 'UNCONFIGURED · FIXTURE' : 'STATUS NOT SUPPLIED';
+  inspectRegionButton.disabled = false; inspectRegionButton.setAttribute('aria-pressed', String(spatial.inspection > 0));
+  inspectRegionButton.textContent = spatial.inspection > 0 ? 'Return focus ←' : 'Inspect domain →';
+}
+function selectDomain(id: string) {
+  const domain = authorizedDomains.find(item => item.id === id);
+  if (!domain) return;
+  selectedDomainId = id;
+  const closeMobileDirectory = window.matchMedia('(max-width: 600px)').matches;
+  if (closeMobileDirectory) { domainDirectory.classList.remove('is-open'); directoryToggle.setAttribute('aria-expanded', 'false'); directoryToggle.innerHTML = `DOMAINS · ${String(authorizedDomains.length).padStart(2, '0')} <span aria-hidden="true">＋</span>`; }
+  applicationCallbacks.onSelectDomain(id);
+  const index = domainAnchorIndex(domain);
+  params.selectedFocusRegion = domain.label;
+  spatial.selectRegion(index, currentSpatialSettings(), reducedMotion.matches);
+  focusMarkerMaterial.uniforms.uSelectedRegion.value = index;
+  spatialStateOutput.textContent = `${domain.label} · focus`;
+  annotations.setSelected(id);
+  renderDomainPreview(domain);
+  if (closeMobileDirectory && document.activeElement instanceof HTMLElement && document.activeElement.closest('.domain-directory')) {
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`.domain-annotation[data-domain-id="${CSS.escape(id)}"]`)?.focus()));
+  }
+  updateSpatialControllers(); syncSpatialUniforms();
+}
+const annotations = new DomainAnnotations(particleRoot, camera, document.querySelector<HTMLElement>('.lab')!, selectDomain);
+annotations.setData(authorizedDomains, selectedDomainId);
 let particleSystems: ParticleSystemHandle[] = [];
 let particleBuildQueued = false;
 let lastStableParticleGeometryCount = 0;
@@ -282,31 +357,22 @@ function currentSpatialSettings(): SpatialSettings {
 }
 
 function regionName(index: number | null) {
-  return index === null ? 'Overview' : `Region ${String(index + 1).padStart(2, '0')}`;
+  if (index === null) return 'Overview';
+  return authorizedDomains.find(domain => domainAnchorIndex(domain) === index)?.label ?? 'Overview';
 }
-
-function syncFocusSelection(focus = true) {
-  const index = Math.max(0, Number(spatialRegionSelect.value));
-  params.selectedFocusRegion = regionName(index);
-  if (focus) spatial.selectRegion(index, currentSpatialSettings(), reducedMotion.matches);
-  focusMarkerMaterial.uniforms.uSelectedRegion.value = index;
-  inspectRegionButton.setAttribute('aria-pressed', 'false');
-  inspectRegionButton.textContent = 'Inspect';
-  spatialStateOutput.textContent = `${regionName(index)} · focus`;
-  updateSpatialControllers();
-  syncSpatialUniforms();
-}
-
 function resetSpatialOverview() {
+  const restoreMobileDirectoryFocus = window.matchMedia('(max-width: 600px)').matches && document.activeElement instanceof HTMLElement && Boolean(document.activeElement.closest('.domain-annotation, .directory-entry'));
+  applicationCallbacks.onReturnToOverview();
   spatial.setOverviewDistance(params.cameraDistance, currentSpatialSettings());
   spatial.returnToOverview(currentSpatialSettings(), reducedMotion.matches);
-  params.selectedFocusRegion = 'Region 01';
-  spatialRegionSelect.value = '0';
+  selectedDomainId = null;
+  params.selectedFocusRegion = 'Overview';
   focusMarkerMaterial.uniforms.uSelectedRegion.value = -1;
   focusMarkerMaterial.uniforms.uFocusAmount.value = 0;
-  inspectRegionButton.setAttribute('aria-pressed', 'false');
-  inspectRegionButton.textContent = 'Inspect';
   spatialStateOutput.textContent = 'Overview';
+  if (restoreMobileDirectoryFocus) directoryToggle.focus();
+  annotations.setSelected(null);
+  renderDomainPreview(null);
   updateSpatialControllers();
   syncSpatialUniforms();
 }
@@ -977,10 +1043,6 @@ spatialFolder.add(params, 'transitionDuration', 400, 900, 10).name('Transition m
 spatialFolder.add(params, 'focusIlluminationStrength', 0, 0.8, 0.01).name('Focus light strength').onChange(syncSpatialUniforms);
 spatialFolder.add(params, 'unfocusedRegionAttenuation', 0.5, 0.95, 0.01).name('Unfocused attenuation').onChange(syncSpatialUniforms);
 spatialFolder.add(params, 'particleResponseIntensity', 0, 1, 0.01).name('Response intensity').onChange(syncSpatialUniforms);
-spatialFolder.add(params, 'selectedFocusRegion', ['Region 01', 'Region 02', 'Region 03', 'Region 04', 'Region 05', 'Region 06', 'Region 07']).name('Selected region').onChange((v: string) => {
-  spatialRegionSelect.value = String(Number(v.slice(-2)) - 1);
-  syncFocusSelection(true);
-});
 spatialFolder.add(params, 'inspectionDepth', 0, 1, 0.01).name('Inspection depth').onChange((v: number) => {
   if (spatial.selectedRegion !== null && spatial.inspection > 0) spatial.inspect(v, currentSpatialSettings(), reducedMotion.matches, spatial.selectedRegion);
   syncSpatialUniforms();
@@ -1038,11 +1100,9 @@ canvas.addEventListener('pointermove', (event) => {
 function finishPointer(event: PointerEvent) {
   if (!spatial.dragging) return;
   if (pointerTravel <= 7) {
-    const selected = spatial.nearestRegion(pointerToNdc(event));
-    if (selected !== null) {
-      spatialRegionSelect.value = String(selected);
-      syncFocusSelection(true);
-    }
+    const index = spatial.nearestRegion(pointerToNdc(event));
+    const domain = index === null ? null : authorizedDomains.find(record => domainAnchorIndex(record) === index);
+    if (domain) selectDomain(domain.id);
   }
   spatial.endDrag(currentSpatialSettings());
   syncSpatialUniforms();
@@ -1051,30 +1111,44 @@ canvas.addEventListener('pointerup', finishPointer);
 canvas.addEventListener('pointercancel', (event) => { if (spatial.dragging) spatial.endDrag(currentSpatialSettings()); clearPointerOnCancel(event); });
 function clearPointerOnCancel(_event: PointerEvent) { spatial.clearPointer(); }
 canvas.addEventListener('pointerleave', () => { if (!spatial.dragging) spatial.clearPointer(); });
-spatialRegionSelect.addEventListener('change', () => syncFocusSelection(true));
+directoryToggle.addEventListener('click', () => {
+  const open = !domainDirectory.classList.contains('is-open');
+  domainDirectory.classList.toggle('is-open', open);
+  directoryToggle.setAttribute('aria-expanded', String(open));
+  directoryToggle.innerHTML = `DOMAINS · ${String(authorizedDomains.length).padStart(2, '0')} <span aria-hidden="true">${open ? '−' : '＋'}</span>`;
+});
+fixtureScopeSelect.addEventListener('change', () => {
+  authorizedDomains = fixtureScopeSelect.value === 'limited' ? limitedDomainFixture : fullDomainFixture;
+  refreshFocusMarkers();
+  directoryToggle.innerHTML = `DOMAINS · ${String(authorizedDomains.length).padStart(2, '0')} <span aria-hidden="true">＋</span>`;
+  selectedDomainId = null;
+  spatial.returnToOverview(currentSpatialSettings(), reducedMotion.matches);
+  annotations.setData(authorizedDomains, null);
+  renderDomainPreview(null);
+  spatialStateOutput.textContent = `Limited fixture · ${authorizedDomains.length} authorized domains`;
+  focusMarkerMaterial.uniforms.uSelectedRegion.value = -1;
+  focusMarkerMaterial.uniforms.uFocusAmount.value = 0;
+});
 inspectRegionButton.addEventListener('click', () => {
-  if (spatial.selectedRegion === null) {
-    const index = Number(spatialRegionSelect.value);
-    spatial.selectRegion(index, currentSpatialSettings(), reducedMotion.matches);
-    focusMarkerMaterial.uniforms.uSelectedRegion.value = index;
-  }
+  const domain = selectedDomain();
+  if (!domain) return;
+  const index = domainAnchorIndex(domain);
   const nextDepth = spatial.inspection > 0.02 ? 0 : params.inspectionDepth;
-  spatial.inspect(nextDepth, currentSpatialSettings(), reducedMotion.matches, Number(spatialRegionSelect.value));
+  spatial.inspect(nextDepth, currentSpatialSettings(), reducedMotion.matches, index);
   inspectRegionButton.setAttribute('aria-pressed', String(nextDepth > 0));
-  inspectRegionButton.textContent = nextDepth > 0 ? 'Return focus' : 'Inspect';
-  spatialStateOutput.textContent = `${regionName(spatial.selectedRegion)} · ${nextDepth > 0 ? 'deeper inspection' : 'focus'}`;
+  inspectRegionButton.textContent = nextDepth > 0 ? 'Return focus ←' : 'Inspect domain →';
+  spatialStateOutput.textContent = `${domain.label} · ${nextDepth > 0 ? 'inspection' : 'focus'}`;
   syncSpatialUniforms();
 });
 returnOverviewButton.addEventListener('click', resetSpatialOverview);
-zoomInButton.addEventListener('click', () => { spatial.zoomBy(-0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); });
-zoomOutButton.addEventListener('click', () => { spatial.zoomBy(0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') { resetSpatialOverview(); return; }
   const target = event.target;
   if (target instanceof HTMLElement && ['INPUT', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
-  if (event.key === '+' || event.key === '=') { spatial.zoomBy(-0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); }
-  if (event.key === '-' || event.key === '_') { spatial.zoomBy(0.18, currentSpatialSettings(), reducedMotion.matches); syncSpatialUniforms(); }
+  if (event.key === '+' || event.key === '=') spatial.zoomBy(-0.18, currentSpatialSettings(), reducedMotion.matches);
+  if (event.key === '-' || event.key === '_') spatial.zoomBy(0.18, currentSpatialSettings(), reducedMotion.matches);
 });
+
 function resetControls() {
   Object.assign(params, DEFAULTS);
   adaptiveScale = 1;
@@ -1240,6 +1314,7 @@ function frame(now: number) {
     }
     const dt = Math.min(rawInterval / 1000, 0.1);
     updateShaderFrame(dt);
+    annotations.update(reducedMotion.matches);
     collectGpuTiming();
     const shouldTimeGpu = Boolean(gpuTimer) && !activeGpuQuery && frameCount % 45 === 0;
     if (shouldTimeGpu) {
@@ -1330,6 +1405,7 @@ function dispose() {
   if (disposed) return;
   disposed = true;
   visibilityObserver.disconnect();
+  annotations.dispose();
   clearParticleSystems();
   focusMarkerGeometry.dispose();
   focusMarkerMaterial.dispose();
@@ -1393,8 +1469,10 @@ window.setInterval(() => {
     particleCounts: Object.fromEntries(particleSystems.map((system) => [system.layer, system.count])),
     adaptiveScale,
     spatialMode: spatial.mode,
+    rotation: [Number(particleRoot.rotation.x.toFixed(3)), Number(particleRoot.rotation.y.toFixed(3))],
     selectedRegion: spatial.selectedRegion === null ? null : regionName(spatial.selectedRegion),
-    focusRegionCount: FOCUS_REGIONS.length,
+    selectedDomainId, annotationComposition: annotations.compositionName(), annotationPerformance: annotations.performance, authorizedDomainCount: authorizedDomains.length, authorizedFunctionCount: authorizedDomains.reduce((sum, domain) => sum + domain.definedFunctionCount, 0), authorizedPositionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0),
+    authorizedAnchorMarkers: authorizedDomains.length,
     inspectionDepth: Number(spatial.inspection.toFixed(3)),
     transitionProgress: Number(spatial.transitionProgress.toFixed(3)),
     cameraDistance: Number(camera.position.length().toFixed(3)),
@@ -1451,11 +1529,36 @@ Object.assign(window, {
       applyFinishPreset(preset);
     },
     focusRegion(index: number) {
-      spatialRegionSelect.value = String(THREE.MathUtils.clamp(Math.round(index), 0, 6));
-      syncFocusSelection(true);
+      const domain = authorizedDomains.find(record => domainAnchorIndex(record) === THREE.MathUtils.clamp(Math.round(index), 0, 6));
+      if (domain) selectDomain(domain.id);
     },
+    setDomainInput(input: DomainVisualizationInput) {
+      const ids = new Set<string>();
+      for (const domain of input.authorizedDomains) {
+        if (!domain.id || !domain.label || ids.has(domain.id) || !Number.isFinite(domain.definedFunctionCount) || domain.definedFunctionCount < 0 || domain.anchor.length !== 3 || domain.anchor.some(value => !Number.isFinite(value))) {
+          throw new Error('Invalid authorized domain visualization input.');
+        }
+        ids.add(domain.id);
+      }
+      applicationCallbacks = { onSelectDomain: input.onSelectDomain, onReturnToOverview: input.onReturnToOverview };
+      authorizedDomains = input.authorizedDomains.map(domain => ({ ...domain, anchor: [...domain.anchor] as [number, number, number] }));
+      refreshFocusMarkers();
+      directoryToggle.innerHTML = `DOMAINS · ${String(authorizedDomains.length).padStart(2, '0')} <span aria-hidden="true">＋</span>`;
+      selectedDomainId = input.authorizedDomains.some(domain => domain.id === input.selectedDomainId) ? input.selectedDomainId : null;
+      annotations.setData(authorizedDomains, selectedDomainId);
+      if (selectedDomainId) {
+        const domain = selectedDomain()!;
+        spatial.selectRegion(domainAnchorIndex(domain), currentSpatialSettings(), reducedMotion.matches);
+        focusMarkerMaterial.uniforms.uSelectedRegion.value = domainAnchorIndex(domain);
+      } else { spatial.returnToOverview(currentSpatialSettings(), reducedMotion.matches); focusMarkerMaterial.uniforms.uSelectedRegion.value = -1; }
+      renderDomainPreview(selectedDomain());
+      fixtureScopeSelect.value = 'all';
+      spatialStateOutput.textContent = selectedDomainId ? `${selectedDomain()!.label} · focus` : `Overview · ${authorizedDomains.length} authorized domains`;
+      return { renderedDomainCount: authorizedDomains.length };
+    },
+    setComposition(composition: 'constellation' | 'surface' | 'observatory') { annotations.setComposition(composition); },
     inspectRegion(depth = params.inspectionDepth) {
-      spatial.inspect(depth, currentSpatialSettings(), reducedMotion.matches, Number(spatialRegionSelect.value));
+      spatial.inspect(depth, currentSpatialSettings(), reducedMotion.matches, spatial.selectedRegion ?? 0);
       inspectRegionButton.setAttribute('aria-pressed', String(depth > 0));
       inspectRegionButton.textContent = depth > 0 ? 'Return focus' : 'Inspect';
     },
@@ -1500,6 +1603,7 @@ Object.assign(window, {
         adaptiveScale,
         spatialMode: spatial.mode,
         selectedRegion: spatial.selectedRegion === null ? null : regionName(spatial.selectedRegion),
+    selectedDomainId, annotationComposition: annotations.compositionName(), annotationPerformance: annotations.performance, authorizedDomainCount: authorizedDomains.length, authorizedFunctionCount: authorizedDomains.reduce((sum, domain) => sum + domain.definedFunctionCount, 0), authorizedPositionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0),
         inspectionDepth: spatial.inspection,
         transitionProgress: Number(spatial.transitionProgress.toFixed(3)),
         cameraPosition: camera.position.toArray().map((value) => Number(value.toFixed(3))),
