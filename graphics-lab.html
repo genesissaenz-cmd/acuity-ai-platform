@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#05080d" />
+    <title>Acuity AI — Intelligence Nucleus / Rendering Lab</title>
+    <link rel="stylesheet" href="/src/graphics-lab/lab.css" />
+  </head>
+  <body>
+    <main class="lab" aria-label="Intelligence Nucleus rendering laboratory">
+      <canvas id="nucleus-canvas" aria-label="Interactive real-time 3D sphere" role="img"></canvas>
+      <div id="fallback" class="fallback" hidden>
+        <div class="fallback-orb" aria-hidden="true"></div>
+        <p>WebGL is unavailable in this browser.</p>
+      </div>
+      <div class="lab-mark" aria-hidden="true"><span class="mark-dot"></span> ACUITY <span class="mark-divider">/</span> GRAPHICS LAB</div>
+      <output class="status" id="render-status" aria-live="polite">INITIALIZING WEBGL</output>
+      <section class="error-message" id="context-message" hidden aria-live="assertive">
+        <strong>Graphics context paused</strong>
+        <span>Restore the browser tab to resume the scene.</span>
+      </section>
+      <noscript><p class="fallback-copy">This graphics preview requires JavaScript and WebGL.</p></noscript>
+    </main>
+    <script type="module" src="/src/graphics-lab/main.ts"></script>
+  </body>
+</html>
