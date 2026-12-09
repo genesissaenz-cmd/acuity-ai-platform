@@ -1,0 +1,86 @@
+{
+  "browser": "Headless Chromium 159.0.8154.6",
+  "hardware": "MacBook Air (Mac16,12), Apple M4, 16 GB unified memory",
+  "rendering": "SwiftShader software WebGL (does not represent hardware GPU performance)",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+    "hardwareConcurrency": 10,
+    "deviceMemory": 16,
+    "devicePixelRatio": 1,
+    "webglVersion": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "qualityLevels": [
+    {
+      "particles": 5000,
+      "drawCalls": 1,
+      "bufferGeometries": 1,
+      "cpuRenderSubmissionMs": 0.224,
+      "frameIntervalMs": 16.666,
+      "gpuTimerMs": 2.38,
+      "status": "WEBGL ACTIVE · 60 FPS · 0.22 MS SUBMIT"
+    },
+    {
+      "particles": 10000,
+      "drawCalls": 1,
+      "bufferGeometries": 1,
+      "cpuRenderSubmissionMs": 0.159,
+      "frameIntervalMs": 16.664,
+      "gpuTimerMs": 4.04,
+      "status": "WEBGL ACTIVE · 60 FPS · 0.16 MS SUBMIT"
+    },
+    {
+      "particles": 20000,
+      "drawCalls": 1,
+      "bufferGeometries": 1,
+      "cpuRenderSubmissionMs": 0.134,
+      "frameIntervalMs": 16.666,
+      "gpuTimerMs": 6.435,
+      "status": "WEBGL ACTIVE · 60 FPS · 0.13 MS SUBMIT"
+    },
+    {
+      "particles": 40000,
+      "drawCalls": 1,
+      "bufferGeometries": 1,
+      "cpuRenderSubmissionMs": 0.133,
+      "frameIntervalMs": 20.747,
+      "gpuTimerMs": 18.854,
+      "status": "WEBGL ACTIVE · 48 FPS · 0.14 MS SUBMIT"
+    }
+  ],
+  "mobile": {
+    "viewport": [
+      390,
+      844
+    ],
+    "drawingBuffer": [
+      390,
+      844
+    ],
+    "points": 14121,
+    "particleCounts": {
+      "surface": 11021,
+      "internal": 3100,
+      "environment": 482
+    },
+    "adaptiveScale": 0.82
+  },
+  "tablet": {
+    "viewport": [
+      1024,
+      768
+    ],
+    "drawingBuffer": [
+      1024,
+      768
+    ],
+    "points": 33620
+  },
+  "reducedMotionAdditionalFrames": 0,
+  "contextLossTest": {
+    "extensionAvailable": true,
+    "statusAfterLoss": "WEBGL CONTEXT LOST",
+    "statusAfterRestore": "WEBGL ACTIVE · 44 FPS · 1.96 MS SUBMIT"
+  },
+  "consoleErrors": []
+}

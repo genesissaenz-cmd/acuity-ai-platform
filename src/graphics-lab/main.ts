@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import GUI from 'lil-gui';
 import { nucleusFragmentShader, nucleusVertexShader } from './shaders.js';
+import { createParticleSystem, type ParticleFormation, type ParticleLayer, type ParticleOptions, type ParticleSystemHandle, updateParticleSystem } from './particles.js';
 
 type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure' | 'Refined Intelligence Core';
 type MaterialPreset = 'Neural Filament' | 'Photonic Intelligence' | 'Digital Topology';
@@ -21,17 +22,22 @@ type LabParams = {
   enableNoise: boolean; enableDisplacement: boolean; enableFresnel: boolean; enableDetail: boolean; enableEnergy: boolean;
   rotationX: number; rotationY: number;
   geometryDensity: number; geometryLayers: number; geometryOpenness: number;
+  particleFormation: ParticleFormation; surfaceCount: number; internalCount: number; environmentCount: number;
+  particleSize: number; particleSizeVariation: number; surfaceDensity: number; clusterDensity: number;
+  particleOpacity: number; particleBrightness: number; colorVariation: number; internalDepth: number;
+  displacementAmplitude: number; motionSpeed: number; particleFresnel: number; imageMapEnabled: boolean; connectionsVisible: boolean;
+  surfaceVisible: boolean; internalVisible: boolean; environmentVisible: boolean; adaptiveQuality: boolean;
 };
 
 const DEFAULTS: LabParams = {
   preset: 'Refined Intelligence Core', materialPreset: 'Neural Filament', density: 4, layers: 3, separation: 0.16, coreSize: 0.15,
   resolution: 96, lineThickness: 0.006, curvature: 0.46, openness: 0.56, structureScale: 1,
-  cameraDistance: 5.15, fieldOfView: 38, sphereSize: 1,
+  cameraDistance: 3.25, fieldOfView: 38, sphereSize: 1,
   materialColor: '#547b9f', roughness: 0.52, metalness: 0.24,
   keyX: -3.2, keyY: 3.4, keyZ: 4.2, keyIntensity: 440, keyColor: '#b8dcf8',
   fillX: 3.5, fillY: 0.7, fillZ: 2.4, fillIntensity: 75, fillColor: '#4775a3',
   rimX: 0.8, rimY: 2.1, rimZ: -3.1, rimIntensity: 560, rimColor: '#8ec8ff',
-  exposure: 0.78, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35),
+  exposure: 1.12, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35),
   showOuter: true, showMiddle: true, showCore: true,
   noiseFrequency: 2.4, noiseAmplitude: 0.35, displacementStrength: 0.022,
   fresnelExponent: 2.4, fresnelIntensity: 0.35, emissiveStrength: 0.48, detailIntensity: 0.48,
@@ -39,6 +45,11 @@ const DEFAULTS: LabParams = {
   animationSpeed: 0.18, animationIntensity: 0.45, primaryColor: '#80c7ff', secondaryColor: '#234f82',
   enableNoise: true, enableDisplacement: true, enableFresnel: true, enableDetail: true, enableEnergy: true,
   rotationX: 0.46, rotationY: 0.12, geometryDensity: 2, geometryLayers: 2, geometryOpenness: 0.72,
+  particleFormation: 'Photonic Sphere', surfaceCount: 32000, internalCount: 9000, environmentCount: 1400,
+  particleSize: 1.3, particleSizeVariation: 0.82, surfaceDensity: 0.72, clusterDensity: 0.62,
+  particleOpacity: 0.88, particleBrightness: 1.55, colorVariation: 0.76, internalDepth: 0.62,
+  displacementAmplitude: 0.014, motionSpeed: 0.18, particleFresnel: 0.82, imageMapEnabled: true, connectionsVisible: false,
+  surfaceVisible: true, internalVisible: true, environmentVisible: false, adaptiveQuality: true,
 };
 
 const MATERIAL_DEFAULTS: Record<MaterialPreset, Pick<LabParams,
@@ -72,7 +83,7 @@ const contextMessage = document.querySelector<HTMLElement>('#context-message')!;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const params = { ...DEFAULTS };
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#05080d');
+scene.background = new THREE.Color('#030711');
 
 let renderer: THREE.WebGLRenderer;
 try {
@@ -87,6 +98,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = params.exposure;
 renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
+renderer.toneMappingExposure = 1.12;
 
 const camera = new THREE.PerspectiveCamera(params.fieldOfView, 1, 0.1, 100);
 camera.position.set(0, 0, params.cameraDistance);
@@ -102,6 +114,14 @@ scene.add(key, fill, rim);
 
 const structure = new THREE.Group();
 scene.add(structure);
+const particleRoot = new THREE.Group();
+scene.add(particleRoot);
+let particleSystems: ParticleSystemHandle[] = [];
+let particleBuildQueued = false;
+let lastStableParticleGeometryCount = 0;
+let qualityLastFrame = 0;
+let adaptiveScale = 1;
+let renderQualityProfile = `${window.innerWidth < 720 ? 'mobile' : 'desktop'}-${(window.devicePixelRatio || 1) > 1.5 ? 'high-dpr' : 'standard-dpr'}`;
 const layerGroups = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
 layerGroups.forEach((group) => structure.add(group));
 const layerMaterials = [
@@ -135,6 +155,75 @@ const shaderStyle: Record<MaterialPreset, number> = {
   'Digital Topology': 2,
 };
 let updateShaderControllers = () => {};
+let updateExposureControl = () => {};
+
+function currentParticleOptions(): ParticleOptions {
+  return {
+    formation: params.particleFormation,
+    surfaceCount: params.surfaceCount,
+    internalCount: params.internalCount,
+    environmentCount: params.environmentCount,
+    surfaceDensity: params.surfaceDensity,
+    clusterDensity: params.clusterDensity,
+    size: params.particleSize,
+    sizeVariation: params.particleSizeVariation,
+    opacity: params.particleOpacity,
+    brightness: params.particleBrightness,
+    colorVariation: params.colorVariation,
+    internalDepth: params.internalDepth,
+    displacementAmplitude: params.displacementAmplitude,
+    motionSpeed: params.motionSpeed,
+    fresnelStrength: params.particleFresnel,
+    imageMapEnabled: params.imageMapEnabled,
+  };
+}
+
+function clearParticleSystems() {
+  particleSystems.forEach((system) => system.dispose());
+  particleSystems = [];
+  particleRoot.clear();
+}
+
+function rebuildParticleSystems() {
+  if (particleBuildQueued || disposed) return;
+  particleBuildQueued = true;
+  requestAnimationFrame(() => {
+    particleBuildQueued = false;
+    clearParticleSystems();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const mobileFactor = window.innerWidth < 720 ? 0.42 : dpr > 1.5 ? 0.72 : 1;
+    const qualityFactor = params.adaptiveQuality ? adaptiveScale : 1;
+    const options = currentParticleOptions();
+    const palette = params.particleFormation === 'Photonic Sphere'
+      ? { base: '#679bd3', highlight: '#e7f7ff' }
+      : params.particleFormation === 'Neural Intelligence'
+        ? { base: '#5f90c9', highlight: '#d5edff' }
+        : { base: '#528ec8', highlight: '#d5f3ff' };
+    const make = (layer: ParticleLayer, count: number, seed: number) => {
+      if (count <= 0) return;
+      const scaledCount = Math.max(layer === 'surface' ? 3000 : 0, Math.round(count * mobileFactor * qualityFactor));
+      const system = createParticleSystem(layer, scaledCount, options, palette, seed);
+      system.points.visible = layer === 'surface' ? params.surfaceVisible : layer === 'internal' ? params.internalVisible : params.environmentVisible;
+      particleRoot.add(system.points);
+      particleSystems.push(system);
+    };
+    if (params.preset === 'Refined Intelligence Core') {
+      make('surface', options.surfaceCount, 7331);
+      make('internal', options.internalCount, 9157);
+      make('environment', options.environmentCount, 21839);
+    }
+    lastStableParticleGeometryCount = particleSystems.length;
+  });
+}
+
+function syncParticleControls(rebuild = false) {
+  particleSystems.forEach((system) => {
+    const visible = system.layer === 'surface' ? params.surfaceVisible : system.layer === 'internal' ? params.internalVisible : params.environmentVisible;
+    system.points.visible = visible;
+    updateParticleSystem(system, currentParticleOptions(), shaderTime);
+  });
+  if (rebuild) rebuildParticleSystems();
+}
 
 function seeded(seed: number) {
   let state = seed >>> 0;
@@ -566,10 +655,15 @@ function rebuildGeometry() {
       case 'Filament Structure': buildFilaments(); break;
       case 'Refined Intelligence Core': buildRefinedNucleus(); break;
     }
+    particleRoot.visible = params.preset === 'Refined Intelligence Core';
+    rebuildParticleSystems();
     structure.scale.setScalar(params.structureScale * params.sphereSize);
     layerGroups[0].visible = params.showOuter;
     layerGroups[1].visible = params.showMiddle;
     layerGroups[2].visible = params.showCore;
+    layerGroups.forEach((group, index) => group.visible = [params.showOuter, params.showMiddle, params.showCore][index] && params.connectionsVisible);
+    particleRoot.visible = params.preset === 'Refined Intelligence Core';
+    syncParticleControls();
   });
 }
 
@@ -578,7 +672,8 @@ gui.close();
   const geometryFolder = gui.addFolder('Geometry study');
 let updateShaderFolder = () => {};
 geometryFolder.add(params, 'preset', ['Refined Intelligence Core', 'Computational Lattice', 'Layered Intelligence Core', 'Filament Structure'])
-  .name('Geometry').onChange(() => { rebuildGeometry(); updateShaderFolder(); });
+  .name('Geometry').onChange(() => { structure.visible = true; particleRoot.visible = params.preset === 'Refined Intelligence Core'; rebuildGeometry(); updateShaderFolder(); });
+geometryFolder.add({ previousStage: () => { params.preset = 'Refined Intelligence Core'; params.connectionsVisible = true; params.surfaceVisible = false; params.internalVisible = false; params.environmentVisible = false; structure.visible = true; particleRoot.visible = false; gui.controllersRecursive().forEach((c) => c.updateDisplay()); rebuildGeometry(); } }, 'previousStage').name('Show Prompt 03 structure');
 geometryFolder.add(params, 'density', 1, 10, 1).name('Structural density').onChange(rebuildGeometry);
 geometryFolder.add(params, 'layers', 1, 6, 1).name('Geometric layers').onChange(rebuildGeometry);
 geometryFolder.add(params, 'separation', 0, 0.42, 0.01).name('Layer separation').onChange(rebuildGeometry);
@@ -587,15 +682,15 @@ geometryFolder.add(params, 'resolution', 16, 128, 1).name('Surface subdivision')
 geometryFolder.add(params, 'lineThickness', 0.002, 0.028, 0.001).name('Structural thickness').onChange(rebuildGeometry);
 geometryFolder.add(params, 'curvature', 0, 1, 0.01).name('Curvature').onChange(rebuildGeometry);
 geometryFolder.add(params, 'openness', 0, 0.9, 0.01).name('Openness').onChange(rebuildGeometry);
-geometryFolder.add(params, 'sphereSize', 0.55, 1.6, 0.01).name('Overall size').onChange(() => structure.scale.setScalar(params.structureScale * params.sphereSize));
+geometryFolder.add(params, 'sphereSize', 0.55, 1.6, 0.01).name('Overall size').onChange(() => { structure.scale.setScalar(params.structureScale * params.sphereSize); resize(); });
 geometryFolder.add(params, 'structureScale', 0.5, 1.4, 0.01).name('Structure scale').onChange(() => structure.scale.setScalar(params.structureScale * params.sphereSize));
 const visibilityFolder = gui.addFolder('Layer visibility');
 visibilityFolder.add(params, 'showOuter').name('Outer structure').onChange((v: boolean) => layerGroups[0].visible = v);
 visibilityFolder.add(params, 'showMiddle').name('Middle structure').onChange((v: boolean) => layerGroups[1].visible = v);
 visibilityFolder.add(params, 'showCore').name('Internal core').onChange((v: boolean) => layerGroups[2].visible = v);
 const cameraFolder = gui.addFolder('Camera');
-cameraFolder.add(params, 'cameraDistance', 2.2, 8, 0.01).name('Distance').onChange((v: number) => camera.position.z = v);
-cameraFolder.add(params, 'fieldOfView', 18, 75, 1).name('Field of view').onChange((v: number) => { camera.fov = v; camera.updateProjectionMatrix(); });
+cameraFolder.add(params, 'cameraDistance', 2.2, 8, 0.01).name('Distance').onChange((v: number) => { camera.position.z = v; resize(); });
+cameraFolder.add(params, 'fieldOfView', 18, 75, 1).name('Field of view').onChange((v: number) => { camera.fov = v; resize(); });
 cameraFolder.add(params, 'rotationX', -Math.PI, Math.PI, 0.01).name('Structure angle X').onChange((v: number) => structure.rotation.x = v);
 cameraFolder.add(params, 'rotationY', -Math.PI, Math.PI, 0.01).name('Structure angle Y').onChange((v: number) => structure.rotation.y = v);
 const materialFolder = gui.addFolder('Core material');
@@ -603,6 +698,7 @@ materialFolder.addColor(params, 'materialColor').name('Color').onChange((v: stri
 materialFolder.add(params, 'roughness', 0, 1, 0.01).name('Roughness').onChange((v: number) => coreMaterial.roughness = v);
 materialFolder.add(params, 'metalness', 0, 1, 0.01).name('Metalness').onChange((v: number) => coreMaterial.metalness = v);
 const shaderFolder = gui.addFolder('Shader study / refined core');
+let particleFolder: GUI;
 function applyMaterialPreset(name: MaterialPreset, transition = true) {
   materialFrom = transition ? materialTo : shaderStyle[name];
   materialTo = shaderStyle[name];
@@ -642,6 +738,44 @@ effectFolder.add(params, 'enableDisplacement').name('Surface displacement').onCh
 effectFolder.add(params, 'enableFresnel').name('Fresnel edges').onChange(syncShaderControls);
 effectFolder.add(params, 'enableDetail').name('Surface pattern').onChange(syncShaderControls);
 effectFolder.add(params, 'enableEnergy').name('Energy motion').onChange(syncShaderControls);
+particleFolder = gui.addFolder('GPU particle study');
+function applyFormationPreset(formation: ParticleFormation) {
+  params.particleFormation = formation;
+  if (formation === 'Neural Intelligence') Object.assign(params, { surfaceCount: 24000, internalCount: 11200, environmentCount: 900, clusterDensity: 0.82, internalDepth: 0.74, surfaceDensity: 0.78, particleBrightness: 1.85, colorVariation: 0.64, particleFresnel: 0.68 });
+  if (formation === 'Photonic Sphere') Object.assign(params, { surfaceCount: 32000, internalCount: 9000, environmentCount: 1400, clusterDensity: 0.62, internalDepth: 0.62, surfaceDensity: 0.72, particleBrightness: 1.65, colorVariation: 0.76, particleFresnel: 0.82 });
+  if (formation === 'Computational Continuum') Object.assign(params, { surfaceCount: 26000, internalCount: 9600, environmentCount: 1400, clusterDensity: 0.7, internalDepth: 0.82, surfaceDensity: 0.66, particleBrightness: 1.5, colorVariation: 0.82, particleFresnel: 0.72 });
+  params.preset = 'Refined Intelligence Core';
+  particleRoot.visible = true;
+  structure.visible = false;
+  updateShaderControllers();
+  syncParticleControls();
+  resize();
+}
+particleFolder.add(params, 'particleFormation', ['Photonic Sphere', 'Neural Intelligence', 'Computational Continuum'])
+  .name('Formation').onChange((formation: ParticleFormation) => {
+    applyFormationPreset(formation);
+    rebuildParticleSystems();
+  });
+particleFolder.add(params, 'surfaceCount', 5000, 40000, 1000).name('Surface points').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'internalCount', 0, 18000, 500).name('Internal points').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'environmentCount', 0, 5000, 100).name('Environmental points').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'particleSize', 0.5, 2.4, 0.05).name('Point size').onChange(() => syncParticleControls());
+particleFolder.add(params, 'particleSizeVariation', 0, 1.8, 0.05).name('Size variation').onChange(() => syncParticleControls());
+particleFolder.add(params, 'surfaceDensity', 0.1, 1, 0.01).name('Surface density').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'clusterDensity', 0, 1, 0.01).name('Cluster density').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'particleOpacity', 0.1, 1, 0.01).name('Opacity').onChange(() => syncParticleControls());
+particleFolder.add(params, 'particleBrightness', 0.3, 2.4, 0.05).name('Brightness').onChange(() => syncParticleControls());
+particleFolder.add(params, 'colorVariation', 0, 1, 0.01).name('Color variation').onChange(() => syncParticleControls());
+particleFolder.add(params, 'imageMapEnabled').name('Image map lighting').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'internalDepth', 0.15, 1, 0.01).name('Internal depth').onChange(() => rebuildParticleSystems());
+particleFolder.add(params, 'displacementAmplitude', 0, 0.06, 0.001).name('Motion amplitude').onChange(() => syncParticleControls());
+particleFolder.add(params, 'motionSpeed', 0, 1, 0.01).name('Motion speed').onChange(() => syncParticleControls());
+particleFolder.add(params, 'particleFresnel', 0, 1.8, 0.01).name('Fresnel strength').onChange(() => syncParticleControls());
+particleFolder.add(params, 'connectionsVisible').name('Fine connections').onChange(() => { structure.visible = params.connectionsVisible; layerGroups.forEach((g, i) => { g.visible = [params.showOuter, params.showMiddle, params.showCore][i] && params.connectionsVisible; }); });
+particleFolder.add(params, 'surfaceVisible').name('Surface layer').onChange(() => syncParticleControls());
+particleFolder.add(params, 'internalVisible').name('Internal layer').onChange(() => syncParticleControls());
+particleFolder.add(params, 'environmentVisible').name('Environmental layer').onChange(() => syncParticleControls());
+particleFolder.add(params, 'adaptiveQuality').name('Adaptive quality').onChange(() => rebuildParticleSystems());
 updateShaderControllers = () => gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
 updateShaderFolder = () => params.preset === 'Refined Intelligence Core' ? shaderFolder.show() : shaderFolder.hide();
 function addLightControls(folder: GUI, light: THREE.PointLight, prefix: 'key' | 'fill' | 'rim') {
@@ -656,9 +790,11 @@ addLightControls(gui.addFolder('Fill / restrained'), fill, 'fill');
 addLightControls(gui.addFolder('Rim / contrast'), rim, 'rim');
 const renderFolder = gui.addFolder('Renderer');
 renderFolder.add(params, 'exposure', 0.35, 2, 0.01).name('Exposure').onChange((v: number) => renderer.toneMappingExposure = v);
+updateExposureControl = () => renderer.toneMappingExposure = params.exposure;
 renderFolder.add(params, 'pixelRatio', 0.5, Math.min(window.devicePixelRatio || 1, 1.5), 0.05).name('Pixel ratio').onChange((v: number) => { renderer.setPixelRatio(Math.min(v, window.devicePixelRatio || 1, 1.5)); resize(); });
 function resetControls() {
   Object.assign(params, DEFAULTS);
+  adaptiveScale = 1;
   materialFrom = shaderStyle[params.materialPreset];
   materialTo = materialFrom;
   materialBlend = 1;
@@ -673,12 +809,14 @@ function resetControls() {
   rim.position.set(params.rimX, params.rimY, params.rimZ); rim.intensity = params.rimIntensity; rim.color.set(params.rimColor);
   renderer.toneMappingExposure = params.exposure;
   renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
-  updateShaderControllers();
+  particleRoot.visible = params.preset === 'Refined Intelligence Core';
   structure.rotation.set(params.rotationX, params.rotationY, 0);
   gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
   syncShaderControls();
   rebuildGeometry();
   updateShaderFolder();
+  particleRoot.visible = params.preset === 'Refined Intelligence Core';
+  syncParticleControls();
   resize();
 }
 gui.add({ reset: resetControls }, 'reset').name('Reset to defaults');
@@ -688,7 +826,18 @@ function resize() {
   const height = Math.max(1, window.innerHeight);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  const isMobile = width < 720;
+  const verticalFill = isMobile ? 0.70 : 0.68;
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const baseRadius = Math.tan(fov * 0.5) * camera.position.z;
+  const desiredRadius = Math.min(baseRadius * verticalFill, baseRadius * (isMobile ? 0.8 : 0.7) * camera.aspect);
+  particleRoot.scale.setScalar(THREE.MathUtils.clamp(desiredRadius / Math.max(0.001, baseRadius) * params.sphereSize, 0.3, 1.7));
   renderer.setSize(width, height, false);
+  const nextProfile = `${isMobile ? 'mobile' : 'desktop'}-${(window.devicePixelRatio || 1) > 1.5 ? 'high-dpr' : 'standard-dpr'}`;
+  if (nextProfile !== renderQualityProfile) {
+    renderQualityProfile = nextProfile;
+    rebuildParticleSystems();
+  }
 }
 let visible = true;
 let contextLost = false;
@@ -699,8 +848,6 @@ let animationFrameId = 0;
 let lastFpsTime = performance.now();
 let lastFrameTime = performance.now();
 const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
-const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0 });
-observer.observe(canvas);
 function updateShaderFrame(dt: number) {
   if (!reducedMotion.matches) shaderTime += dt;
   const elapsed = performance.now() / 1000 - materialTransitionStart;
@@ -725,6 +872,14 @@ function updateShaderFrame(dt: number) {
   updateLight(rim, 'uRimPosition', 'uRimColor', 'uRimPower');
   structure.rotation.x = params.rotationX + (reducedMotion.matches ? 0 : Math.sin(shaderTime * 0.12) * 0.012);
   structure.rotation.y = params.rotationY + (reducedMotion.matches ? 0 : shaderTime * 0.035);
+  if (params.preset === 'Refined Intelligence Core') {
+    particleRoot.rotation.set(
+      params.rotationX + (reducedMotion.matches ? 0 : Math.sin(shaderTime * 0.08) * 0.008),
+      params.rotationY + (reducedMotion.matches ? 0 : shaderTime * 0.055),
+      0,
+    );
+    particleSystems.forEach((system) => updateParticleSystem(system, currentParticleOptions(), shaderTime));
+  }
 }
 function collectGpuTiming() {
   if (!gpuTimer || !activeGpuQuery) return;
@@ -738,9 +893,21 @@ function collectGpuTiming() {
   activeGpuQuery = null;
 }
 function frame(now: number) {
+  animationFrameId = 0;
   if (disposed) return;
   if (!contextLost && visible && !document.hidden) {
     const rawInterval = Math.max(0, now - lastFrameTime);
+    if (params.adaptiveQuality && params.preset === 'Refined Intelligence Core' && now - qualityLastFrame > 1800) {
+      if (rawInterval > 26 && adaptiveScale > 0.46) {
+        adaptiveScale = Math.max(0.46, adaptiveScale * 0.82);
+        qualityLastFrame = now;
+        rebuildParticleSystems();
+      } else if (rawInterval < 18.5 && adaptiveScale < 1) {
+        adaptiveScale = Math.min(1, adaptiveScale + 0.08);
+        qualityLastFrame = now;
+        rebuildParticleSystems();
+      }
+    }
     const dt = Math.min(rawInterval / 1000, 0.1);
     updateShaderFrame(dt);
     collectGpuTiming();
@@ -770,11 +937,17 @@ function frame(now: number) {
       lastFpsTime = now;
     }
   } else lastFrameTime = now;
-  if (!reducedMotion.matches) animationFrameId = requestAnimationFrame(frame);
+  scheduleFrame();
+}
+function scheduleFrame() {
+  if (disposed || contextLost || reducedMotion.matches || document.hidden || !visible || animationFrameId) return;
+  animationFrameId = requestAnimationFrame(frame);
 }
 function onContextLost(event: Event) {
   event.preventDefault();
   contextLost = true;
+  cancelAnimationFrame(animationFrameId);
+  animationFrameId = 0;
   status.textContent = 'WEBGL CONTEXT LOST';
   contextMessage.hidden = false;
   window.clearTimeout(contextMessageTimer);
@@ -788,8 +961,19 @@ function onContextRestored() {
   contextMessage.hidden = true;
   lastFrameTime = performance.now();
   status.textContent = 'WEBGL RESTORED';
+  scheduleFrame();
 }
-function onVisibilityChange() { lastFrameTime = performance.now(); }
+function onVisibilityChange() {
+  lastFrameTime = performance.now();
+  if (document.hidden) { cancelAnimationFrame(animationFrameId); animationFrameId = 0; }
+  else scheduleFrame();
+}
+const visibilityObserver = new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  if (!visible) { cancelAnimationFrame(animationFrameId); animationFrameId = 0; }
+  else { lastFrameTime = performance.now(); scheduleFrame(); }
+}, { threshold: 0 });
+visibilityObserver.observe(canvas);
 function onReducedMotionChange(event: MediaQueryListEvent) {
   if (event.matches) {
     shaderTime = 0;
@@ -798,15 +982,17 @@ function onReducedMotionChange(event: MediaQueryListEvent) {
     structure.rotation.set(params.rotationX, params.rotationY, 0);
     renderer.render(scene, camera);
     cancelAnimationFrame(animationFrameId);
+    animationFrameId = 0;
   } else {
     lastFrameTime = performance.now();
-    animationFrameId = requestAnimationFrame(frame);
+    scheduleFrame();
   }
 }
 function dispose() {
   if (disposed) return;
   disposed = true;
-  observer.disconnect();
+  visibilityObserver.disconnect();
+  clearParticleSystems();
   window.removeEventListener('resize', resize);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   reducedMotion.removeEventListener?.('change', onReducedMotionChange);
@@ -830,7 +1016,7 @@ canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 window.addEventListener('pagehide', dispose, { once: true });
 window.addEventListener('beforeunload', dispose, { once: true });
 resize();
-animationFrameId = requestAnimationFrame(frame);
+scheduleFrame();
 
 const statsNode = document.createElement('pre');
 statsNode.id = 'renderer-stats';
@@ -855,6 +1041,9 @@ window.setInterval(() => {
     webgl: renderer.getContext().getParameter(renderer.getContext().VERSION),
     info: { ...renderer.info.render, ...renderer.info.memory },
     vertices: countSceneVertices(),
+    totalParticles: particleSystems.reduce((sum, system) => sum + (system.points.visible ? system.count : 0), 0),
+    particleCounts: Object.fromEntries(particleSystems.map((system) => [system.layer, system.count])),
+    adaptiveScale,
     shaderMaterials: shaderMaterials.length,
     gpuTimerExtension: Boolean(gpuTimer),
     lastGpuRenderMs: reportedGpuTimeMs === null ? null : Number(reportedGpuTimeMs.toFixed(3)),
@@ -870,8 +1059,35 @@ Object.assign(window, {
   __graphicsLab: {
     setPreset(preset: Preset) {
       params.preset = preset;
+      structure.visible = true;
+      particleRoot.visible = preset === 'Refined Intelligence Core';
+      if (particleFolder) particleFolder.show();
       gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
       rebuildGeometry();
+    },
+    setFormation(formation: ParticleFormation) {
+      params.preset = 'Refined Intelligence Core';
+      params.particleFormation = formation;
+      particleRoot.visible = true;
+      structure.visible = false;
+      applyFormationPreset(formation);
+      rebuildParticleSystems();
+    },
+    setAdaptiveQuality(enabled: boolean) {
+      params.adaptiveQuality = enabled;
+      if (enabled) adaptiveScale = 1;
+      gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+      rebuildParticleSystems();
+    },
+    setParticleBudget(total: number) {
+      params.preset = 'Refined Intelligence Core';
+      params.adaptiveQuality = false;
+      params.surfaceVisible = true; params.internalVisible = false; params.environmentVisible = false;
+      params.surfaceCount = THREE.MathUtils.clamp(Math.round(total / 1000) * 1000, 5000, 40000);
+      params.internalCount = 0; params.environmentCount = 0;
+      particleRoot.visible = true; structure.visible = false;
+      gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+      rebuildParticleSystems();
     },
     setMaterialPreset(preset: MaterialPreset) {
       applyMaterialPreset(preset);
@@ -894,6 +1110,9 @@ Object.assign(window, {
         preset: params.preset,
         renderer: 'Three.js WebGLRenderer',
         info: { ...renderer.info.render, ...renderer.info.memory },
+        totalParticles: particleSystems.reduce((sum, system) => sum + (system.points.visible ? system.count : 0), 0),
+        particleCounts: Object.fromEntries(particleSystems.map((system) => [system.layer, system.count])),
+        adaptiveScale,
         pixelRatio: renderer.getPixelRatio(),
         drawingBuffer: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
         timingSamples,
