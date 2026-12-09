@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import GUI from 'lil-gui';
+import { nucleusFragmentShader, nucleusVertexShader } from './shaders.js';
 
-type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure';
+type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure' | 'Refined Intelligence Core';
+type MaterialPreset = 'Neural Filament' | 'Photonic Intelligence' | 'Digital Topology';
 type LabParams = {
-  preset: Preset; density: number; layers: number; separation: number; coreSize: number;
+  preset: Preset; materialPreset: MaterialPreset; density: number; layers: number; separation: number; coreSize: number;
   resolution: number; lineThickness: number; curvature: number; openness: number;
   structureScale: number; cameraDistance: number; fieldOfView: number; sphereSize: number;
   materialColor: string; roughness: number; metalness: number;
@@ -12,31 +14,69 @@ type LabParams = {
   rimX: number; rimY: number; rimZ: number; rimIntensity: number; rimColor: string;
   exposure: number; pixelRatio: number;
   showOuter: boolean; showMiddle: boolean; showCore: boolean;
+  noiseFrequency: number; noiseAmplitude: number; displacementStrength: number;
+  fresnelExponent: number; fresnelIntensity: number; emissiveStrength: number; detailIntensity: number;
+  filamentThickness: number; transparency: number; energyIntensity: number;
+  animationSpeed: number; animationIntensity: number; primaryColor: string; secondaryColor: string;
+  enableNoise: boolean; enableDisplacement: boolean; enableFresnel: boolean; enableDetail: boolean; enableEnergy: boolean;
+  rotationX: number; rotationY: number;
+  geometryDensity: number; geometryLayers: number; geometryOpenness: number;
 };
 
 const DEFAULTS: LabParams = {
-  preset: 'Computational Lattice', density: 5, layers: 3, separation: 0.16, coreSize: 0.24,
-  resolution: 48, lineThickness: 0.009, curvature: 0.32, openness: 0.42, structureScale: 1,
+  preset: 'Refined Intelligence Core', materialPreset: 'Neural Filament', density: 4, layers: 3, separation: 0.16, coreSize: 0.15,
+  resolution: 96, lineThickness: 0.006, curvature: 0.46, openness: 0.56, structureScale: 1,
   cameraDistance: 5.15, fieldOfView: 38, sphereSize: 1,
   materialColor: '#547b9f', roughness: 0.52, metalness: 0.24,
   keyX: -3.2, keyY: 3.4, keyZ: 4.2, keyIntensity: 440, keyColor: '#b8dcf8',
   fillX: 3.5, fillY: 0.7, fillZ: 2.4, fillIntensity: 75, fillColor: '#4775a3',
   rimX: 0.8, rimY: 2.1, rimZ: -3.1, rimIntensity: 560, rimColor: '#8ec8ff',
-  exposure: 0.78, pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  exposure: 0.78, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.35),
   showOuter: true, showMiddle: true, showCore: true,
+  noiseFrequency: 2.4, noiseAmplitude: 0.35, displacementStrength: 0.022,
+  fresnelExponent: 2.4, fresnelIntensity: 0.35, emissiveStrength: 0.48, detailIntensity: 0.48,
+  filamentThickness: 0.0065, transparency: 0.22, energyIntensity: 0.35,
+  animationSpeed: 0.18, animationIntensity: 0.45, primaryColor: '#80c7ff', secondaryColor: '#234f82',
+  enableNoise: true, enableDisplacement: true, enableFresnel: true, enableDetail: true, enableEnergy: true,
+  rotationX: 0.46, rotationY: 0.12, geometryDensity: 2, geometryLayers: 2, geometryOpenness: 0.72,
+};
+
+const MATERIAL_DEFAULTS: Record<MaterialPreset, Pick<LabParams,
+  'noiseFrequency' | 'noiseAmplitude' | 'displacementStrength' | 'fresnelExponent' | 'fresnelIntensity'
+  | 'emissiveStrength' | 'detailIntensity' | 'filamentThickness' | 'transparency' | 'energyIntensity'
+  | 'animationSpeed' | 'animationIntensity' | 'primaryColor' | 'secondaryColor'>> = {
+  'Neural Filament': {
+    noiseFrequency: 2.4, noiseAmplitude: 0.35, displacementStrength: 0.022,
+    fresnelExponent: 2.4, fresnelIntensity: 0.35, emissiveStrength: 0.48, detailIntensity: 0.48,
+    filamentThickness: 0.0045, transparency: 0.22, energyIntensity: 0.35,
+    animationSpeed: 0.18, animationIntensity: 0.45, primaryColor: '#80c7ff', secondaryColor: '#234f82',
+  },
+  'Photonic Intelligence': {
+    noiseFrequency: 1.7, noiseAmplitude: 0.28, displacementStrength: 0.016,
+    fresnelExponent: 2.0, fresnelIntensity: 0.55, emissiveStrength: 0.2, detailIntensity: 0.55,
+    filamentThickness: 0.0038, transparency: 0.48, energyIntensity: 0.18,
+    animationSpeed: 0.12, animationIntensity: 0.32, primaryColor: '#a4d9ed', secondaryColor: '#285d89',
+  },
+  'Digital Topology': {
+    noiseFrequency: 3.4, noiseAmplitude: 0.22, displacementStrength: 0.011,
+    fresnelExponent: 3.2, fresnelIntensity: 0.42, emissiveStrength: 0.64, detailIntensity: 0.82,
+    filamentThickness: 0.003, transparency: 0.16, energyIntensity: 0.52,
+    animationSpeed: 0.14, animationIntensity: 0.28, primaryColor: '#6ab9ff', secondaryColor: '#193b66',
+  },
 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#nucleus-canvas')!;
 const fallback = document.querySelector<HTMLDivElement>('#fallback')!;
 const status = document.querySelector<HTMLOutputElement>('#render-status')!;
 const contextMessage = document.querySelector<HTMLElement>('#context-message')!;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const params = { ...DEFAULTS };
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#05080d');
 
 let renderer: THREE.WebGLRenderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
 } catch {
   canvas.hidden = true;
   fallback.hidden = false;
@@ -46,7 +86,7 @@ try {
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = params.exposure;
-renderer.setPixelRatio(params.pixelRatio);
+renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
 
 const camera = new THREE.PerspectiveCamera(params.fieldOfView, 1, 0.1, 100);
 camera.position.set(0, 0, params.cameraDistance);
@@ -72,12 +112,29 @@ const layerMaterials = [
 const coreMaterial = new THREE.MeshStandardMaterial({ color: params.materialColor, roughness: params.roughness, metalness: params.metalness });
 let ownedGeometries: THREE.BufferGeometry[] = [];
 let ownedMaterials: THREE.Material[] = [];
+let shaderMaterials: THREE.ShaderMaterial[] = [];
+let shaderTime = 0;
+let materialFrom = 0;
+let materialTo = 0;
+let materialTransitionStart = 0;
+let materialBlend = 1;
 let rebuildQueued = false;
 let renderStartSum = 0;
 let timingSamples = 0;
 let intervalAverageMs = 0;
 let intervalSamples = 0;
 let reportedFrameIntervalMs = 0;
+let reportedGpuTimeMs: number | null = null;
+let activeGpuQuery: WebGLQuery | null = null;
+const gl = renderer.getContext() as WebGL2RenderingContext;
+const gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+let previousGpuTimeMs: number | null = null;
+const shaderStyle: Record<MaterialPreset, number> = {
+  'Neural Filament': 0,
+  'Photonic Intelligence': 1,
+  'Digital Topology': 2,
+};
+let updateShaderControllers = () => {};
 
 function seeded(seed: number) {
   let state = seed >>> 0;
@@ -94,6 +151,165 @@ function fibonacciPoint(index: number, count: number, radius: number, phase = 0)
 }
 function pushSegment(points: number[], a: THREE.Vector3, b: THREE.Vector3) {
   points.push(a.x, a.y, a.z, b.x, b.y, b.z);
+}
+function rgb(hex: string) {
+  const color = new THREE.Color(hex);
+  return new THREE.Vector3(color.r, color.g, color.b);
+}
+function shaderParameters(layerIndex: number, isCore = false): THREE.ShaderMaterialParameters['uniforms'] {
+  const layerColors = ['#285987', '#4476a3', '#5798c6'];
+  const style = shaderStyle[params.materialPreset];
+  return {
+    uTime: { value: 0 },
+    uNoiseFrequency: { value: params.noiseFrequency },
+    uNoiseAmplitude: { value: params.noiseAmplitude },
+    uDisplacementStrength: { value: params.displacementStrength },
+    uFresnelExponent: { value: params.fresnelExponent },
+    uFresnelIntensity: { value: params.fresnelIntensity },
+    uEmissiveStrength: { value: params.emissiveStrength },
+    uDetailIntensity: { value: params.detailIntensity },
+    uTransparency: { value: params.transparency },
+    uEnergyIntensity: { value: params.energyIntensity },
+    uAnimationSpeed: { value: params.animationSpeed },
+    uAnimationIntensity: { value: params.animationIntensity },
+    uMaterialOpacity: { value: isCore ? 0.78 : [0.74, 0.62, 0.68][layerIndex] },
+    uLayer: { value: layerIndex },
+    uIsCore: { value: isCore ? 1 : 0 },
+    uMaterialFrom: { value: style },
+    uMaterialTo: { value: style },
+    uMaterialBlend: { value: 1 },
+    uEnableNoise: { value: Number(params.enableNoise) },
+    uEnableDisplacement: { value: Number(params.enableDisplacement) },
+    uEnableFresnel: { value: Number(params.enableFresnel) },
+    uEnableDetail: { value: Number(params.enableDetail) },
+    uEnableEnergy: { value: Number(params.enableEnergy) },
+    uPrimaryColor: { value: rgb(params.primaryColor) },
+    uSecondaryColor: { value: rgb(params.secondaryColor) },
+    uBaseColor: { value: rgb(layerColors[layerIndex]) },
+    uKeyPosition: { value: new THREE.Vector3() },
+    uFillPosition: { value: new THREE.Vector3() },
+    uRimPosition: { value: new THREE.Vector3() },
+    uKeyColor: { value: rgb(params.keyColor) },
+    uFillColor: { value: rgb(params.fillColor) },
+    uRimColor: { value: rgb(params.rimColor) },
+    uKeyPower: { value: 0 },
+    uFillPower: { value: 0 },
+    uRimPower: { value: 0 },
+    uRoughness: { value: params.roughness },
+    uMetalness: { value: params.metalness },
+  };
+}
+function createStudyMaterial(layerIndex: number, isCore = false) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: shaderParameters(layerIndex, isCore),
+    vertexShader: nucleusVertexShader,
+    fragmentShader: nucleusFragmentShader,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: true,
+  });
+  ownedMaterials.push(material);
+  shaderMaterials.push(material);
+  return material;
+}
+function syncShaderControls() {
+  for (const material of shaderMaterials) {
+    const u = material.uniforms;
+    u.uNoiseFrequency.value = params.noiseFrequency;
+    u.uNoiseAmplitude.value = params.noiseAmplitude;
+    u.uDisplacementStrength.value = params.displacementStrength;
+    u.uFresnelExponent.value = params.fresnelExponent;
+    u.uFresnelIntensity.value = params.fresnelIntensity;
+    u.uEmissiveStrength.value = params.emissiveStrength;
+    u.uDetailIntensity.value = params.detailIntensity;
+    u.uTransparency.value = params.transparency;
+    u.uEnergyIntensity.value = params.energyIntensity;
+    u.uAnimationSpeed.value = params.animationSpeed;
+    u.uAnimationIntensity.value = params.animationIntensity;
+    u.uEnableNoise.value = Number(params.enableNoise);
+    u.uEnableDisplacement.value = Number(params.enableDisplacement);
+    u.uEnableFresnel.value = Number(params.enableFresnel);
+    u.uEnableDetail.value = Number(params.enableDetail);
+    u.uEnableEnergy.value = Number(params.enableEnergy);
+    u.uPrimaryColor.value.copy(rgb(params.primaryColor));
+    u.uSecondaryColor.value.copy(rgb(params.secondaryColor));
+    u.uKeyColor.value.copy(rgb(params.keyColor));
+    u.uFillColor.value.copy(rgb(params.fillColor));
+    u.uRimColor.value.copy(rgb(params.rimColor));
+    u.uRoughness.value = params.roughness;
+    u.uMetalness.value = params.metalness;
+  }
+}
+function appendTube(
+  arrays: { positions: number[]; normals: number[]; uvs: number[]; indices: number[] },
+  curve: THREE.Curve<THREE.Vector3>,
+  radius: number,
+  random: () => number,
+  longitudinalSegments: number,
+  radialSegments = 5,
+) {
+  const points = curve.getSpacedPoints(longitudinalSegments);
+  const vertexOffset = arrays.positions.length / 3;
+  for (let ring = 0; ring <= longitudinalSegments; ring++) {
+    const t = ring / longitudinalSegments;
+    const center = points[ring];
+    const tangent = points[Math.min(ring + 1, longitudinalSegments)].clone()
+      .sub(points[Math.max(0, ring - 1)]).normalize();
+    const reference = Math.abs(tangent.y) < 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const axisA = new THREE.Vector3().crossVectors(tangent, reference).normalize();
+    const axisB = new THREE.Vector3().crossVectors(tangent, axisA).normalize();
+    const taper = 0.72 + Math.sin(Math.PI * t) * 0.28;
+    const localRadius = radius * taper * (0.91 + random() * 0.18);
+    for (let side = 0; side <= radialSegments; side++) {
+      const angle = side / radialSegments * Math.PI * 2;
+      const normal = axisA.clone().multiplyScalar(Math.cos(angle)).addScaledVector(axisB, Math.sin(angle)).normalize();
+      const vertex = center.clone().addScaledVector(normal, localRadius);
+      arrays.positions.push(vertex.x, vertex.y, vertex.z);
+      arrays.normals.push(normal.x, normal.y, normal.z);
+      arrays.uvs.push(t, side / radialSegments);
+      if (ring < longitudinalSegments && side < radialSegments) {
+        const a = vertexOffset + ring * (radialSegments + 1) + side;
+        const b = a + radialSegments + 1;
+        arrays.indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+  }
+}
+function tubeGeometry(curves: Array<{ curve: THREE.Curve<THREE.Vector3>; radius: number }>, longitudinalSegments: number) {
+  const arrays = { positions: [] as number[], normals: [] as number[], uvs: [] as number[], indices: [] as number[] };
+  const random = seeded(924617);
+  curves.forEach(({ curve, radius }) => appendTube(arrays, curve, radius, random, longitudinalSegments, 8));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(arrays.positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(arrays.normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(arrays.uvs, 2));
+  geometry.setIndex(arrays.indices);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+function addCurvedFilaments(group: THREE.Group, curves: Array<{ curve: THREE.Curve<THREE.Vector3>; radius: number }>, layerIndex: number) {
+  if (curves.length === 0) return;
+  const geometry = tubeGeometry(curves, Math.max(12, Math.round(params.resolution * 0.2)));
+  const mesh = new THREE.Mesh(geometry, createStudyMaterial(layerIndex));
+  group.add(mesh);
+  ownedGeometries.push(geometry);
+}
+function addShaderNodes(group: THREE.Group, points: THREE.Vector3[], layerIndex: number, radius: number) {
+  if (!points.length) return;
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const mesh = new THREE.InstancedMesh(geometry, createStudyMaterial(layerIndex), points.length);
+  const dummy = new THREE.Object3D();
+  const random = seeded(8127 + layerIndex * 137);
+  points.forEach((point, index) => {
+    dummy.position.copy(point);
+    dummy.scale.setScalar(radius * (0.68 + random() * 0.56));
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  group.add(mesh);
+  ownedGeometries.push(geometry);
 }
 function addLineBatch(group: THREE.Group, points: number[], materialIndex: number, thickness = params.lineThickness) {
   if (points.length === 0) return;
@@ -262,6 +478,72 @@ function buildFilaments() {
   layerGroups[2].add(new THREE.Mesh(coreGeo, coreMaterial));
   ownedGeometries.push(coreGeo);
 }
+function buildRefinedNucleus() {
+  const random = seeded(320011);
+  const shellPoints: THREE.Vector3[][] = [];
+  const angularResolution = Math.max(64, params.resolution * 2);
+  for (let layer = 0; layer < Math.min(params.layers, 3); layer++) {
+    const radius = 0.82 - layer * (0.19 + params.separation * 0.12);
+    const inclination = [0.42, 0.82, 1.18][layer];
+    const rotation = layer * 0.86 + 0.22;
+    const pathCount = Math.max(3, Math.round(params.density * 0.55));
+    const points: THREE.Vector3[] = [];
+    const curves: Array<{ curve: THREE.Curve<THREE.Vector3>; radius: number }> = [];
+    for (let path = 0; path < pathCount; path++) {
+      const pathOffset = path / pathCount * Math.PI * 2 + rotation;
+      const from = 0.14 + (path % 3) * 0.06;
+      const to = Math.PI * 2 - 0.14 - (path % 3) * 0.06;
+      const pathPoints: THREE.Vector3[] = [];
+      for (let step = 0; step <= angularResolution; step++) {
+        const u = from + (to - from) * step / angularResolution;
+        const sweep = u + pathOffset;
+        const wobble = Math.sin(u * 3 + pathOffset) * params.curvature * 0.024;
+        const r = radius + wobble;
+        const point = new THREE.Vector3(
+          r * Math.sin(inclination) * Math.cos(sweep),
+          r * Math.cos(inclination) * Math.sin(u),
+          r * Math.sin(inclination) * Math.sin(sweep),
+        );
+        pathPoints.push(point);
+        if (step % Math.max(1, Math.floor(angularResolution / 8)) === 0) points.push(point);
+      }
+      const curve = new THREE.CatmullRomCurve3(pathPoints, false, 'centripetal');
+      curves.push({ curve, radius: params.filamentThickness * (0.76 + (path % 3) * 0.16) });
+    }
+    // Alternate whole, smooth arcs around each shell; large empty sectors remain intentional.
+    const selectedCurves = curves.filter((_curve, path) => (path + layer) % 3 !== 1);
+    const shell = new THREE.Group();
+    shell.rotation.set(0.12 + layer * 0.38, rotation, 0.08 + layer * 0.29);
+    layerGroups[layer % 2].add(shell);
+    addCurvedFilaments(shell, selectedCurves, layer % 2);
+    addShaderNodes(shell, points, layer % 2, params.filamentThickness * 1.15);
+    shellPoints.push(points);
+  }
+
+  // A few broad, smooth links make depth legible without closing the open shells.
+  const bridges: Array<{ curve: THREE.Curve<THREE.Vector3>; radius: number }> = [];
+  for (let layer = 0; layer < shellPoints.length - 1; layer++) {
+    const outer = shellPoints[layer];
+    const inner = shellPoints[layer + 1];
+    const bridgeCount = 3;
+    for (let bridge = 0; bridge < bridgeCount && outer.length && inner.length; bridge++) {
+      const start = outer[Math.floor((bridge / bridgeCount) * (outer.length - 1))];
+      const end = inner[Math.floor(((bridge + 1) / bridgeCount) * (inner.length - 1))];
+      const normal = start.clone().add(end).normalize();
+      const bow = new THREE.Vector3().crossVectors(normal, new THREE.Vector3(0.2, 1, 0.3)).normalize()
+        .multiplyScalar((bridge % 2 ? 1 : -1) * 0.12);
+      const controlA = start.clone().lerp(end, 0.32).add(bow);
+      const controlB = start.clone().lerp(end, 0.68).addScaledVector(bow, -0.7);
+      bridges.push({
+        curve: new THREE.CubicBezierCurve3(start, controlA, controlB, end),
+        radius: params.filamentThickness * 0.55,
+      });
+    }
+  }
+  addCurvedFilaments(layerGroups[2], bridges, 2);
+
+  // Keep the material surface open: the nucleus is a focal ring structure, not an opaque bead.
+}
 function rebuildGeometry() {
   if (rebuildQueued) return;
   rebuildQueued = true;
@@ -275,12 +557,14 @@ function rebuildGeometry() {
     ownedGeometries = [];
     ownedMaterials.forEach((material) => material.dispose());
     ownedMaterials = [];
+    shaderMaterials = [];
     renderStartSum = 0;
     timingSamples = 0;
     switch (params.preset) {
       case 'Computational Lattice': buildLattice(); break;
       case 'Layered Intelligence Core': buildLayeredCore(); break;
       case 'Filament Structure': buildFilaments(); break;
+      case 'Refined Intelligence Core': buildRefinedNucleus(); break;
     }
     structure.scale.setScalar(params.structureScale * params.sphereSize);
     layerGroups[0].visible = params.showOuter;
@@ -291,8 +575,10 @@ function rebuildGeometry() {
 
 const gui = new GUI({ title: 'NUCLEUS / RENDER CONTROLS', width: 286 });
 gui.close();
-const geometryFolder = gui.addFolder('Geometry study');
-geometryFolder.add(params, 'preset', ['Computational Lattice', 'Layered Intelligence Core', 'Filament Structure']).name('Preset').onChange(rebuildGeometry);
+  const geometryFolder = gui.addFolder('Geometry study');
+let updateShaderFolder = () => {};
+geometryFolder.add(params, 'preset', ['Refined Intelligence Core', 'Computational Lattice', 'Layered Intelligence Core', 'Filament Structure'])
+  .name('Geometry').onChange(() => { rebuildGeometry(); updateShaderFolder(); });
 geometryFolder.add(params, 'density', 1, 10, 1).name('Structural density').onChange(rebuildGeometry);
 geometryFolder.add(params, 'layers', 1, 6, 1).name('Geometric layers').onChange(rebuildGeometry);
 geometryFolder.add(params, 'separation', 0, 0.42, 0.01).name('Layer separation').onChange(rebuildGeometry);
@@ -310,10 +596,54 @@ visibilityFolder.add(params, 'showCore').name('Internal core').onChange((v: bool
 const cameraFolder = gui.addFolder('Camera');
 cameraFolder.add(params, 'cameraDistance', 2.2, 8, 0.01).name('Distance').onChange((v: number) => camera.position.z = v);
 cameraFolder.add(params, 'fieldOfView', 18, 75, 1).name('Field of view').onChange((v: number) => { camera.fov = v; camera.updateProjectionMatrix(); });
+cameraFolder.add(params, 'rotationX', -Math.PI, Math.PI, 0.01).name('Structure angle X').onChange((v: number) => structure.rotation.x = v);
+cameraFolder.add(params, 'rotationY', -Math.PI, Math.PI, 0.01).name('Structure angle Y').onChange((v: number) => structure.rotation.y = v);
 const materialFolder = gui.addFolder('Core material');
 materialFolder.addColor(params, 'materialColor').name('Color').onChange((v: string) => coreMaterial.color.set(v));
 materialFolder.add(params, 'roughness', 0, 1, 0.01).name('Roughness').onChange((v: number) => coreMaterial.roughness = v);
 materialFolder.add(params, 'metalness', 0, 1, 0.01).name('Metalness').onChange((v: number) => coreMaterial.metalness = v);
+const shaderFolder = gui.addFolder('Shader study / refined core');
+function applyMaterialPreset(name: MaterialPreset, transition = true) {
+  materialFrom = transition ? materialTo : shaderStyle[name];
+  materialTo = shaderStyle[name];
+  Object.assign(params, MATERIAL_DEFAULTS[name], { materialPreset: name });
+  params.filamentThickness = MATERIAL_DEFAULTS[name].filamentThickness;
+  materialTransitionStart = performance.now() / 1000;
+  materialBlend = transition && !reducedMotion.matches ? 0 : 1;
+  if (materialBlend === 1) materialFrom = materialTo;
+  shaderMaterials.forEach((material) => {
+    material.uniforms.uMaterialFrom.value = materialFrom;
+    material.uniforms.uMaterialTo.value = materialTo;
+    material.uniforms.uMaterialBlend.value = materialBlend;
+  });
+  syncShaderControls();
+  rebuildGeometry();
+  updateShaderControllers();
+}
+shaderFolder.add(params, 'materialPreset', ['Neural Filament', 'Photonic Intelligence', 'Digital Topology'])
+  .name('Material study').onChange((v: MaterialPreset) => applyMaterialPreset(v));
+shaderFolder.add(params, 'noiseFrequency', 0.5, 7, 0.05).name('Noise frequency').onChange(syncShaderControls);
+shaderFolder.add(params, 'noiseAmplitude', 0, 1, 0.01).name('Noise amplitude').onChange(syncShaderControls);
+shaderFolder.add(params, 'displacementStrength', 0, 0.12, 0.001).name('Displacement strength').onChange(syncShaderControls);
+shaderFolder.add(params, 'fresnelExponent', 0.4, 6, 0.05).name('Fresnel exponent').onChange(syncShaderControls);
+shaderFolder.add(params, 'fresnelIntensity', 0, 1.4, 0.01).name('Fresnel intensity').onChange(syncShaderControls);
+shaderFolder.add(params, 'emissiveStrength', 0, 1.5, 0.01).name('Emissive strength').onChange(syncShaderControls);
+shaderFolder.add(params, 'detailIntensity', 0, 1, 0.01).name('Surface detail').onChange(syncShaderControls);
+shaderFolder.add(params, 'filamentThickness', 0.001, 0.012, 0.0005).name('Filament thickness').onChange(rebuildGeometry);
+shaderFolder.add(params, 'transparency', 0, 0.85, 0.01).name('Transparency').onChange(syncShaderControls);
+shaderFolder.add(params, 'energyIntensity', 0, 1.2, 0.01).name('Energy pathways').onChange(syncShaderControls);
+shaderFolder.add(params, 'animationSpeed', 0, 0.7, 0.01).name('Animation speed').onChange(syncShaderControls);
+shaderFolder.add(params, 'animationIntensity', 0, 1.5, 0.01).name('Animation intensity').onChange(syncShaderControls);
+shaderFolder.addColor(params, 'primaryColor').name('Primary color').onChange(syncShaderControls);
+shaderFolder.addColor(params, 'secondaryColor').name('Secondary color').onChange(syncShaderControls);
+const effectFolder = shaderFolder.addFolder('Shader effects');
+effectFolder.add(params, 'enableNoise').name('Procedural noise').onChange(syncShaderControls);
+effectFolder.add(params, 'enableDisplacement').name('Surface displacement').onChange(syncShaderControls);
+effectFolder.add(params, 'enableFresnel').name('Fresnel edges').onChange(syncShaderControls);
+effectFolder.add(params, 'enableDetail').name('Surface pattern').onChange(syncShaderControls);
+effectFolder.add(params, 'enableEnergy').name('Energy motion').onChange(syncShaderControls);
+updateShaderControllers = () => gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+updateShaderFolder = () => params.preset === 'Refined Intelligence Core' ? shaderFolder.show() : shaderFolder.hide();
 function addLightControls(folder: GUI, light: THREE.PointLight, prefix: 'key' | 'fill' | 'rim') {
   folder.add(params, `${prefix}X`, -6, 6, 0.05).name('X').onChange((v: number) => light.position.x = v);
   folder.add(params, `${prefix}Y`, -6, 6, 0.05).name('Y').onChange((v: number) => light.position.y = v);
@@ -326,9 +656,12 @@ addLightControls(gui.addFolder('Fill / restrained'), fill, 'fill');
 addLightControls(gui.addFolder('Rim / contrast'), rim, 'rim');
 const renderFolder = gui.addFolder('Renderer');
 renderFolder.add(params, 'exposure', 0.35, 2, 0.01).name('Exposure').onChange((v: number) => renderer.toneMappingExposure = v);
-renderFolder.add(params, 'pixelRatio', 0.5, Math.min(window.devicePixelRatio || 1, 2), 0.05).name('Pixel ratio').onChange((v: number) => { renderer.setPixelRatio(v); resize(); });
-gui.add({ reset: () => {
+renderFolder.add(params, 'pixelRatio', 0.5, Math.min(window.devicePixelRatio || 1, 1.5), 0.05).name('Pixel ratio').onChange((v: number) => { renderer.setPixelRatio(Math.min(v, window.devicePixelRatio || 1, 1.5)); resize(); });
+function resetControls() {
   Object.assign(params, DEFAULTS);
+  materialFrom = shaderStyle[params.materialPreset];
+  materialTo = materialFrom;
+  materialBlend = 1;
   camera.position.z = params.cameraDistance;
   camera.fov = params.fieldOfView;
   camera.updateProjectionMatrix();
@@ -339,11 +672,16 @@ gui.add({ reset: () => {
   fill.position.set(params.fillX, params.fillY, params.fillZ); fill.intensity = params.fillIntensity; fill.color.set(params.fillColor);
   rim.position.set(params.rimX, params.rimY, params.rimZ); rim.intensity = params.rimIntensity; rim.color.set(params.rimColor);
   renderer.toneMappingExposure = params.exposure;
-  renderer.setPixelRatio(params.pixelRatio);
+  renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
+  updateShaderControllers();
+  structure.rotation.set(params.rotationX, params.rotationY, 0);
   gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+  syncShaderControls();
   rebuildGeometry();
+  updateShaderFolder();
   resize();
-} }, 'reset').name('Reset to defaults');
+}
+gui.add({ reset: resetControls }, 'reset').name('Reset to defaults');
 
 function resize() {
   const width = Math.max(1, window.innerWidth);
@@ -356,19 +694,64 @@ let visible = true;
 let contextLost = false;
 let disposed = false;
 let frameCount = 0;
+let contextMessageTimer = 0;
+let animationFrameId = 0;
 let lastFpsTime = performance.now();
 let lastFrameTime = performance.now();
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0 });
 observer.observe(canvas);
+function updateShaderFrame(dt: number) {
+  if (!reducedMotion.matches) shaderTime += dt;
+  const elapsed = performance.now() / 1000 - materialTransitionStart;
+  materialBlend = materialFrom === materialTo ? 1 : THREE.MathUtils.smoothstep(elapsed, 0, 0.95);
+  camera.updateMatrixWorld();
+  const updateLight = (light: THREE.PointLight, positionName: string, colorName: string, powerName: string) => {
+    for (const material of shaderMaterials) {
+      material.uniforms[positionName].value.copy(light.position).applyMatrix4(camera.matrixWorldInverse);
+      material.uniforms[colorName].value.set(light.color.r, light.color.g, light.color.b);
+      material.uniforms[powerName].value = light.intensity / 180;
+    }
+  };
+  for (const material of shaderMaterials) {
+    const u = material.uniforms;
+    u.uTime.value = shaderTime;
+    u.uMaterialFrom.value = materialFrom;
+    u.uMaterialTo.value = materialTo;
+    u.uMaterialBlend.value = materialBlend;
+  }
+  updateLight(key, 'uKeyPosition', 'uKeyColor', 'uKeyPower');
+  updateLight(fill, 'uFillPosition', 'uFillColor', 'uFillPower');
+  updateLight(rim, 'uRimPosition', 'uRimColor', 'uRimPower');
+  structure.rotation.x = params.rotationX + (reducedMotion.matches ? 0 : Math.sin(shaderTime * 0.12) * 0.012);
+  structure.rotation.y = params.rotationY + (reducedMotion.matches ? 0 : shaderTime * 0.035);
+}
+function collectGpuTiming() {
+  if (!gpuTimer || !activeGpuQuery) return;
+  if (!gl.getQueryParameter(activeGpuQuery, gl.QUERY_RESULT_AVAILABLE)) return;
+  const disjoint = gl.getParameter(gpuTimer.GPU_DISJOINT_EXT) as boolean;
+  if (!disjoint) {
+    previousGpuTimeMs = Number(gl.getQueryParameter(activeGpuQuery, gl.QUERY_RESULT)) / 1_000_000;
+    reportedGpuTimeMs = previousGpuTimeMs;
+  }
+  gl.deleteQuery(activeGpuQuery);
+  activeGpuQuery = null;
+}
 function frame(now: number) {
   if (disposed) return;
   if (!contextLost && visible && !document.hidden) {
     const rawInterval = Math.max(0, now - lastFrameTime);
     const dt = Math.min(rawInterval / 1000, 0.1);
-    if (!reducedMotion.matches) structure.rotation.y += dt * 0.035;
+    updateShaderFrame(dt);
+    collectGpuTiming();
+    const shouldTimeGpu = Boolean(gpuTimer) && !activeGpuQuery && frameCount % 45 === 0;
+    if (shouldTimeGpu) {
+      activeGpuQuery = gl.createQuery();
+      if (activeGpuQuery) gl.beginQuery(gpuTimer!.TIME_ELAPSED_EXT, activeGpuQuery);
+    }
     const start = performance.now();
     renderer.render(scene, camera);
+    if (shouldTimeGpu && activeGpuQuery) gl.endQuery(gpuTimer!.TIME_ELAPSED_EXT);
     renderStartSum += performance.now() - start;
     timingSamples++;
     intervalAverageMs += rawInterval;
@@ -387,20 +770,50 @@ function frame(now: number) {
       lastFpsTime = now;
     }
   } else lastFrameTime = now;
-  requestAnimationFrame(frame);
+  if (!reducedMotion.matches) animationFrameId = requestAnimationFrame(frame);
 }
-function onContextLost(event: Event) { event.preventDefault(); contextLost = true; status.textContent = 'WEBGL CONTEXT LOST'; contextMessage.hidden = false; }
-function onContextRestored() { contextLost = false; contextMessage.hidden = true; lastFrameTime = performance.now(); status.textContent = 'WEBGL RESTORED'; }
+function onContextLost(event: Event) {
+  event.preventDefault();
+  contextLost = true;
+  status.textContent = 'WEBGL CONTEXT LOST';
+  contextMessage.hidden = false;
+  window.clearTimeout(contextMessageTimer);
+  contextMessageTimer = window.setTimeout(() => {
+    if (contextLost) contextMessage.innerHTML = '<strong>WebGL context lost</strong><span>Reload this tab to restore the graphics lab.</span>';
+  }, 1800);
+}
+function onContextRestored() {
+  contextLost = false;
+  window.clearTimeout(contextMessageTimer);
+  contextMessage.hidden = true;
+  lastFrameTime = performance.now();
+  status.textContent = 'WEBGL RESTORED';
+}
 function onVisibilityChange() { lastFrameTime = performance.now(); }
+function onReducedMotionChange(event: MediaQueryListEvent) {
+  if (event.matches) {
+    shaderTime = 0;
+    materialFrom = materialTo;
+    materialBlend = 1;
+    structure.rotation.set(params.rotationX, params.rotationY, 0);
+    renderer.render(scene, camera);
+    cancelAnimationFrame(animationFrameId);
+  } else {
+    lastFrameTime = performance.now();
+    animationFrameId = requestAnimationFrame(frame);
+  }
+}
 function dispose() {
   if (disposed) return;
   disposed = true;
   observer.disconnect();
   window.removeEventListener('resize', resize);
   document.removeEventListener('visibilitychange', onVisibilityChange);
+  reducedMotion.removeEventListener?.('change', onReducedMotionChange);
   canvas.removeEventListener('webglcontextlost', onContextLost);
   canvas.removeEventListener('webglcontextrestored', onContextRestored);
   gui.destroy();
+  if (activeGpuQuery) gl.deleteQuery(activeGpuQuery);
   ownedGeometries.forEach((geometry) => geometry.dispose());
   ownedMaterials.forEach((material) => material.dispose());
   layerMaterials.forEach((material) => material.dispose());
@@ -410,18 +823,29 @@ function dispose() {
 }
 window.addEventListener('resize', resize, { passive: true });
 document.addEventListener('visibilitychange', onVisibilityChange);
+reducedMotion.addEventListener?.('change', onReducedMotionChange);
+
 canvas.addEventListener('webglcontextlost', onContextLost, false);
 canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 window.addEventListener('pagehide', dispose, { once: true });
 window.addEventListener('beforeunload', dispose, { once: true });
 resize();
-requestAnimationFrame(frame);
+animationFrameId = requestAnimationFrame(frame);
 
 const statsNode = document.createElement('pre');
 statsNode.id = 'renderer-stats';
 statsNode.hidden = true;
 statsNode.setAttribute('aria-label', 'Renderer diagnostics');
 document.body.append(statsNode);
+function countSceneVertices() {
+  let vertices = 0;
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const positionCount = object.geometry.getAttribute('position')?.count ?? 0;
+    vertices += positionCount * (object instanceof THREE.InstancedMesh ? object.count : 1);
+  });
+  return vertices;
+}
 window.setInterval(() => {
   if (disposed) return;
   const drawingBuffer = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -430,6 +854,10 @@ window.setInterval(() => {
     renderer: 'Three.js WebGLRenderer',
     webgl: renderer.getContext().getParameter(renderer.getContext().VERSION),
     info: { ...renderer.info.render, ...renderer.info.memory },
+    vertices: countSceneVertices(),
+    shaderMaterials: shaderMaterials.length,
+    gpuTimerExtension: Boolean(gpuTimer),
+    lastGpuRenderMs: reportedGpuTimeMs === null ? null : Number(reportedGpuTimeMs.toFixed(3)),
     pixelRatio: renderer.getPixelRatio(),
     drawingBuffer: [drawingBuffer.x, drawingBuffer.y],
     averageCpuSubmitMs: Number((renderStartSum / Math.max(1, timingSamples)).toFixed(3)),
@@ -437,12 +865,29 @@ window.setInterval(() => {
   });
 }, 1000);
 rebuildGeometry();
+updateShaderFolder();
 Object.assign(window, {
   __graphicsLab: {
     setPreset(preset: Preset) {
       params.preset = preset;
       gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
       rebuildGeometry();
+    },
+    setMaterialPreset(preset: MaterialPreset) {
+      applyMaterialPreset(preset);
+    },
+    setView(options: { rotationX?: number; rotationY?: number; density?: number; layers?: number; openness?: number }) {
+      if (options.density !== undefined) params.density = options.density;
+      if (options.layers !== undefined) params.layers = options.layers;
+      if (options.openness !== undefined) params.openness = options.openness;
+      if (options.rotationX !== undefined) params.rotationX = options.rotationX;
+      if (options.rotationY !== undefined) params.rotationY = options.rotationY;
+      structure.rotation.set(params.rotationX, params.rotationY, 0);
+      gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+      rebuildGeometry();
+    },
+    reset() {
+      resetControls();
     },
     get stats() {
       return {
