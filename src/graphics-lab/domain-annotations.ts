@@ -21,6 +21,7 @@ export class DomainAnnotations {
   private projectionMsTotal = 0;
   private projectionUpdates = 0;
   private measuredLabels = 0;
+  private reserved = { left: 258, right: 292, bottom: 110 };
   private observer: ResizeObserver;
 
   constructor(private readonly root: THREE.Group, private readonly camera: THREE.PerspectiveCamera,
@@ -54,7 +55,7 @@ export class DomainAnnotations {
       button.setAttribute('aria-label', `${record.label}, ${record.definedFunctionCount} defined functions, ${record.availability}`);
       button.innerHTML = `<span class="annotation-marker" aria-hidden="true"></span><span class="annotation-copy"><span class="annotation-name"></span><span class="annotation-count"></span></span>`;
       button.querySelector('.annotation-name')!.textContent = record.label;
-      button.querySelector('.annotation-count')!.textContent = `${String(record.definedFunctionCount).padStart(2, '0')} FUNCTIONS`;
+      button.querySelector('.annotation-count')!.textContent = `${record.definedFunctionCount} functions`;
       button.addEventListener('click', () => this.onSelect(record.id));
       this.layer.append(button);
       const leader = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -76,6 +77,10 @@ export class DomainAnnotations {
   }
 
   setSelected(id: string | null) { this.selectedId = id; this.syncSelection(); this.update(); }
+  setSafeInsets(insets: { left?: number; right?: number; bottom?: number }) {
+    this.reserved = { ...this.reserved, ...insets };
+    this.update();
+  }
   setComposition(value: AnnotationComposition) {
     this.composition = value;
     this.host.dataset.composition = value;
@@ -117,9 +122,9 @@ export class DomainAnnotations {
         ty = y + ([ -76, -34, 54, 86, 10, -16, 64 ][spread]) - node.height / 2;
       }
       if (this.frameWidth < 680 && record.id === this.selectedId) { tx = (this.frameWidth - node.width) / 2; ty = 238; }
-      const leftReserved = tx < 258 && ty < this.frameHeight - 110 && ty + node.height > 70;
-      const rightReserved = tx + node.width > this.frameWidth - 292 && ty < Math.min(480, this.frameHeight - 180);
-      if (this.frameWidth >= 680 && (leftReserved || rightReserved)) tx = tx < this.frameWidth / 2 ? this.frameWidth - node.width - 300 : 270;
+      const leftReserved = tx < this.reserved.left && ty < this.frameHeight - this.reserved.bottom && ty + node.height > 70;
+      const rightReserved = tx + node.width > this.frameWidth - this.reserved.right && ty < Math.min(480, this.frameHeight - this.reserved.bottom - 70);
+      if (this.frameWidth >= 680 && (leftReserved || rightReserved)) tx = tx < this.frameWidth / 2 ? this.frameWidth - node.width - this.reserved.right - 8 : this.reserved.left + 8;
       candidates.push({ id: record.id, x: tx, y: ty, width: node.width, height: node.height,
         priority: record.id === this.selectedId ? 100 : 10, depth: this.projected.z, visible });
     }

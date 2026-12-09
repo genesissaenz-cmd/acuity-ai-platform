@@ -25,7 +25,8 @@
     "security:advisories": "node scripts/public-dependency-audit.mjs",
     "security:licenses": "node scripts/dependency-licenses.mjs --check",
     "security:static": "sh scripts/static-security.sh",
-    "graphics:lab": "vite --config vite.graphics-lab.config.ts --host 127.0.0.1 --port 4181 --strictPort"
+    "graphics:lab": "vite --config vite.graphics-lab.config.ts --host 127.0.0.1 --port 4181 --strictPort",
+    "spatial:overview": "vite --config vite.spatial-overview.config.ts --host 127.0.0.1 --port 4182 --strictPort"
   },
   "keywords": [],
   "author": "",
