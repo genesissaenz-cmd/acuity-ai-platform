@@ -109,6 +109,7 @@ uniform float uIsCore;
 uniform float uMaterialFrom;
 uniform float uMaterialTo;
 uniform float uMaterialBlend;
+uniform float uDirectOutput;
 uniform float uEnableNoise;
 uniform float uEnableFresnel;
 uniform float uEnableDetail;
@@ -271,7 +272,9 @@ void main() {
   opacity *= uMaterialOpacity * (1.0 - uTransparency * 0.56) * (0.84 + depthWeight * 0.16);
   if (uIsCore > 0.5) opacity *= coreAlpha(fresnel, field);
   gl_FragColor = vec4(color, opacity);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  if (uDirectOutput > 0.5) {
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
 }
 `;

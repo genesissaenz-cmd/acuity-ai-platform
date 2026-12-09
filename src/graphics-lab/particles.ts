@@ -41,6 +41,8 @@ uniform float uMotionSpeed;
 uniform float uDisplacement;
 uniform float uPointSize;
 uniform float uSizeVariation;
+uniform float uFocalIntensity;
+uniform float uRimIntensity;
 varying float vBrightness;
 varying float vPhase;
 varying float vSeed;
@@ -69,8 +71,10 @@ void main() {
   vNormal = normalize(normalMatrix * normal);
   vViewPosition = -mv.xyz;
   vec3 lightDir = normalize(vec3(-0.42, 0.2, 0.88));
-  float hemispheric = 0.24 + 0.32 * max(normal.y, 0.0);
-  vIllumination = hemispheric + max(dot(normalize(normal), lightDir), 0.0) * 0.64;
+  float facing = max(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)), 0.0);
+  float rim = pow(1.0 - facing, 2.4) * uRimIntensity;
+  float hemispheric = 0.26 + 0.27 * max(normal.y, 0.0);
+  vIllumination = hemispheric + max(dot(normalize(normal), lightDir), 0.0) * 0.58 * uFocalIntensity + rim * 0.3;
 }`;
 
 const FS = /* glsl */ `
@@ -82,6 +86,12 @@ uniform float uBrightness;
 uniform float uColorVariation;
 uniform float uFresnel;
 uniform float uLayer;
+uniform float uDirectOutput;
+uniform float uInternalBoost;
+uniform float uDepthFade;
+uniform float uDepthContrast;
+uniform float uParticleContrast;
+uniform float uPathwayBrightness;
 varying float vBrightness;
 varying float vPhase;
 varying float vSeed;
@@ -101,15 +111,23 @@ void main() {
   float facing = max(dot(normalize(vNormal), V), 0.0);
   float fresnel = pow(1.0 - facing, 2.2) * uFresnel;
   float pulse = 0.76 + 0.24 * sin(vPhase + uTime * 0.18);
-  float lum = vBrightness * pulse * uBrightness;
+  float route = mix(1.0, 0.78 + 0.44 * smoothstep(0.52, 0.96, sin(vPhase * 2.1 + vSeed * 8.0) * 0.5 + 0.5), clamp(uPathwayBrightness - 1.0, 0.0, 1.0));
+  float lum = vBrightness * pulse * uBrightness * route;
   vec3 col = mix(vParticleColor, uHighlight, clamp(vSeed * uColorVariation + fresnel * 0.72 + core * 0.22, 0.0, 0.92));
   col *= lum * (0.20 + disk * 0.88) * max(vIllumination, 0.62);
   col += uHighlight * core * lum * 0.52;
+  col = max(vec3(0.0), (col - vec3(0.34)) * uParticleContrast + vec3(0.34));
   float depth = mix(0.54, 1.0, clamp((vLayer + 0.25) / 1.6, 0.0, 1.0));
-  float alpha = uOpacity * disk * (0.28 + lum * 0.7) * depth;
+  float depthAttenuation = mix(1.0, mix(0.68, 1.0, depth), uDepthFade);
+  depthAttenuation = mix(depthAttenuation, pow(depthAttenuation, 1.0 + uDepthContrast), uDepthContrast);
+  float internalBoost = mix(1.0, uInternalBoost, 1.0 - smoothstep(0.28, 0.8, vLayer));
+  col *= internalBoost * depthAttenuation;
+  float alpha = uOpacity * disk * (0.28 + lum * 0.7) * depth * depthAttenuation;
   gl_FragColor = vec4(col, alpha);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  if (uDirectOutput > 0.5) {
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
 }`;
 
 type FormationConfig = {
@@ -326,12 +344,20 @@ export function createParticleSystem(
       uDisplacement: { value: layer === 'surface' ? options.displacementAmplitude : options.displacementAmplitude * 0.62 },
       uPointSize: { value: options.size },
       uSizeVariation: { value: options.sizeVariation },
+      uFocalIntensity: { value: 1 },
+      uRimIntensity: { value: 1 },
       uOpacity: { value: layer === 'environment' ? options.opacity * 0.34 : layer === 'internal' ? options.opacity * 0.72 : options.opacity },
       uBrightness: { value: layer === 'environment' ? options.brightness * 0.48 : layer === 'internal' ? options.brightness * 0.78 : options.brightness },
       uColorVariation: { value: options.colorVariation },
       uFresnel: { value: layer === 'surface' ? options.fresnelStrength : options.fresnelStrength * 0.42 },
       uColor: { value: color },
       uHighlight: { value: highlight },
+      uDirectOutput: { value: 1 },
+      uInternalBoost: { value: 1 },
+      uDepthFade: { value: 0.5 },
+      uDepthContrast: { value: 0.5 },
+      uParticleContrast: { value: 1 },
+      uPathwayBrightness: { value: 1 },
     },
     vertexShader: VS,
     fragmentShader: FS,

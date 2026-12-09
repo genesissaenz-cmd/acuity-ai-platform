@@ -1,10 +1,17 @@
 import * as THREE from 'three';
 import GUI from 'lil-gui';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { nucleusFragmentShader, nucleusVertexShader } from './shaders.js';
 import { createParticleSystem, type ParticleFormation, type ParticleLayer, type ParticleOptions, type ParticleSystemHandle, updateParticleSystem } from './particles.js';
 
 type Preset = 'Computational Lattice' | 'Layered Intelligence Core' | 'Filament Structure' | 'Refined Intelligence Core';
 type MaterialPreset = 'Neural Filament' | 'Photonic Intelligence' | 'Digital Topology';
+type FinishPreset = 'Photonic Sphere · Approved' | 'Platinum Intelligence' | 'Glacial Intelligence' | 'Photonic Depth';
 type LabParams = {
   preset: Preset; materialPreset: MaterialPreset; density: number; layers: number; separation: number; coreSize: number;
   resolution: number; lineThickness: number; curvature: number; openness: number;
@@ -27,6 +34,9 @@ type LabParams = {
   particleOpacity: number; particleBrightness: number; colorVariation: number; internalDepth: number;
   displacementAmplitude: number; motionSpeed: number; particleFresnel: number; imageMapEnabled: boolean; connectionsVisible: boolean;
   surfaceVisible: boolean; internalVisible: boolean; environmentVisible: boolean; adaptiveQuality: boolean;
+  finishPreset: FinishPreset; finishingEnabled: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number;
+  whiteBalance: number; blueAccent: number; focalIntensity: number; rimGain: number; internalIllumination: number; atmosphericAttenuation: number; depthContrast: number; pathwayBrightness: number; particleContrast: number;
+  toneMap: string; antialiasQuality: string;
 };
 
 const DEFAULTS: LabParams = {
@@ -50,6 +60,15 @@ const DEFAULTS: LabParams = {
   particleOpacity: 0.88, particleBrightness: 1.55, colorVariation: 0.76, internalDepth: 0.62,
   displacementAmplitude: 0.014, motionSpeed: 0.18, particleFresnel: 0.82, imageMapEnabled: true, connectionsVisible: false,
   surfaceVisible: true, internalVisible: true, environmentVisible: false, adaptiveQuality: true,
+  finishPreset: 'Photonic Sphere · Approved', finishingEnabled: false, bloomStrength: 0.16, bloomRadius: 0.32, bloomThreshold: 0.82, toneMap: 'ACES Filmic', antialiasQuality: 'Off',
+  whiteBalance: 0, blueAccent: 0.08, focalIntensity: 1, rimGain: 1, internalIllumination: 1, atmosphericAttenuation: 0.5, depthContrast: 0.5, pathwayBrightness: 1, particleContrast: 1,
+};
+
+const FINISH_PRESETS: Record<FinishPreset, Pick<LabParams, 'finishingEnabled' | 'antialiasQuality' | 'bloomStrength' | 'bloomRadius' | 'bloomThreshold' | 'exposure' | 'whiteBalance' | 'blueAccent' | 'focalIntensity' | 'rimGain' | 'internalIllumination' | 'atmosphericAttenuation' | 'depthContrast' | 'pathwayBrightness' | 'particleContrast' | 'keyColor' | 'keyIntensity' | 'rimColor' | 'rimIntensity'>> = {
+  'Photonic Sphere · Approved': { finishingEnabled: false, antialiasQuality: 'Off', bloomStrength: 0.16, bloomRadius: 0.32, bloomThreshold: 0.82, exposure: 1.12, whiteBalance: 0, blueAccent: 0.08, focalIntensity: 1, rimGain: 1, internalIllumination: 1, atmosphericAttenuation: 0.5, depthContrast: 0.5, pathwayBrightness: 1, particleContrast: 1, keyColor: '#b8dcf8', keyIntensity: 440, rimColor: '#8ec8ff', rimIntensity: 560 },
+  'Platinum Intelligence': { finishingEnabled: true, antialiasQuality: 'SMAA', bloomStrength: 0.1, bloomRadius: 0.22, bloomThreshold: 0.92, exposure: 1.07, whiteBalance: 0.015, blueAccent: 0.01, focalIntensity: 1.06, rimGain: 0.82, internalIllumination: 0.98, atmosphericAttenuation: 0.26, depthContrast: 0.68, pathwayBrightness: 1.04, particleContrast: 1.14, keyColor: '#e2edf5', keyIntensity: 500, rimColor: '#c2d7e8', rimIntensity: 460 },
+  'Glacial Intelligence': { finishingEnabled: true, antialiasQuality: 'SMAA', bloomStrength: 0.2, bloomRadius: 0.31, bloomThreshold: 0.9, exposure: 1.08, whiteBalance: 0.008, blueAccent: 0.24, focalIntensity: 1.05, rimGain: 1.36, internalIllumination: 1.16, atmosphericAttenuation: 0.43, depthContrast: 0.56, pathwayBrightness: 1.1, particleContrast: 1.08, keyColor: '#d5e9fa', keyIntensity: 460, rimColor: '#a5cff0', rimIntensity: 670 },
+  'Photonic Depth': { finishingEnabled: true, antialiasQuality: 'SMAA', bloomStrength: 0.25, bloomRadius: 0.3, bloomThreshold: 0.88, exposure: 0.98, whiteBalance: -0.01, blueAccent: 0.065, focalIntensity: 1.48, rimGain: 1.24, internalIllumination: 1.3, atmosphericAttenuation: 0.82, depthContrast: 0.92, pathwayBrightness: 1.35, particleContrast: 1.35, keyColor: '#eff5fa', keyIntensity: 600, rimColor: '#b5d5ee', rimIntensity: 640 },
 };
 
 const MATERIAL_DEFAULTS: Record<MaterialPreset, Pick<LabParams,
@@ -96,13 +115,30 @@ try {
 }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.info.autoReset = false;
 renderer.toneMappingExposure = params.exposure;
 renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
-renderer.toneMappingExposure = 1.12;
 
 const camera = new THREE.PerspectiveCamera(params.fieldOfView, 1, 0.1, 100);
 camera.position.set(0, 0, params.cameraDistance);
 camera.lookAt(0, 0, 0);
+
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), params.bloomStrength, params.bloomRadius, params.bloomThreshold);
+composer.addPass(bloomPass);
+const finishingPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, whiteBalance: { value: params.whiteBalance }, blueAccent: { value: params.blueAccent } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; uniform float whiteBalance; uniform float blueAccent; varying vec2 vUv; void main(){ vec4 s=texture2D(tDiffuse,vUv); float l=dot(s.rgb,vec3(0.2126,0.7152,0.0722)); vec3 c=s.rgb; c.r+=whiteBalance*0.16*l; c.b-=whiteBalance*0.12*l; float selective=clamp(blueAccent*1.5,0.0,0.42)*smoothstep(0.28,0.88,l); c=mix(c,c*vec3(0.78,0.9,1.12),selective); gl_FragColor=vec4(c,s.a); }',
+});
+composer.addPass(finishingPass);
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+const antialiasPass = new SMAAPass();
+antialiasPass.enabled = params.antialiasQuality === 'SMAA';
+composer.addPass(antialiasPass);
 
 const key = new THREE.PointLight(params.keyColor, params.keyIntensity, 0, 2);
 const fill = new THREE.PointLight(params.fillColor, params.fillIntensity, 0, 2);
@@ -213,6 +249,7 @@ function rebuildParticleSystems() {
       make('environment', options.environmentCount, 21839);
     }
     lastStableParticleGeometryCount = particleSystems.length;
+    syncFinishing();
   });
 }
 
@@ -267,6 +304,7 @@ function shaderParameters(layerIndex: number, isCore = false): THREE.ShaderMater
     uMaterialFrom: { value: style },
     uMaterialTo: { value: style },
     uMaterialBlend: { value: 1 },
+  uDirectOutput: { value: 1 },
     uEnableNoise: { value: Number(params.enableNoise) },
     uEnableDisplacement: { value: Number(params.enableDisplacement) },
     uEnableFresnel: { value: Number(params.enableFresnel) },
@@ -792,6 +830,23 @@ const renderFolder = gui.addFolder('Renderer');
 renderFolder.add(params, 'exposure', 0.35, 2, 0.01).name('Exposure').onChange((v: number) => renderer.toneMappingExposure = v);
 updateExposureControl = () => renderer.toneMappingExposure = params.exposure;
 renderFolder.add(params, 'pixelRatio', 0.5, Math.min(window.devicePixelRatio || 1, 1.5), 0.05).name('Pixel ratio').onChange((v: number) => { renderer.setPixelRatio(Math.min(v, window.devicePixelRatio || 1, 1.5)); resize(); });
+const finishingFolder = gui.addFolder('Cinematic finishing');
+finishingFolder.add(params, 'finishPreset', Object.keys(FINISH_PRESETS)).name('Art direction').onChange((v: FinishPreset) => applyFinishPreset(v));
+finishingFolder.add(params, 'finishingEnabled').name('Bloom / finishing').onChange(syncFinishing);
+finishingFolder.add(params, 'bloomStrength', 0, 0.65, 0.01).name('Bloom strength').onChange(syncFinishing);
+finishingFolder.add(params, 'bloomRadius', 0, 1, 0.01).name('Bloom radius').onChange(syncFinishing);
+finishingFolder.add(params, 'bloomThreshold', 0.5, 1, 0.01).name('Bloom threshold').onChange(syncFinishing);
+finishingFolder.add(params, 'toneMap', ['ACES Filmic', 'AgX', 'Neutral']).name('Tone mapping').onChange(syncFinishing);
+finishingFolder.add(params, 'antialiasQuality', ['Off', 'SMAA']).name('Antialiasing').onChange(syncFinishing);
+finishingFolder.add(params, 'whiteBalance', -0.15, 0.15, 0.005).name('White balance').onChange(syncFinishing);
+finishingFolder.add(params, 'blueAccent', 0, 0.3, 0.005).name('Ice blue restraint').onChange(syncFinishing);
+finishingFolder.add(params, 'focalIntensity', 0.5, 1.5, 0.01).name('Focal light').onChange(syncFinishing);
+finishingFolder.add(params, 'rimGain', 0.5, 1.5, 0.01).name('Rim response').onChange(syncFinishing);
+finishingFolder.add(params, 'internalIllumination', 0.5, 1.5, 0.01).name('Internal illumination').onChange(syncFinishing);
+finishingFolder.add(params, 'atmosphericAttenuation', 0, 1, 0.01).name('Atmospheric attenuation').onChange(syncFinishing);
+finishingFolder.add(params, 'depthContrast', 0, 1, 0.01).name('Depth contrast').onChange(syncFinishing);
+finishingFolder.add(params, 'pathwayBrightness', 0.5, 1.5, 0.01).name('Pathway brightness').onChange(syncFinishing);
+finishingFolder.add(params, 'particleContrast', 0.5, 1.5, 0.01).name('Particle contrast').onChange(syncFinishing);
 function resetControls() {
   Object.assign(params, DEFAULTS);
   adaptiveScale = 1;
@@ -807,7 +862,8 @@ function resetControls() {
   key.position.set(params.keyX, params.keyY, params.keyZ); key.intensity = params.keyIntensity; key.color.set(params.keyColor);
   fill.position.set(params.fillX, params.fillY, params.fillZ); fill.intensity = params.fillIntensity; fill.color.set(params.fillColor);
   rim.position.set(params.rimX, params.rimY, params.rimZ); rim.intensity = params.rimIntensity; rim.color.set(params.rimColor);
-  renderer.toneMappingExposure = params.exposure;
+  syncFinishing();
+  bloomPass.strength = params.bloomStrength; bloomPass.radius = params.bloomRadius; bloomPass.threshold = params.bloomThreshold;
   renderer.setPixelRatio(Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5));
   particleRoot.visible = params.preset === 'Refined Intelligence Core';
   structure.rotation.set(params.rotationX, params.rotationY, 0);
@@ -832,7 +888,11 @@ function resize() {
   const baseRadius = Math.tan(fov * 0.5) * camera.position.z;
   const desiredRadius = Math.min(baseRadius * verticalFill, baseRadius * (isMobile ? 0.8 : 0.7) * camera.aspect);
   particleRoot.scale.setScalar(THREE.MathUtils.clamp(desiredRadius / Math.max(0.001, baseRadius) * params.sphereSize, 0.3, 1.7));
+  const effectivePixelRatio = Math.min(params.pixelRatio, window.devicePixelRatio || 1, 1.5);
+  if (renderer.getPixelRatio() !== effectivePixelRatio) renderer.setPixelRatio(effectivePixelRatio);
   renderer.setSize(width, height, false);
+  composer.setSize(width, height);
+  syncFinishing();
   const nextProfile = `${isMobile ? 'mobile' : 'desktop'}-${(window.devicePixelRatio || 1) > 1.5 ? 'high-dpr' : 'standard-dpr'}`;
   if (nextProfile !== renderQualityProfile) {
     renderQualityProfile = nextProfile;
@@ -866,10 +926,16 @@ function updateShaderFrame(dt: number) {
     u.uMaterialFrom.value = materialFrom;
     u.uMaterialTo.value = materialTo;
     u.uMaterialBlend.value = materialBlend;
+    u.uDirectOutput.value = params.finishingEnabled ? 0 : 1;
   }
   updateLight(key, 'uKeyPosition', 'uKeyColor', 'uKeyPower');
   updateLight(fill, 'uFillPosition', 'uFillColor', 'uFillPower');
   updateLight(rim, 'uRimPosition', 'uRimColor', 'uRimPower');
+  shaderMaterials.forEach((material) => {
+    material.uniforms.uKeyPower.value *= params.focalIntensity;
+    material.uniforms.uFillPower.value *= params.internalIllumination;
+    material.uniforms.uRimPower.value *= params.rimGain;
+  });
   structure.rotation.x = params.rotationX + (reducedMotion.matches ? 0 : Math.sin(shaderTime * 0.12) * 0.012);
   structure.rotation.y = params.rotationY + (reducedMotion.matches ? 0 : shaderTime * 0.035);
   if (params.preset === 'Refined Intelligence Core') {
@@ -880,6 +946,42 @@ function updateShaderFrame(dt: number) {
     );
     particleSystems.forEach((system) => updateParticleSystem(system, currentParticleOptions(), shaderTime));
   }
+}
+function syncFinishing() {
+  renderer.toneMapping = params.toneMap === 'AgX' ? THREE.AgXToneMapping : params.toneMap === 'Neutral' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = params.exposure;
+  bloomPass.strength = params.bloomStrength;
+  if (window.innerWidth < 720 || (window.devicePixelRatio || 1) > 2) bloomPass.strength = Math.min(bloomPass.strength, 0.12);
+  bloomPass.radius = params.bloomRadius;
+  bloomPass.threshold = params.bloomThreshold;
+  finishingPass.uniforms.whiteBalance.value = params.whiteBalance;
+  finishingPass.uniforms.blueAccent.value = params.blueAccent;
+  antialiasPass.enabled = params.antialiasQuality === 'SMAA' && window.innerWidth >= 720 && (window.devicePixelRatio || 1) <= 2;
+  shaderMaterials.forEach((material) => { material.uniforms.uDirectOutput.value = params.finishingEnabled ? 0 : 1; });
+  particleSystems.forEach((system) => {
+    const u = system.points.material.uniforms;
+    u.uFocalIntensity.value = params.focalIntensity;
+    u.uRimIntensity.value = params.rimGain;
+    u.uDirectOutput.value = params.finishingEnabled ? 0 : 1;
+    u.uInternalBoost.value = params.internalIllumination;
+    u.uDepthFade.value = params.atmosphericAttenuation;
+    u.uDepthContrast.value = params.depthContrast;
+    u.uParticleContrast.value = params.particleContrast;
+    u.uPathwayBrightness.value = params.pathwayBrightness;
+  });
+  if (reducedMotion.matches && !disposed && !contextLost && !document.hidden) {
+    renderer.info.reset();
+    if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
+  }
+}
+function applyFinishPreset(name: FinishPreset) {
+  Object.assign(params, FINISH_PRESETS[name], { finishPreset: name, toneMap: 'ACES Filmic' });
+  key.color.set(params.keyColor); key.intensity = params.keyIntensity;
+  rim.color.set(params.rimColor); rim.intensity = params.rimIntensity;
+  renderer.toneMappingExposure = params.exposure;
+  bloomPass.strength = params.bloomStrength; bloomPass.radius = params.bloomRadius; bloomPass.threshold = params.bloomThreshold;
+  syncFinishing();
+  gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
 }
 function collectGpuTiming() {
   if (!gpuTimer || !activeGpuQuery) return;
@@ -917,7 +1019,8 @@ function frame(now: number) {
       if (activeGpuQuery) gl.beginQuery(gpuTimer!.TIME_ELAPSED_EXT, activeGpuQuery);
     }
     const start = performance.now();
-    renderer.render(scene, camera);
+    renderer.info.reset();
+    if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
     if (shouldTimeGpu && activeGpuQuery) gl.endQuery(gpuTimer!.TIME_ELAPSED_EXT);
     renderStartSum += performance.now() - start;
     timingSamples++;
@@ -980,7 +1083,9 @@ function onReducedMotionChange(event: MediaQueryListEvent) {
     materialFrom = materialTo;
     materialBlend = 1;
     structure.rotation.set(params.rotationX, params.rotationY, 0);
-    renderer.render(scene, camera);
+    particleRoot.rotation.set(params.rotationX, params.rotationY, 0);
+    particleSystems.forEach((system) => updateParticleSystem(system, currentParticleOptions(), 0));
+  if (params.finishingEnabled) composer.render(); else renderer.render(scene, camera);
     cancelAnimationFrame(animationFrameId);
     animationFrameId = 0;
   } else {
@@ -999,6 +1104,7 @@ function dispose() {
   canvas.removeEventListener('webglcontextlost', onContextLost);
   canvas.removeEventListener('webglcontextrestored', onContextRestored);
   gui.destroy();
+  composer.dispose(); bloomPass.dispose(); finishingPass.dispose(); outputPass.dispose(); antialiasPass.dispose();
   if (activeGpuQuery) gl.deleteQuery(activeGpuQuery);
   ownedGeometries.forEach((geometry) => geometry.dispose());
   ownedMaterials.forEach((material) => material.dispose());
@@ -1038,6 +1144,13 @@ window.setInterval(() => {
   statsNode.textContent = JSON.stringify({
     preset: params.preset,
     renderer: 'Three.js WebGLRenderer',
+    finishPreset: params.finishPreset,
+    finishingEnabled: params.finishingEnabled,
+    renderTargetsAllocated: 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length,
+    renderTargetsActive: params.finishingEnabled ? 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length : 0,
+    antialiasing: params.antialiasQuality,
+    antialiasingActive: antialiasPass.enabled,
+    toneMapping: params.toneMap,
     webgl: renderer.getContext().getParameter(renderer.getContext().VERSION),
     info: { ...renderer.info.render, ...renderer.info.memory },
     vertices: countSceneVertices(),
@@ -1092,6 +1205,14 @@ Object.assign(window, {
     setMaterialPreset(preset: MaterialPreset) {
       applyMaterialPreset(preset);
     },
+    setFinishPreset(preset: FinishPreset) {
+      applyFinishPreset(preset);
+    },
+    setFinishingEnabled(enabled: boolean) {
+      params.finishingEnabled = enabled;
+      syncFinishing();
+      gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+    },
     setView(options: { rotationX?: number; rotationY?: number; density?: number; layers?: number; openness?: number }) {
       if (options.density !== undefined) params.density = options.density;
       if (options.layers !== undefined) params.layers = options.layers;
@@ -1109,6 +1230,12 @@ Object.assign(window, {
       return {
         preset: params.preset,
         renderer: 'Three.js WebGLRenderer',
+        finishPreset: params.finishPreset,
+        finishingEnabled: params.finishingEnabled,
+        renderTargetsAllocated: 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length,
+        renderTargetsActive: params.finishingEnabled ? 2 + 1 + bloomPass.renderTargetsHorizontal.length + bloomPass.renderTargetsVertical.length : 0,
+        antialiasing: params.antialiasQuality,
+        antialiasingActive: antialiasPass.enabled,
         info: { ...renderer.info.render, ...renderer.info.memory },
         totalParticles: particleSystems.reduce((sum, system) => sum + (system.points.visible ? system.count : 0), 0),
         particleCounts: Object.fromEntries(particleSystems.map((system) => [system.layer, system.count])),
