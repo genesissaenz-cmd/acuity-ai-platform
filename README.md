@@ -73,6 +73,8 @@ The controlled provider contract tests may set `ACUITY_PROVIDER_ENDPOINT` to ver
 
 For an isolated Render staging deployment with Clerk authentication and Render-internal PostgreSQL, see the [Render deployment profile](docs/render-deployment.md). This does not change the fixture-only `npm start` path.
 
+For a Replit GitHub import, the workspace `Run` command in `.replit` builds and starts the disposable fixture demo at the assigned `replit.dev` origin. This gives Agent a working preview without managed database or identity credentials. Replit publishing remains a separate hosted path and requires the identity, PostgreSQL roles, migrations, and secrets described in the hosting checklist. Do not enter real institutional data in the fixture preview.
+
 ## Consolidated V1 fixture walkthrough
 
 Open **Institutions**, **Users & Roles**, and **Assistants** to inspect the synthetic organization, manage memberships and create versioned assistant profiles. The **Marketing Workflow** demonstrates a shared three-skill draft, administrator review, referral issuance and attribution from matching mock events. Use **Usage & Costs** for tenant-scoped reports and **Evaluation Lab** for exact run inspection and human reviews. Sign-in remains a local fixture binding selected at process startup.

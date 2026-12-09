@@ -1,7 +1,7 @@
 language = "javascript"
 entrypoint = "index.html"
 modules = ["nodejs-24"]
-run = "npm run start:replit:dev"
+run = "npm run build && ACUITY_PUBLIC_ORIGIN=https://$REPLIT_DEV_DOMAIN npm run start:demo"
 
 [env]
 NODE_ENV = "production"
