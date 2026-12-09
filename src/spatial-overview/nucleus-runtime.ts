@@ -60,7 +60,8 @@ const layout = (concept: OverviewConcept, width: number, height: number) => {
   return { center, scale: sizeFraction * visibleHeight / 2, fov };
 };
 
-export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement, concept: OverviewConcept, events: OverviewEvents): SpatialNucleusHandle {
+export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement, concept: OverviewConcept, events: OverviewEvents,
+  authorizedDomains: readonly DomainVisualizationRecord[] = fullDomainFixture): SpatialNucleusHandle {
   const unavailableStats: OverviewStats = { renderer: 'Three.js WebGLRenderer', webgl: 'unavailable', dpr: 1, drawingBuffer: [0, 0], postTarget: [0, 0], bloomTarget: [0, 0], particles: 0, selectedDomainId: null, renderCalls: 0, geometries: 0, textures: 0, averageFrameIntervalMs: 0, averageCpuSubmitMs: 0, lastGpuRenderMs: null };
   const empty: SpatialNucleusHandle = { selectDomain() {}, returnToOverview() {}, dispose() {}, get stats() { return unavailableStats; } };
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -140,7 +141,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
     : concept === 'observatory' ? { left: 460, right: 400, bottom: 144 }
       : { left: 420, right: 340, bottom: 156 });
   annotations.setComposition(concept === 'photonic' ? 'constellation' : concept === 'observatory' ? 'observatory' : 'surface');
-  annotations.setData(fullDomainFixture, null);
+  annotations.setData(authorizedDomains, null);
 
   let disposed = false;
   let contextLost = false;
@@ -170,7 +171,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   };
   let stats: OverviewStats = { ...unavailableStats, webgl: gl.getParameter(gl.VERSION), dpr: renderer.getPixelRatio() };
 
-  const currentDomain = (id: string) => fullDomainFixture.find(item => item.id === id);
+  const currentDomain = (id: string) => authorizedDomains.find(item => item.id === id);
   function selectDomain(id: string) {
     const record = currentDomain(id);
     if (!record) return;
@@ -242,7 +243,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
       const index = spatial.nearestRegion(ndc);
       if (index !== null) {
-        const record = fullDomainFixture.find(domain => domainAnchorIndex(domain) === index);
+        const record = authorizedDomains.find(domain => domainAnchorIndex(domain) === index);
         if (record) selectDomain(record.id);
       }
     }

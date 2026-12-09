@@ -1,6 +1,6 @@
 # Acuity Spatial Intelligence overview studies
 
-This isolated preview is a local customer-facing composition study. It mounts the existing institutional visualization helpers in a new React entry point and keeps the established native Three.js particle engine. The overview canvas runs in a dedicated Vite process on `127.0.0.1:4182`; the graphics lab remains on `127.0.0.1:4181`.
+The composition study is available both as a local independent preview and as the application's overview. The production route lazy-loads this composition after `/api/bootstrap` and only passes the domain names, assistants, skills and activity returned for the current server-derived identity. Other application sections remain in the existing React/Vite/Express application. The independent preview remains on `127.0.0.1:4182`; the graphics lab remains on `127.0.0.1:4181`.
 
 ## Open the concepts
 
@@ -8,7 +8,7 @@ This isolated preview is a local customer-facing composition study. It mounts th
 - `/spatial-observatory.html` — Spatial Observatory
 - `/intelligence-studio.html` — Intelligence Studio
 
-Run with `npm run spatial:overview`. The controls, rendering diagnostics, and concept links are absent from the customer-facing pages. Each includes a synthetic demo indicator; the composer explicitly states that it sends no task and runs no inference.
+Run with `npm run spatial:overview`. The controls and rendering diagnostics are absent from the customer-facing pages. In the standalone preview, concept links return to the local app on port 4190 and the composer explicitly states that it sends no task and runs no inference. In the integrated app, navigation stays within the existing application, the workspace shortcut opens its real task page, and the visible domain and capability details are filtered from the server bootstrap response.
 
 ## Rendering and lifecycle
 
@@ -25,6 +25,6 @@ The exposed `window.__acuitySpatialOverview` handle is a development verificatio
 - Typography: system UI stack (`-apple-system`, `BlinkMacSystemFont`, `Segoe UI`, sans-serif); numeric facts use tabular figures. Monospaced text is reserved for the graphics lab.
 - Motion: slow ambient movement and direct pointer-driven orbit; reduced motion freezes shader time and removes CSS transitions.
 
-## Fixture and integration boundary
+## Data and authorization boundary
 
-The overview imports the existing domain contract and fixture helpers, but this preview does not connect to an authorization-aware backend. Counts and domain records are synthetic fixture values and are labeled as such. No assistant, skill or execution activity is invented. The existing application destinations are opened as links on port 4190. Wiring an authenticated live data source is outside this isolated visual preview.
+The standalone preview uses synthetic framework fixtures and is labeled as a synthetic demonstration. The integrated app does not use fixture capability records for assistant or skill details: it receives the already filtered `/api/bootstrap` result, then maps only those records into the scene. The renderer accepts the authorized domain list so hidden domains are not exposed through canvas controls. Workspace navigation returns to the existing task workflow; no AI provider call was added.

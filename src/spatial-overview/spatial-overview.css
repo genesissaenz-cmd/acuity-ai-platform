@@ -1,4 +1,4 @@
-:root {
+.spatial-os, #acuity-spatial-overview {
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
@@ -15,13 +15,16 @@
   --blue: #79bfe5;
   --panel-shadow: 0 18px 52px rgba(0, 0, 0, .28);
 }
-* { box-sizing: border-box; }
-html, body, #acuity-spatial-overview { width: 100%; min-width: 320px; height: 100%; margin: 0; }
-body { overflow: hidden; background: var(--ink); color: var(--text); }
-button, a, textarea, select { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
-button { color: inherit; }
-.spatial-os { position: relative; width: 100%; height: 100svh; min-height: 620px; overflow: hidden; isolation: isolate; background: #06090d; }
+html.spatial-preview, html.spatial-preview body, html.spatial-preview #acuity-spatial-overview { width: 100%; min-width: 320px; height: 100%; margin: 0; }
+html.spatial-preview body { overflow: hidden; background: var(--ink); color: var(--text); }
+.spatial-os *, #acuity-spatial-overview * { box-sizing: border-box; }
+.spatial-os button, .spatial-os a, .spatial-os textarea, .spatial-os select { font: inherit; }
+.spatial-os button, .spatial-os a { -webkit-tap-highlight-color: transparent; }
+.spatial-os button { color: inherit; }
+.spatial-os { color-scheme: dark; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-synthesis: none; text-rendering: optimizeLegibility;
+  position: relative; width: 100%; max-width: none; height: 100svh; min-height: 620px; margin: 0; padding: 0; overflow: hidden; isolation: isolate; background: #06090d; }
+.spatial-skip-link { position: absolute; z-index: 30; top: 8px; left: 8px; padding: 9px 12px; transform: translateY(-160%); border: 1px solid var(--line-strong); border-radius: 7px; background: #111820; color: var(--text); }
+.spatial-skip-link:focus { transform: translateY(0); }
 .spatial-stage { position: absolute; inset: 0; overflow: hidden; }
 .nucleus-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 .domain-leaders, .domain-annotations { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -29,7 +32,7 @@ button { color: inherit; }
 .domain-annotations { z-index: 2; }
 .domain-annotation { position: absolute; top: 0; left: 0; display: flex; min-width: 142px; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; background: rgba(8, 12, 17, .74); color: var(--text); text-align: left; pointer-events: auto; cursor: pointer; transition: background .18s ease, border-color .18s ease; }
 .domain-annotation:hover, .domain-annotation:focus-visible, .domain-annotation.is-selected { border-color: rgba(156, 208, 236, .26); background: rgba(18, 29, 38, .94); }
-.domain-annotation:focus-visible, .directory-entry:focus-visible, button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.domain-annotation:focus-visible, .directory-entry:focus-visible, .spatial-os button:focus-visible, .spatial-os a:focus-visible, .spatial-os select:focus-visible, .spatial-os textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .annotation-marker { width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid rgba(197, 232, 250, .8); border-radius: 50%; background: #94c9e8; box-shadow: 0 0 12px rgba(121, 191, 229, .55); }
 .annotation-copy { display: grid; gap: 2px; }
 .annotation-name { font-size: 12px; font-weight: 560; letter-spacing: -.01em; }
@@ -107,6 +110,9 @@ button { color: inherit; }
 .composer-submit:disabled { color: #73818b; cursor: default; }
 .composer-message { position: absolute; bottom: 6px; left: 49px; color: #84939d; font-size: 9px; }
 .task-composer.has-message { border-color: rgba(142, 196, 224, .28); }
+.embedded-workspace { grid-template-columns: auto minmax(0,1fr) auto; padding-bottom: 24px; }
+.embedded-workspace > p { margin: 0; color: #aebac2; font-size: 12px; }
+.embedded-workspace .composer-submit { text-decoration: none; }
 .spatial-disclaimer { position: absolute; z-index: 8; right: 25px; bottom: 28px; display: inline-flex; align-items: center; gap: 7px; color: #83919a; font-size: 10px; }
 .disclaimer-dot { width: 5px; height: 5px; flex: 0 0 5px; }
 .overview-footer { position: absolute; z-index: 3; right: 26px; bottom: 64px; left: 30px; display: flex; justify-content: space-between; color: #6f7d87; font-size: 10px; }

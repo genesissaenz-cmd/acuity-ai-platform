@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X, Building2, Users, Bot, Search, ChevronDown, Command } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
@@ -16,6 +16,8 @@ import { CommandPalette, type CommandItem } from './command-palette.tsx';
 import { IntelligenceNetwork } from './intelligence-network.tsx';
 import { ClerkAccountControls, ClerkHostedRoot } from './clerk-hosted.tsx';
 import './style.css';
+
+const SpatialOverview = lazy(() => import('./spatial-overview/main.js').then(module => ({ default: module.SpatialOverview })));
 
 const clerkHostedAuth=import.meta.env.VITE_ACUITY_CLERK_AUTH==='true';
 
@@ -338,6 +340,11 @@ function App() {
     ...(data?.assistants??[]).map(assistant=>({id:'assistant:'+assistant.id,label:assistant.name,description:`${assistant.domain} assistant · v${assistant.version}`,group:'Assistants',keywords:[assistant.domain],run:()=>useDashboardAssistant(assistant)})),
     ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skills',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)}))
   ];
+  if (page==='overview' && data && canOpen) return <Suspense fallback={<div className="overview-loading" role="status">Preparing the spatial overview…</div>}>
+    <SpatialOverview embedded domains={data.domains} organization={data.organization} runCount={data.runs.length}
+      assistants={(data.assistants ?? []).map(({id,name,domain})=>({id,name,domain}))}
+      skills={data.skills.map(({name,metadata})=>({name,label:metadata.title,domain:metadata.domain}))}/>
+  </Suspense>;
   return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <aside className={'sidebar ' + (menu ? 'open' : '')} aria-label="Sidebar">
