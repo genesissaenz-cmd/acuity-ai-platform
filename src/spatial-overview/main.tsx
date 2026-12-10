@@ -57,6 +57,8 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   const selectedDomain = useMemo(() => domainRecords.find(domain => domain.id === selectedId) ?? null, [domainRecords, selectedId]);
   const copy = concepts[concept] ?? concepts.photonic;
   const material = new URLSearchParams(location.search).get('material');
+  const treatment = new URLSearchParams(location.search).get('treatment') === 'graphite' ? 'graphite' : 'photonic';
+  const geometry = new URLSearchParams(location.search).get('geometry') ?? 'photonic';
   const headerStudy = new URLSearchParams(location.search).get('nav');
   const header = headerStudy === 'integrated' || headerStudy === 'workspace' ? headerStudy : 'floating';
   const primary = ['#workspace', '#assistants', '#domains', '#knowledge'];
@@ -64,6 +66,11 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   const workspaceHref = embedded ? '#workspace' : 'http://127.0.0.1:4190/#workspace';
   const overviewHref = embedded ? '#overview' : 'http://127.0.0.1:4190/#overview';
   const settingsHref = embedded ? '#providers' : 'http://127.0.0.1:4190/#providers';
+  const studyHref = (key: string, value: string) => {
+    const params = new URLSearchParams(location.search);
+    params.set(key, value);
+    return `${location.pathname}?${params.toString()}`;
+  };
 
   useEffect(() => {
     if (!stageRef.current || !canvasRef.current) return;
@@ -85,10 +92,16 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   function submitSyntheticTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!task.trim()) return;
-    setMessage('Preview only. No task was sent and no AI inference was run.');
+    if (embedded) {
+      sessionStorage.setItem('acuity.workspace.draft', task.trim());
+      if (selectedDomain) sessionStorage.setItem('acuity.workspace.domain', selectedDomain.label);
+      location.hash = '#workspace';
+      return;
+    }
+    setMessage('Draft ready. Continue in AI Workspace to review it.');
   }
 
-  return <main id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept}`} data-concept={concept} data-material={material === 'obsidian' || material === 'previous' ? material : 'glass'}>
+  return <main id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept} treatment-${treatment}`} data-concept={concept} data-treatment={treatment} data-material={material === 'obsidian' || material === 'previous' ? material : 'glass'}>
     <a className="spatial-skip-link" href="#overview-content">Skip to content</a>
     <section className="spatial-stage" ref={stageRef} aria-label="Interactive institutional intelligence visualization">
       <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
@@ -113,6 +126,10 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <span className="brand-mark"><img src="/acuity-gears.svg" alt="" /></span>
         <span>Acuity <b>AI</b></span>
       </a>
+      {!embedded && <nav className="treatment-switch" aria-label="Interface treatment">
+        <a href="?treatment=photonic" aria-current={treatment === 'photonic' ? 'page' : undefined}>Photonic</a>
+        <a href="?treatment=graphite" aria-current={treatment === 'graphite' ? 'page' : undefined}>Graphite</a>
+      </nav>}
       <nav className={`product-navigation${mobileNavOpen ? ' is-open' : ''}`} aria-label="Product navigation">
         <a className="current" href={overviewHref} aria-current="page"><Layers3 size={15}/><span>Overview</span></a>
         {links.filter(item => primary.includes(item.href)).map(({ label, href, icon: Icon }) => <a href={embedded ? href : `http://127.0.0.1:4190/${href}`} target={embedded ? undefined : '_blank'} rel={embedded ? undefined : 'noreferrer'} key={label} aria-label={label}>
@@ -142,6 +159,12 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <p>{copy.description}</p>
       </div>
       {concept === 'photonic' && <div className="orientation-state"><i aria-hidden="true"/> {domainRecords.length} authorized domains</div>}
+      {!embedded && <nav className="geometry-switch" aria-label="Nucleus geometry study">
+        <span>Geometry</span>
+        <a href={studyHref('geometry', 'photonic')} aria-current={geometry === 'photonic' ? 'page' : undefined}>Pure photonic</a>
+        <a href={studyHref('geometry', 'organic')} aria-current={geometry === 'organic' ? 'page' : undefined}>Controlled organic</a>
+        <a href={studyHref('geometry', 'legacy')} aria-current={geometry === 'legacy' ? 'page' : undefined}>Previous form</a>
+      </nav>}
     </aside>
 
     {concept === 'observatory' && <div className="observatory-marker" aria-hidden="true"><span>Shared intelligence</span><i/></div>}
@@ -154,38 +177,35 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           <button type="button" onClick={returnToOverview} aria-label="Close domain details"><X size={15}/></button>
         </div>
         <div className="inspector-title-row"><span className="section-overline">Domain</span><h2>{selectedDomain.label}</h2></div>
-        <p className="domain-description">{selectedDomain.description ?? 'No domain purpose description is supplied in this framework reference.'}</p>
+        {selectedDomain.description && <p className="domain-description">{selectedDomain.description}</p>}
         <div className="domain-facts">
           <div><span>Defined functions</span><strong>{selectedDomain.definedFunctionCount}</strong></div>
           <div><span>Allocated positions</span><strong>{selectedDomain.allocatedPositions ?? '—'}</strong></div>
         </div>
-        <div className="inspector-section">
-          <span>Available assistants</span>
-          <p>{selectedDomain.availableAssistants?.length ? selectedDomain.availableAssistants.map(item => item.label).join(', ') : 'No assistant configuration supplied.'}</p>
-        </div>
-        <div className="inspector-section">
-          <span>Approved skills</span>
-          <p>{selectedDomain.approvedSkills?.length ? selectedDomain.approvedSkills.map(item => item.label).join(', ') : 'No approved skills supplied.'}</p>
-        </div>
+        {(selectedDomain.availableAssistants?.length || selectedDomain.approvedSkills?.length) ? <details className="inspector-capabilities">
+          <summary>Configured capabilities <ChevronDown size={13}/></summary>
+          {selectedDomain.availableAssistants?.length ? <div className="inspector-section"><span>Assistants</span><p>{selectedDomain.availableAssistants.map(item => item.label).join(', ')}</p></div> : null}
+          {selectedDomain.approvedSkills?.length ? <div className="inspector-section"><span>Approved skills</span><p>{selectedDomain.approvedSkills.map(item => item.label).join(', ')}</p></div> : null}
+        </details> : null}
         <div className="inspector-footer"><Activity size={14}/><span>{selectedDomain.execution ? `${selectedDomain.execution.recordedCount} recorded executions` : 'No execution information supplied'}</span></div>
         <a className="inspector-action" href={workspaceHref}>Open AI Workspace <ArrowUpRight size={14}/></a>
       </> : <>
-        <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Framework reference</span></div>
-        <span className="section-overline">{concept === 'studio' ? 'Institutional scope' : 'Institutional framework'}</span>
-        <h2>{concept === 'studio' ? 'Built around seven domains.' : 'Framework scope'}</h2>
-        <p className="domain-description">Responsibilities across your available domains.</p>
+        <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Institutional framework</span></div>
+        <span className="section-overline">Authorized scope</span>
+        <h2>Framework at a glance</h2>
+        <p className="domain-description">Defined work and allocated positions across accessible domains.</p>
         <div className="framework-facts">
           <div><strong>{domainRecords.reduce((sum, domain) => sum + domain.definedFunctionCount, 0)}</strong><span>defined functions</span></div>
           <div><strong>{domainRecords.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0)}</strong><span>allocated positions</span></div>
         </div>
-        <p className="fact-footnote">Framework totals. They describe defined work and allocated workforce positions, not active assistants.</p>
+        <p className="fact-footnote">Functions and positions describe institutional design, not active assistants.</p>
         <button className="explore-prompt" type="button" onClick={() => document.querySelector<HTMLButtonElement>('.directory-entry')?.focus()}>
           Explore a domain <ChevronDown size={14}/>
         </button>
       </>}
     </aside>
 
-    {!embedded ? <form className={`task-composer${message ? ' has-message' : ''}`} onSubmit={submitSyntheticTask} aria-label="Synthetic task composer">
+    <form className={`task-composer${embedded ? ' embedded-workspace' : ''}${message ? ' has-message' : ''}`} onSubmit={submitSyntheticTask} aria-label="Institutional task composer">
       <div className="composer-context">
         <span className="composer-symbol"><Command size={16}/></span>
         <label className="sr-only" htmlFor="task-context">Task context</label>
@@ -193,21 +213,16 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           const id = event.target.value || null;
           if (id) { setSelectedId(id); rendererRef.current?.selectDomain(id); } else returnToOverview();
         }}>
-          <option value="">Institution-wide context</option>
+          <option value="">Institution-wide</option>
           {domainRecords.map(domain => <option key={domain.id} value={domain.id}>{domain.label}</option>)}
         </select>
       </div>
       <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
-      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} placeholder="Describe a task for your institution…" />
+      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
       <span className="composer-separator" aria-hidden="true"/>
-      <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Preview synthetic task"><span>Preview task</span><ArrowUpRight size={16}/></button>
-      <span className="composer-message" aria-live="polite">{message || 'Synthetic preview · no task is sent'}</span>
-    </form> : <section className="task-composer embedded-workspace" aria-label="AI workspace shortcut">
-      <div className="composer-context"><span className="composer-symbol"><Command size={16}/></span><span>AI Workspace</span></div>
-      <p>{selectedDomain ? `Exploring ${selectedDomain.label}` : 'Start a task or continue a conversation.'}</p>
-      <a className="composer-submit" href={workspaceHref}><span>Open workspace</span><ArrowUpRight size={16}/></a>
-      <span className="composer-message">{runCount} recent executions · {runCount ? 'recorded activity' : 'ready for a first task'}</span>
-    </section>}
+      <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Continue to AI Workspace"><span>Continue</span><ArrowUpRight size={16}/></button>
+      <span className="composer-message" aria-live="polite">{embedded ? `${runCount} recent executions · review before running` : message || 'Draft only · review before continuing'}</span>
+    </form>
 
     <div className="spatial-disclaimer" role="status"><span className="disclaimer-dot" aria-hidden="true"/>{webglAvailable ? 'Synthetic demonstration · no live inference' : '3D rendering is unavailable · domain navigation remains available'}</div>
     {(!webglAvailable || renderMessage) && <div className="render-fallback" role="status"><strong>{webglAvailable ? 'Spatial view paused' : '3D rendering is unavailable'}</strong><span>{renderMessage || 'You can still explore domains and use the local demonstration controls.'}</span></div>}

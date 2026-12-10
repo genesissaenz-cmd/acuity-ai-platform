@@ -65,6 +65,17 @@ test('spatial overview respects reduced motion and the workspace command search 
   await expect(page.getByLabel('Skill selection')).toHaveValue('territory-intelligence@1.0.0');
 });
 
+test('overview task composer hands off its draft and domain without starting an execution',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await page.locator('#task-context').selectOption({label:'Marketing'});
+  await page.getByLabel('Describe an institutional task').fill('Review regional enrollment outreach.');
+  await page.getByRole('button',{name:'Continue to AI Workspace'}).click();
+  await expect(page).toHaveURL(/#workspace$/);
+  await expect(page.locator('#task')).toHaveValue('Domain context: Marketing\n\nReview regional enrollment outreach.');
+  await expect(page.getByRole('button',{name:/Run task/})).toBeVisible();
+});
+
 test('personal dashboard shows only returned authorized domains and capabilities',async({page})=>{
   const response=await page.request.get('/api/bootstrap');
   const original=await response.json();

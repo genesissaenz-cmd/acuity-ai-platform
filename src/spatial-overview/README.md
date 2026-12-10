@@ -16,6 +16,12 @@ Run with `npm run spatial:overview`. The controls and rendering diagnostics are 
 
 The exposed `window.__acuitySpatialOverview` handle is a development verification hook; it is not referenced by the interface. It reports renderer/drawing-buffer/post-target sizes, particle count, frame intervals, CPU submission time, sampled GPU time where `EXT_disjoint_timer_query_webgl2` is available, and renderer resource indicators.
 
+## Project 03 precision review
+
+The standalone review supports `?geometry=photonic`, `?geometry=organic`, and `?geometry=legacy` to compare the pure photonic envelope, restrained organic envelope, and prior displacement amplitude. `?treatment=photonic` and `?treatment=graphite` compare the two interface material directions. These are standalone-preview controls; the embedded production overview does not expose them. The task composer keeps a local draft in standalone preview and never submits it. In the embedded overview, Continue writes the draft and selected authorized domain label to session storage before routing to the existing workspace, which places them in the existing task field. It does not start an execution.
+
+The browser inspected for this pass reported a 1470 × 716 CSS viewport and DPR 2. The preview canvas backing store was 2205 × 1074 (the runtime's 1.5 pixel-ratio cap). The browser console had no page errors. The runtime statistics hook was not readable from this browser session, so this pass does not report frame percentiles, CPU submission, draw calls, or GPU time. Geometry and material reviews were visual; a complete timed soak and multi-phase recording remain outstanding.
+
 ## Provisional design tokens
 
 - Background: `#06090d`; raised surfaces: `#0d1218` with translucent cool-black layers.

@@ -156,7 +156,15 @@ function App() {
   useEffect(() => {
     void load();
     function navigate() {
-      setPage(getPage());
+      const nextPage = getPage();
+      setPage(nextPage);
+      if (nextPage === 'workspace') {
+        const draft = sessionStorage.getItem('acuity.workspace.draft');
+        const domain = sessionStorage.getItem('acuity.workspace.domain');
+        if (draft) setTask(domain ? `Domain context: ${domain}\n\n${draft}` : draft);
+        sessionStorage.removeItem('acuity.workspace.draft');
+        sessionStorage.removeItem('acuity.workspace.domain');
+      }
       setMenu(false);
       window.scrollTo(0, 0);
       document.getElementById('main')?.focus({ preventScroll:true });
