@@ -233,7 +233,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
       </div>
 
-      <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Review task: Continue to AI Workspace"><span>Review task</span><ArrowUpRight size={16}/></button>
+      <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Review task: Continue to AI Workspace" title="Review in AI Workspace"><ArrowUpRight size={16} aria-hidden="true"/></button>
       <span className="composer-message" aria-live="polite">{message}</span>
     </form>
 
