@@ -7,6 +7,7 @@ import './spatial-overview.css';
 import './optical-finishing.css';
 import './instrument-layout.css';
 import './blue-glass.css';
+import './environment.css';
 
 type Concept = 'photonic' | 'observatory' | 'studio';
 const concept = (document.documentElement.dataset.concept ?? 'photonic') as Concept;
@@ -156,7 +157,6 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
 
     <section className="spatial-stage" ref={stageRef} aria-label="Interactive institutional intelligence visualization">
       <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
-      <div className="ambient-ribbons" aria-hidden="true"><i/><i/></div>
       <svg className="domain-leaders" data-leaders aria-hidden="true" />
       <div className="domain-annotations" data-annotations aria-label="Spatial institutional domains" />
       <nav className="domain-directory" aria-label="Institutional domains">

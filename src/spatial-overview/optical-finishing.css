@@ -13,13 +13,6 @@
   --control-radius: 7px;
   --blue: var(--focus-ice);
 }
-.concept-photonic .spatial-stage::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 39% 35%, #41678b24, transparent 63%);
-}
 .spatial-os.concept-photonic[data-treatment] .header-floating .product-navigation {
   background: var(--graphite-finish);
   border-color: var(--optical-rim);
