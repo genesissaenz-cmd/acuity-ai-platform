@@ -128,11 +128,11 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       const uniforms = system.points.material.uniforms;
       uniforms.uFocalIntensity.value = 1.02;
       uniforms.uRimIntensity.value = 0.76;
-      uniforms.uInternalBoost.value = 0.88;
+      uniforms.uInternalBoost.value = concept === 'photonic' && refined ? 1.02 : 0.88;
       uniforms.uDepthFade.value = 0.32;
       uniforms.uDepthContrast.value = 0.7;
       uniforms.uParticleContrast.value = 1.16;
-      uniforms.uShadowDetail.value = 0.28;
+      uniforms.uShadowDetail.value = concept === 'photonic' && refined ? 0.34 : 0.28;
       uniforms.uDirectOutput.value = 0;
     }
   };

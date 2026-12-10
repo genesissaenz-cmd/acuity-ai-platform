@@ -68,3 +68,14 @@ for the previous particles under the same interface. Last GPU query readings
 were 12.77 ms and 10.47 ms respectively. These single readings do not establish
 a performance trend. This comparison isolates the particle preset within the
 revised interface and does not quantify the cost of the CSS or shorter layouts.
+
+## High fidelity overview review
+
+The integrated visual baseline is tagged `spatial-high-fidelity-baseline`. Add
+`?study=1` to the standalone preview to display the existing treatment and
+geometry controls. The composer accepts ordinary multiline typing. Review task
+or Control/Command + Enter transfers the draft to the integrated AI Workspace.
+
+The Photonic glass uses `--glass-reflection` for directional reflection
+and the shared `--glass-depth` for rim and shadow. The particle calibration
+adjusts the existing interior light and shadow detail uniforms.

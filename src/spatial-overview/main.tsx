@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type FormEvent } from 'react';
-import { Activity, ArrowUpRight, Bot, BookOpen, Building2, ChevronDown, Command, Compass, Layers3, Menu, MessageSquare, Network, Settings2, Sparkles, X } from 'lucide-react';
+import { Activity, Info, ArrowUpRight, Bot, BookOpen, Building2, ChevronDown, Command, Compass, Layers3, Menu, MessageSquare, Network, Settings2, Sparkles, X } from 'lucide-react';
 import { fullDomainFixture } from '../graphics-lab/domain-fixtures.js';
 import type { DomainVisualizationRecord } from '../graphics-lab/domain-contract.js';
 import { mountSpatialNucleus, type SpatialNucleusHandle } from './nucleus-runtime.js';
@@ -59,6 +59,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   }, [assistants, domains, embedded, skills]);
   const selectedDomain = useMemo(() => domainRecords.find(domain => domain.id === selectedId) ?? null, [domainRecords, selectedId]);
   const copy = concepts[concept] ?? concepts.photonic;
+  const showStudies = !embedded && new URLSearchParams(location.search).get('study') === '1';
   const material = new URLSearchParams(location.search).get('material');
   const treatment = new URLSearchParams(location.search).get('treatment') === 'graphite' ? 'graphite' : 'photonic';
   const geometry = new URLSearchParams(location.search).get('geometry') ?? 'organic';
@@ -96,8 +97,9 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     event.preventDefault();
     if (!task.trim()) return;
     if (embedded) {
-      sessionStorage.setItem('acuity.workspace.draft', task.trim());
+      sessionStorage.setItem('acuity.workspace.draft', task);
       if (selectedDomain) sessionStorage.setItem('acuity.workspace.domain', selectedDomain.label);
+      else sessionStorage.removeItem('acuity.workspace.domain');
       location.hash = '#workspace';
       return;
     }
@@ -111,9 +113,9 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <span className="brand-mark"><img src="/acuity-gears.svg" alt="" /></span>
         <span>Acuity <b>AI</b><small className="brand-subtitle">Spatial Intelligence OS</small></span>
       </a>
-      {!embedded && <nav className="treatment-switch" aria-label="Interface treatment">
-        <a href="?treatment=photonic" aria-current={treatment === 'photonic' ? 'page' : undefined}>Photonic</a>
-        <a href="?treatment=graphite" aria-current={treatment === 'graphite' ? 'page' : undefined}>Graphite</a>
+      {showStudies && <nav className="treatment-switch" aria-label="Interface treatment">
+        <a href={studyHref('treatment', 'photonic')} aria-current={treatment === 'photonic' ? 'page' : undefined}>Photonic</a>
+        <a href={studyHref('treatment', 'graphite')} aria-current={treatment === 'graphite' ? 'page' : undefined}>Graphite</a>
       </nav>}
       <nav className={`product-navigation${mobileNavOpen ? ' is-open' : ''}`} aria-label="Product navigation">
         <a className="current" href={overviewHref} aria-current="page"><Layers3 size={15}/><span>Overview</span></a>
@@ -144,7 +146,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <p>{copy.description}</p>
       </div>
       {concept === 'photonic' && <div className="orientation-state"><i aria-hidden="true"/> {domainRecords.length} authorized domains</div>}
-      {!embedded && <nav className="geometry-switch" aria-label="Nucleus geometry study">
+      {showStudies && <nav className="geometry-switch" aria-label="Nucleus geometry study">
         <span>Geometry</span>
         <a href={studyHref('geometry', 'photonic')} aria-current={geometry === 'photonic' ? 'page' : undefined}>Pure photonic</a>
         <a href={studyHref('geometry', 'organic')} aria-current={geometry === 'organic' ? 'page' : undefined}>Controlled organic</a>
@@ -195,7 +197,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         {selectedDomain.execution && <div className="inspector-footer"><Activity size={14}/><span>{selectedDomain.execution.recordedCount} recorded executions</span></div>}
 
       </> : <>
-        <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Institutional framework</span></div>
+        <div className="inspector-topline"><Layers3 size={17} aria-hidden="true"/><span>Framework summary</span></div>
 
         <h2>Framework at a glance</h2>
         <p className="domain-description">{domainRecords.length} authorized domains</p>
@@ -203,7 +205,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           <div><strong>{domainRecords.reduce((sum, domain) => sum + domain.definedFunctionCount, 0)}</strong><span>defined functions</span></div>
           <div><strong>{domainRecords.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0)}</strong><span>allocated positions</span></div>
         </div>
-        <p className="fact-footnote">Functions and positions describe institutional design, not active assistants.</p>
+        <p className="fact-footnote"><Info size={16} aria-hidden="true"/> <span>Allocated positions are defined workforce roles, not active assistants.</span></p>
       </>}
       </div>
       <div className="inspector-controls">
@@ -227,7 +229,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         </select>
       </div>
       <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
-      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
+      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
 
       <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Review task: Continue to AI Workspace"><span>Review task</span><ArrowUpRight size={16}/></button>
       <span className="composer-message" aria-live="polite">{message}</span>
