@@ -138,7 +138,10 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), baseline ? 0.085 : 0.065, 0.18, 0.94);
   const outputPass = new OutputPass();
   const antialiasPass = new SMAAPass();
-  composer.addPass(renderPass); composer.addPass(bloomPass); composer.addPass(outputPass); composer.addPass(antialiasPass);
+  composer.addPass(renderPass);
+  if (study.get('bloom') !== 'off') composer.addPass(bloomPass);
+  composer.addPass(outputPass);
+  composer.addPass(antialiasPass);
 
   let selectedDomainId: string | null = null;
   const annotations = new DomainAnnotations(root, camera, host, id => selectDomain(id));
