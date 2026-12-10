@@ -1,0 +1,15 @@
+export const platinumRefined = {
+  name: 'Acuity Platinum — Refined',
+  surfaceCount: 18800,
+  internalCount: 6200,
+  environmentCount: 0,
+  size: 1.06,
+  sizeVariation: 0.9,
+  brightness: 1.44,
+  displacementAmplitude: 0.039,
+  ambientMultiplier: 1.6,
+  surfaceMotion: 0.114,
+  internalMotion: 0.106,
+  internalPalette: { base: '#91aac4', highlight: '#eaf3ff' },
+  bloom: 0.052,
+} as const;
