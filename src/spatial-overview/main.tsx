@@ -4,6 +4,7 @@ import { fullDomainFixture } from '../graphics-lab/domain-fixtures.js';
 import type { DomainVisualizationRecord } from '../graphics-lab/domain-contract.js';
 import { mountSpatialNucleus, type SpatialNucleusHandle } from './nucleus-runtime.js';
 import './spatial-overview.css';
+import './optical-finishing.css';
 
 type Concept = 'photonic' | 'observatory' | 'studio';
 const concept = (document.documentElement.dataset.concept ?? 'photonic') as Concept;
@@ -34,7 +35,7 @@ export type SpatialOverviewProps = {
   account?: ReactNode;
 };
 
-export function SpatialOverview({ embedded = false, domains, assistants = [], skills = [], organization, runCount = 0, destinations, onSearch, account }: SpatialOverviewProps) {
+export function SpatialOverview({ embedded = false, domains, assistants = [], skills = [], organization, destinations, onSearch, account }: SpatialOverviewProps) {
   const stageRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<SpatialNucleusHandle | null>(null);
@@ -103,24 +104,6 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
 
   return <main id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept} treatment-${treatment}`} data-concept={concept} data-treatment={treatment} data-material={material === 'obsidian' || material === 'previous' ? material : 'glass'}>
     <a className="spatial-skip-link" href="#overview-content">Skip to content</a>
-    <section className="spatial-stage" ref={stageRef} aria-label="Interactive institutional intelligence visualization">
-      <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
-      <svg className="domain-leaders" data-leaders aria-hidden="true" />
-      <div className="domain-annotations" data-annotations aria-label="Spatial institutional domains" />
-      <nav className="domain-directory" aria-label="Institutional domains">
-        <div className="directory-heading">
-          <span>Institutional domains</span>
-          <button type="button" onClick={returnToOverview} aria-label="Return to the overview" title="Return to overview">{selectedDomain ? <X size={15} /> : <Compass size={15} />}</button>
-        </div>
-        <div className="directory-list" data-domain-directory />
-        {!webglAvailable && <div className="directory-list">{domainRecords.map(domain =>
-          <button type="button" className="directory-entry" key={domain.id} aria-pressed={selectedId === domain.id}
-            onClick={() => setSelectedId(domain.id)}><span className="directory-label">{domain.label}</span>
-            <span className="directory-count">{domain.definedFunctionCount} functions</span></button>)}</div>}
-        <p className="directory-caption">{domainRecords.length} authorized domains · framework reference</p>
-      </nav>
-    </section>
-
     <header className={`overview-header header-${header}`}>
       <a className="acuity-brand" href={overviewHref} aria-label="Acuity AI overview">
         <span className="brand-mark"><img src="/acuity-gears.svg" alt="" /></span>
@@ -167,6 +150,24 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       </nav>}
     </aside>
 
+    <section className="spatial-stage" ref={stageRef} aria-label="Interactive institutional intelligence visualization">
+      <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
+      <svg className="domain-leaders" data-leaders aria-hidden="true" />
+      <div className="domain-annotations" data-annotations aria-label="Spatial institutional domains" />
+      <nav className="domain-directory" aria-label="Institutional domains">
+        <div className="directory-heading">
+          <span>Institutional domains</span>
+          <button type="button" onClick={returnToOverview} aria-label="Return to the overview" title="Return to overview">{selectedDomain ? <X size={15} /> : <Compass size={15} />}</button>
+        </div>
+        <div className="directory-list" data-domain-directory />
+        {!webglAvailable && <div className="directory-list">{domainRecords.map(domain =>
+          <button type="button" className="directory-entry" key={domain.id} aria-pressed={selectedId === domain.id}
+            onClick={() => setSelectedId(domain.id)}><span className="directory-label">{domain.label}</span>
+            <span className="directory-count">{domain.definedFunctionCount} functions</span></button>)}</div>}
+        <p className="directory-caption">{domainRecords.length} authorized domains</p>
+      </nav>
+    </section>
+
     {concept === 'observatory' && <div className="observatory-marker" aria-hidden="true"><span>Shared intelligence</span><i/></div>}
     {concept === 'studio' && <div className="studio-caption" aria-hidden="true"><span>Institutional framework</span><b>Connected by shared intelligence</b></div>}
 
@@ -176,7 +177,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           <span>{selectedDomain.availability === 'configured' ? 'Configured' : selectedDomain.availability === 'unconfigured' ? 'Not configured' : 'Configuration not supplied'}</span>
           <button type="button" onClick={returnToOverview} aria-label="Close domain details"><X size={15}/></button>
         </div>
-        <div className="inspector-title-row"><span className="section-overline">Domain</span><h2>{selectedDomain.label}</h2></div>
+        <div className="inspector-title-row"><h2 key={selectedDomain.id}>{selectedDomain.label}</h2></div>
         {selectedDomain.description && <p className="domain-description">{selectedDomain.description}</p>}
         <div className="domain-facts">
           <div><span>Defined functions</span><strong>{selectedDomain.definedFunctionCount}</strong></div>
@@ -187,13 +188,13 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           {selectedDomain.availableAssistants?.length ? <div className="inspector-section"><span>Assistants</span><p>{selectedDomain.availableAssistants.map(item => item.label).join(', ')}</p></div> : null}
           {selectedDomain.approvedSkills?.length ? <div className="inspector-section"><span>Approved skills</span><p>{selectedDomain.approvedSkills.map(item => item.label).join(', ')}</p></div> : null}
         </details> : null}
-        <div className="inspector-footer"><Activity size={14}/><span>{selectedDomain.execution ? `${selectedDomain.execution.recordedCount} recorded executions` : 'No execution information supplied'}</span></div>
+        {selectedDomain.execution && <div className="inspector-footer"><Activity size={14}/><span>{selectedDomain.execution.recordedCount} recorded executions</span></div>}
         <a className="inspector-action" href={workspaceHref}>Open AI Workspace <ArrowUpRight size={14}/></a>
       </> : <>
         <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Institutional framework</span></div>
-        <span className="section-overline">Authorized scope</span>
+
         <h2>Framework at a glance</h2>
-        <p className="domain-description">Defined work and allocated positions across accessible domains.</p>
+        <p className="domain-description">{domainRecords.length} authorized domains</p>
         <div className="framework-facts">
           <div><strong>{domainRecords.reduce((sum, domain) => sum + domain.definedFunctionCount, 0)}</strong><span>defined functions</span></div>
           <div><strong>{domainRecords.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0)}</strong><span>allocated positions</span></div>
@@ -219,9 +220,9 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       </div>
       <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
       <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
-      <span className="composer-separator" aria-hidden="true"/>
+
       <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Continue to AI Workspace"><span>Continue</span><ArrowUpRight size={16}/></button>
-      <span className="composer-message" aria-live="polite">{embedded ? `${runCount} recent executions · review before running` : message || 'Draft only · review before continuing'}</span>
+      <span className="composer-message" aria-live="polite">{message || 'Review in AI Workspace before running'}</span>
     </form>
 
     <div className="spatial-disclaimer" role="status"><span className="disclaimer-dot" aria-hidden="true"/>{webglAvailable ? 'Synthetic demonstration · no live inference' : '3D rendering is unavailable · domain navigation remains available'}</div>

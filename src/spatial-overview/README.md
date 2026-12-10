@@ -40,3 +40,31 @@ Verification completed with `npm run build`, 80 passing unit tests (12 PostgreSQ
 ## Data and authorization boundary
 
 The standalone preview uses synthetic framework fixtures and is labeled as a synthetic demonstration. The integrated app does not use fixture capability records for assistant or skill details: it receives the already filtered `/api/bootstrap` result, then maps only those records into the scene. The renderer accepts the authorized domain list so hidden domains are not exposed through canvas controls. Workspace navigation returns to the existing task workflow; no AI provider call was added.
+
+## Project 03 optical finishing
+
+The live comparison and rollback point is local tag
+`rollback/project03-pre-refinement-2026-12-09` at `7f6f5a6`. The standalone study
+accepts `?shell=previous` to restore the earlier surface and interior, or
+`?interior=previous` to compare the old interior with the revised surface.
+
+The previous Fibonacci lattice became visible at typical screen sizes. Seeded
+disk jitter in each point's tangent plane breaks its long alignments. Each point
+is normalized back onto the sphere. An independent volume samples varying lobe
+radii and fades brightness near the shell. Both distributions use the existing
+two GPU point buffers and keep the existing particle budget.
+
+The finishing stylesheet defines Obsidian for the directory, Optical Glass for
+the inspector and composer, Precision Graphite for navigation and controls, and
+unframed spatial text for annotations. Edge reflection, focus, selection,
+shadow and radius tokens live with these treatments. The environment uses one
+CSS illumination layer. The glass uses directional surface tones and inset
+edge reflections. No scene texture or refraction pass is required.
+
+A 360-frame Chrome 158 sample on Apple M4 at 1440 × 900 and DPR 1 used
+22,000 particles and 19 draw calls for both geometry presets. During the pointer
+sample, revised p50/p95 frame intervals were 16.7/16.8 ms versus 16.7/16.7 ms
+for the previous particles under the same interface. Last GPU query readings
+were 12.77 ms and 10.47 ms respectively. These single readings do not establish
+a performance trend. This comparison isolates the particle preset within the
+revised interface and does not quantify the cost of the CSS or shorter layouts.
