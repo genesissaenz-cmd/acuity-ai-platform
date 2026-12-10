@@ -7,7 +7,7 @@ const pages = [
   ['evaluations','Evaluation Lab'],['marketing-workflows','Marketing Workflow'],['tools','Tools & Integrations'],
   ['providers','AI Providers'],['history','Execution History'],['usage','Usage & Costs']
 ] as const;
-const ready=['Framework scope','Institutions','Institution memberships','Institutional framework','Assistant profiles',
+const ready=['Framework at a glance','Institutions','Institution memberships','Institutional framework','Assistant profiles',
   'Skill registry','Reference materials','Conversations','Evaluation scenarios','Synthetic campaigns',
   'Local tool registry','OpenAI','Execution log','Usage ledger'];
 for (const [width,height] of [[1920,1080],[1440,1000],[1280,900],[820,1024],[390,844]]) {
