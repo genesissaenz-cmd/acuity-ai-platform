@@ -2,12 +2,12 @@ import { test,expect } from '@playwright/test';
 import { join } from 'node:path';
 
 const pages = [
-  ['overview','One connected view.'],['institutions','Institutions'],['members','Users & Roles'],['domains','Domains'],
+  ['overview','Institutional intelligence'],['institutions','Institutions'],['members','Users & Roles'],['domains','Domains'],
   ['assistants','Assistants'],['skills','Skills Studio'],['knowledge','Knowledge Base'],['workspace','AI Workspace'],
   ['evaluations','Evaluation Lab'],['marketing-workflows','Marketing Workflow'],['tools','Tools & Integrations'],
   ['providers','AI Providers'],['history','Execution History'],['usage','Usage & Costs']
 ] as const;
-const ready=['A clear view of the whole.','Institutions','Institution memberships','Institutional framework','Assistant profiles',
+const ready=['Framework scope','Institutions','Institution memberships','Institutional framework','Assistant profiles',
   'Skill registry','Reference materials','Conversations','Evaluation scenarios','Synthetic campaigns',
   'Local tool registry','OpenAI','Execution log','Usage ledger'];
 for (const [width,height] of [[1920,1080],[1440,1000],[1280,900],[820,1024],[390,844]]) {

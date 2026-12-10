@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type FormEvent } from 'react';
 import { Activity, ArrowUpRight, Bot, BookOpen, Building2, ChevronDown, Command, Compass, Layers3, Menu, MessageSquare, Network, Settings2, Sparkles, X } from 'lucide-react';
 import { fullDomainFixture } from '../graphics-lab/domain-fixtures.js';
 import type { DomainVisualizationRecord } from '../graphics-lab/domain-contract.js';
@@ -29,9 +29,12 @@ export type SpatialOverviewProps = {
   skills?: Array<{ name: string; label: string; domain: string }>;
   organization?: string;
   runCount?: number;
+  destinations?: readonly (typeof navigation)[number][];
+  onSearch?: () => void;
+  account?: ReactNode;
 };
 
-export function SpatialOverview({ embedded = false, domains, assistants = [], skills = [], organization, runCount = 0 }: SpatialOverviewProps) {
+export function SpatialOverview({ embedded = false, domains, assistants = [], skills = [], organization, runCount = 0, destinations, onSearch, account }: SpatialOverviewProps) {
   const stageRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<SpatialNucleusHandle | null>(null);
@@ -53,6 +56,10 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   }, [assistants, domains, embedded, skills]);
   const selectedDomain = useMemo(() => domainRecords.find(domain => domain.id === selectedId) ?? null, [domainRecords, selectedId]);
   const copy = concepts[concept] ?? concepts.photonic;
+  const headerStudy = new URLSearchParams(location.search).get('nav');
+  const header = headerStudy === 'integrated' || headerStudy === 'workspace' ? headerStudy : 'floating';
+  const primary = ['#workspace', '#assistants', '#domains', '#knowledge'];
+  const links = destinations ?? navigation;
   const workspaceHref = embedded ? '#workspace' : 'http://127.0.0.1:4190/#workspace';
   const overviewHref = embedded ? '#overview' : 'http://127.0.0.1:4190/#overview';
   const settingsHref = embedded ? '#providers' : 'http://127.0.0.1:4190/#providers';
@@ -96,20 +103,26 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       </nav>
     </section>
 
-    <header className="overview-header">
+    <header className={`overview-header header-${header}`}>
       <a className="acuity-brand" href={overviewHref} aria-label="Acuity AI overview">
         <span className="brand-mark"><img src="/acuity-gears.svg" alt="" /></span>
         <span>Acuity <b>AI</b></span>
       </a>
       <nav className={`product-navigation${mobileNavOpen ? ' is-open' : ''}`} aria-label="Product navigation">
         <a className="current" href={overviewHref} aria-current="page"><Layers3 size={15}/><span>Overview</span></a>
-        {navigation.map(({ label, href, icon: Icon }) => <a href={embedded ? href : `http://127.0.0.1:4190/${href}`} target={embedded ? undefined : '_blank'} rel={embedded ? undefined : 'noreferrer'} key={label} aria-label={label}>
+        {links.filter(item => primary.includes(item.href)).map(({ label, href, icon: Icon }) => <a href={embedded ? href : `http://127.0.0.1:4190/${href}`} target={embedded ? undefined : '_blank'} rel={embedded ? undefined : 'noreferrer'} key={label} aria-label={label}>
           <Icon size={15}/><span>{label}</span>{!embedded && <ArrowUpRight className="nav-external" size={11}/>}
         </a>)}
+        <details className="spatial-management">
+          <summary>Manage <ChevronDown size={12}/></summary>
+          <div>{links.filter(item => item.href !== '#overview' && !primary.includes(item.href)).map(item =>
+            <a key={item.href} href={embedded ? item.href : `http://127.0.0.1:4190/${item.href}`}>{item.label}</a>)}</div>
+        </details>
       </nav>
       <div className="header-end">
         <span className="demo-badge"><i aria-hidden="true"/> {organization ?? 'Synthetic demo'}</span>
-        <a className="header-settings" href={settingsHref} aria-label="Open settings"><Settings2 size={17}/></a>
+        {onSearch && <button className="spatial-search" type="button" onClick={onSearch} aria-label="Search Acuity"><Command size={14}/> K</button>}
+        {account ?? (links.some(item => item.href === '#providers') && <a className="header-settings" href={settingsHref} aria-label="Open settings"><Settings2 size={17}/></a>)}
         <button className="mobile-nav-toggle" type="button" onClick={() => setMobileNavOpen(value => !value)} aria-label={mobileNavOpen ? 'Close product navigation' : 'Open product navigation'} aria-expanded={mobileNavOpen}>
           {mobileNavOpen ? <X size={19}/> : <Menu size={19}/>}<span>{mobileNavOpen ? 'Close' : 'Explore'}</span>
         </button>
@@ -120,7 +133,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       <div className="orientation-icon"><Sparkles size={16}/></div>
       <div className="orientation-copy">
         <span className="section-overline">{concept === 'studio' ? 'Institutional overview' : 'Shared intelligence'}</span>
-        <h1>{concept === 'photonic' ? 'One connected view.' : concept === 'observatory' ? 'See the whole institution.' : 'Work with the full picture.'}</h1>
+        <h1>{concept === 'photonic' ? 'Institutional intelligence' : concept === 'observatory' ? 'See the whole institution.' : 'Work with the full picture.'}</h1>
         <p>{copy.description}</p>
       </div>
       {concept === 'photonic' && <div className="orientation-state"><i aria-hidden="true"/> {domainRecords.length} authorized domains</div>}
@@ -153,9 +166,9 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <a className="inspector-action" href={workspaceHref}>Open AI Workspace <ArrowUpRight size={14}/></a>
       </> : <>
         <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Framework reference</span></div>
-        <span className="section-overline">{concept === 'studio' ? 'Institutional scope' : 'A shared foundation'}</span>
-        <h2>{concept === 'studio' ? 'Built around seven domains.' : 'A clear view of the whole.'}</h2>
-        <p className="domain-description">The framework organizes institutional responsibilities across seven connected domains.</p>
+        <span className="section-overline">{concept === 'studio' ? 'Institutional scope' : 'Institutional framework'}</span>
+        <h2>{concept === 'studio' ? 'Built around seven domains.' : 'Framework scope'}</h2>
+        <p className="domain-description">The framework organizes institutional responsibilities across the domains available to you.</p>
         <div className="framework-facts">
           <div><strong>{domainRecords.reduce((sum, domain) => sum + domain.definedFunctionCount, 0)}</strong><span>defined functions</span></div>
           <div><strong>{domainRecords.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0)}</strong><span>allocated positions</span></div>

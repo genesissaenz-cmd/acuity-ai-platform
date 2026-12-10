@@ -340,11 +340,13 @@ function App() {
     ...(data?.assistants??[]).map(assistant=>({id:'assistant:'+assistant.id,label:assistant.name,description:`${assistant.domain} assistant · v${assistant.version}`,group:'Assistants',keywords:[assistant.domain],run:()=>useDashboardAssistant(assistant)})),
     ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skills',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)}))
   ];
-  if (page==='overview' && data && canOpen) return <Suspense fallback={<div className="overview-loading" role="status">Preparing the spatial overview…</div>}>
+  if (page==='overview' && data && canOpen) return <><Suspense fallback={<div className="overview-loading" role="status">Preparing the spatial overview…</div>}>
     <SpatialOverview embedded domains={data.domains} organization={data.organization} runCount={data.runs.length}
       assistants={(data.assistants ?? []).map(({id,name,domain})=>({id,name,domain}))}
-      skills={data.skills.map(({name,metadata})=>({name,label:metadata.title,domain:metadata.domain}))}/>
-  </Suspense>;
+      skills={data.skills.map(({name,metadata})=>({name,label:metadata.title,domain:metadata.domain}))}
+      destinations={visiblePages.map(([key,label,icon])=>({ href: '#'+key,label,icon }))}
+      onSearch={()=>setCommandOpen(true)} account={clerkHostedAuth ? <ClerkAccountControls/> : undefined}/>
+  </Suspense><CommandPalette open={commandOpen} items={commandItems} onClose={()=>setCommandOpen(false)}/></>;
   return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <aside className={'sidebar ' + (menu ? 'open' : '')} aria-label="Sidebar">

@@ -330,3 +330,63 @@ html.spatial-preview body { overflow: hidden; background: var(--ink); color: var
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.overview-header.header-floating {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.header-floating .product-navigation {
+  height: auto;
+  padding: 3px;
+  border: 1px solid rgba(150, 182, 208, .16);
+  background: rgba(11, 17, 24, .94);
+}
+.overview-header.header-integrated {
+  top: 0;
+  inset-inline: 0;
+  min-height: 56px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.overview-header.header-workspace {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: #0b1017;
+  box-shadow: none;
+  justify-content: flex-start;
+}
+.header-workspace .header-end { margin-left: auto; }
+.spatial-management { position: relative; font-size: 12px; }
+.spatial-management summary { display: flex; align-items: center; gap: 5px; padding: 8px; }
+.spatial-management > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 170px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  background: #111923;
+}
+.spatial-management a { display: flex; }
+.spatial-os .spatial-search { display: inline-flex; align-items: center; gap: 5px; padding: 5px; border: 0; background: transparent; font-size: 11px; }
+.spatial-os .product-navigation a.current { color: #a9d5ff; background: #142437; }
+.spatial-os .domain-annotation { border-radius: 3px; background: rgba(7, 12, 19, .58); }
+.spatial-os .domain-annotation.is-selected { border-color: #528dc3; background: #112236; }
+.spatial-os .context-inspector, .spatial-os .domain-directory { border-radius: 6px; }
+@media (max-width: 700px) {
+  .spatial-management > div { position: static; }
+  .spatial-management[open] { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .spatial-os .overview-header { gap: 6px; padding-inline: 8px; }
+  .spatial-os .header-end { gap: 6px; min-width: 0; }
+  .spatial-os .demo-badge { min-width: 0; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .spatial-os .mobile-nav-toggle span { display: none; }
+  .spatial-os .orientation-note { padding: 8px; background: rgba(6, 9, 13, .83); border-radius: 4px; }
+  .spatial-os .embedded-workspace { grid-template-columns: minmax(0, 1fr) auto; }
+  .spatial-os .embedded-workspace .composer-submit { flex-direction: row; white-space: nowrap; font-size: 11px; }
+  .spatial-os .embedded-workspace > p { font-size: 10px; }
+}
