@@ -6,6 +6,7 @@ import { mountSpatialNucleus, type SpatialNucleusHandle } from './nucleus-runtim
 import './spatial-overview.css';
 import './optical-finishing.css';
 import './instrument-layout.css';
+import './blue-glass.css';
 
 type Concept = 'photonic' | 'observatory' | 'studio';
 const concept = (document.documentElement.dataset.concept ?? 'photonic') as Concept;
@@ -108,7 +109,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     <header className={`overview-header header-${header}`}>
       <a className="acuity-brand" href={overviewHref} aria-label="Acuity AI overview">
         <span className="brand-mark"><img src="/acuity-gears.svg" alt="" /></span>
-        <span>Acuity <b>AI</b></span>
+        <span>Acuity <b>AI</b><small className="brand-subtitle">Spatial Intelligence OS</small></span>
       </a>
       {!embedded && <nav className="treatment-switch" aria-label="Interface treatment">
         <a href="?treatment=photonic" aria-current={treatment === 'photonic' ? 'page' : undefined}>Photonic</a>
@@ -136,7 +137,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     </header>
 
     <aside className="orientation-note" aria-label="Overview description">
-      <div className="orientation-icon"><Sparkles size={16}/></div>
+      <div className="orientation-icon" aria-hidden="true"><Sparkles size={16}/></div>
       <div className="orientation-copy">
         <span className="section-overline">{concept === 'studio' ? 'Institutional overview' : 'Shared intelligence'}</span>
         <h1>{concept === 'photonic' ? 'Institutional intelligence' : concept === 'observatory' ? 'See the whole institution.' : 'Work with the full picture.'}</h1>
@@ -153,6 +154,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
 
     <section className="spatial-stage" ref={stageRef} aria-label="Interactive institutional intelligence visualization">
       <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
+      <div className="ambient-ribbons" aria-hidden="true"><i/><i/></div>
       <svg className="domain-leaders" data-leaders aria-hidden="true" />
       <div className="domain-annotations" data-annotations aria-label="Spatial institutional domains" />
       <nav className="domain-directory" aria-label="Institutional domains">
