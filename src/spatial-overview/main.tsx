@@ -217,19 +217,21 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     </aside>
 
     <form className={`task-composer${embedded ? ' embedded-workspace' : ''}${message ? ' has-message' : ''}`} onSubmit={submitSyntheticTask} aria-label="Institutional task composer">
-      <div className="composer-context">
-        <span className="dock-context-label" aria-hidden="true">Task context</span>
-        <label className="sr-only" htmlFor="task-context">Task context</label>
-        <select id="task-context" value={selectedId ?? ''} onChange={event => {
-          const id = event.target.value || null;
-          if (id) { setSelectedId(id); rendererRef.current?.selectDomain(id); } else returnToOverview();
-        }}>
-          <option value="">Institution-wide</option>
-          {domainRecords.map(domain => <option key={domain.id} value={domain.id}>{domain.label}</option>)}
-        </select>
+      <div className="composer-input-surface">
+        <div className="composer-context">
+          <span className="dock-context-label" aria-hidden="true">Task context</span>
+          <label className="sr-only" htmlFor="task-context">Task context</label>
+          <select id="task-context" value={selectedId ?? ''} onChange={event => {
+            const id = event.target.value || null;
+            if (id) { setSelectedId(id); rendererRef.current?.selectDomain(id); } else returnToOverview();
+          }}>
+            <option value="">Institution-wide</option>
+            {domainRecords.map(domain => <option key={domain.id} value={domain.id}>{domain.label}</option>)}
+          </select>
+        </div>
+        <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
+        <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
       </div>
-      <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
-      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
 
       <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Review task: Continue to AI Workspace"><span>Review task</span><ArrowUpRight size={16}/></button>
       <span className="composer-message" aria-live="polite">{message}</span>
