@@ -449,3 +449,46 @@
   .spatial-os.concept-photonic .composer-context { grid-area: 2 / 1; border: 0; }
   .spatial-os.concept-photonic[data-treatment] .composer-submit { grid-area: 2 / 1; justify-self: end; }
 }
+
+/* Desktop uses an anchored disclosure. Inside the compact navigation panel,
+   Manage participates in flow so every destination uses the same scroll area. */
+.spatial-os.concept-photonic[data-treatment] .header-floating .product-navigation {
+  overflow: visible;
+}
+.spatial-os.concept-photonic .spatial-management > div {
+  border-radius: 10px;
+  max-height: min(55svh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.spatial-os.concept-photonic .spatial-management summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+@media (max-width: 1220px) {
+  .spatial-os.concept-photonic[data-treatment] .header-floating .product-navigation {
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    align-content: start;
+  }
+  .spatial-os.concept-photonic .spatial-management[open] { grid-column: 1 / -1; }
+  .spatial-os.concept-photonic .spatial-management > div {
+    position: static;
+    min-width: 0;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 1050px) {
+  .spatial-os.concept-photonic .render-fallback {
+    top: 18%;
+    width: min(300px, calc(100% - 32px));
+  }
+}
+@media (min-width: 821px) and (max-width: 1050px) {
+  .spatial-os.concept-photonic .render-fallback {
+    left: calc(50% + 78px);
+  }
+}

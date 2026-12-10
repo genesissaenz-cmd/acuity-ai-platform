@@ -40,6 +40,10 @@ export type SpatialOverviewProps = {
 
 export function SpatialOverview({ embedded = false, domains, assistants = [], skills = [], organization, destinations, onSearch, account }: SpatialOverviewProps) {
   const stageRef = useRef<HTMLElement>(null);
+  const overviewRef = useRef<HTMLElement>(null);
+  const productNavigationRef = useRef<HTMLElement>(null);
+  const navigationToggleRef = useRef<HTMLButtonElement>(null);
+  const managementRef = useRef<HTMLDetailsElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<SpatialNucleusHandle | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -89,6 +93,10 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     return () => { handle.dispose(); rendererRef.current = null; };
   }, [domainRecords]);
 
+  useEffect(() => {
+    if (mobileNavOpen) productNavigationRef.current?.querySelector('a')?.focus();
+  }, [mobileNavOpen]);
+
   function returnToOverview() {
     setSelectedId(null);
     rendererRef.current?.returnToOverview();
@@ -107,9 +115,19 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     setMessage('Draft ready. Continue in AI Workspace to review it.');
   }
 
-  return <main id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept} treatment-${treatment}`} data-concept={concept} data-treatment={treatment} data-material={material === 'obsidian' || material === 'previous' ? material : 'glass'}>
-    <a className="spatial-skip-link" href="#overview-content">Skip to content</a>
-    <header className={`overview-header header-${header}`}>
+  return <main ref={overviewRef} id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept} treatment-${treatment}`} data-concept={concept} data-treatment={treatment} data-material={material === 'obsidian' || material === 'previous' ? material : 'glass'}>
+    <a className="spatial-skip-link" href="#overview-content" onClick={event => { event.preventDefault(); overviewRef.current?.focus(); }}>Skip to content</a>
+    <header className={`overview-header header-${header}`} onKeyDown={event => {
+      if (event.key !== 'Escape') return;
+      const management = managementRef.current;
+      if (management?.open) {
+        management.open = false;
+        management.querySelector('summary')?.focus();
+      } else if (mobileNavOpen) {
+        setMobileNavOpen(false);
+        navigationToggleRef.current?.focus();
+      }
+    }}>
       <a className="acuity-brand" href={overviewHref} aria-label="Acuity AI overview">
         <span className="brand-mark"><img src="/acuity-gears.svg" alt="" /></span>
         <span>Acuity <b>AI</b><small className="brand-subtitle">Spatial Intelligence OS</small></span>
@@ -118,22 +136,32 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <a href={studyHref('treatment', 'photonic')} aria-current={treatment === 'photonic' ? 'page' : undefined}>Photonic</a>
         <a href={studyHref('treatment', 'graphite')} aria-current={treatment === 'graphite' ? 'page' : undefined}>Graphite</a>
       </nav>}
-      <nav className={`product-navigation${mobileNavOpen ? ' is-open' : ''}`} aria-label="Product navigation">
+      <nav ref={productNavigationRef} className={`product-navigation${mobileNavOpen ? ' is-open' : ''}`} aria-label="Product navigation" id="overview-product-navigation" onClick={event => {
+        if (!(event.target instanceof Element) || !event.target.closest('a')) return;
+        if (managementRef.current) managementRef.current.open = false;
+        if (mobileNavOpen) {
+          setMobileNavOpen(false);
+          navigationToggleRef.current?.focus();
+        }
+      }}>
         <a className="current" href={overviewHref} aria-current="page"><Layers3 size={15}/><span>Overview</span></a>
         {links.filter(item => primary.includes(item.href)).map(({ label, href, icon: Icon }) => <a href={embedded ? href : `http://127.0.0.1:4190/${href}`} target={embedded ? undefined : '_blank'} rel={embedded ? undefined : 'noreferrer'} key={label} aria-label={label}>
           <Icon size={15}/><span>{label}</span>{!embedded && <ArrowUpRight className="nav-external" size={11}/>}
         </a>)}
-        <details className="spatial-management">
+        <details ref={managementRef} className="spatial-management">
           <summary>Manage <ChevronDown size={12}/></summary>
           <div>{links.filter(item => item.href !== '#overview' && !primary.includes(item.href)).map(item =>
             <a key={item.href} href={embedded ? item.href : `http://127.0.0.1:4190/${item.href}`}>{item.label}</a>)}</div>
         </details>
       </nav>
       <div className="header-end">
-        <span className="demo-badge"><i aria-hidden="true"/> {organization ?? 'Synthetic demo'}</span>
+        <span className="demo-badge" title={organization}><i aria-hidden="true"/> {organization ?? 'Synthetic demo'}</span>
         {onSearch && <button className="spatial-search" type="button" onClick={onSearch} aria-label="Search Acuity"><Command size={14}/> K</button>}
         {account ?? (links.some(item => item.href === '#providers') && <a className="header-settings" href={settingsHref} aria-label="Open settings"><Settings2 size={17}/></a>)}
-        <button className="mobile-nav-toggle" type="button" onClick={() => setMobileNavOpen(value => !value)} aria-label={mobileNavOpen ? 'Close product navigation' : 'Open product navigation'} aria-expanded={mobileNavOpen}>
+        <button ref={navigationToggleRef} aria-controls="overview-product-navigation" className="mobile-nav-toggle" type="button" onClick={() => {
+          if (mobileNavOpen && managementRef.current) managementRef.current.open = false;
+          setMobileNavOpen(!mobileNavOpen);
+        }} aria-label={mobileNavOpen ? 'Close product navigation' : 'Open product navigation'} aria-expanded={mobileNavOpen}>
           {mobileNavOpen ? <X size={19}/> : <Menu size={19}/>}<span>{mobileNavOpen ? 'Close' : 'Explore'}</span>
         </button>
       </div>
@@ -159,6 +187,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
       <svg className="domain-leaders" data-leaders aria-hidden="true" />
       <div className="domain-annotations" data-annotations aria-label="Spatial institutional domains" />
+      {(!webglAvailable || renderMessage) && <div className="render-fallback" role="status"><strong>{webglAvailable ? 'Spatial view paused' : '3D rendering is unavailable'}</strong><span>{renderMessage || 'You can still explore domains and use the local demonstration controls.'}</span></div>}
       <nav className="domain-directory" aria-label="Institutional domains">
         <div className="directory-heading">
           <span>Institutional domains</span>
@@ -168,7 +197,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         {!webglAvailable && <div className="directory-list">{domainRecords.map(domain =>
           <button type="button" className="directory-entry" key={domain.id} aria-pressed={selectedId === domain.id}
             onClick={() => setSelectedId(domain.id)}><span className="directory-label">{domain.label}</span>
-            <span className="directory-count">{domain.definedFunctionCount} functions</span></button>)}</div>}
+            <span className="directory-count">{domain.definedFunctionCount} functions</span><ArrowUpRight size={12} aria-hidden="true"/></button>)}</div>}
         <p className="directory-caption">{domainRecords.length} authorized domains</p>
       </nav>
     </section>
@@ -238,7 +267,6 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     </form>
 
     <div className="spatial-disclaimer" role="status"><span className="disclaimer-dot" aria-hidden="true"/>{webglAvailable ? 'Synthetic demonstration · no live inference' : '3D rendering is unavailable · domain navigation remains available'}</div>
-    {(!webglAvailable || renderMessage) && <div className="render-fallback" role="status"><strong>{webglAvailable ? 'Spatial view paused' : '3D rendering is unavailable'}</strong><span>{renderMessage || 'You can still explore domains and use the local demonstration controls.'}</span></div>}
     <div className="sr-only" role="status" aria-live="polite">{webglAvailable ? 'Three-dimensional visualization ready.' : 'Three-dimensional visualization unavailable.'}</div>
     <footer className="overview-footer"><span>{copy.shortTitle}</span><span>Drag the nucleus to explore</span></footer>
   </main>;

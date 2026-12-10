@@ -759,3 +759,24 @@ main{max-width:none;padding:29px clamp(18px,3vw,52px) 16px}
   .network-region{border-radius:0}
   .region-heading{padding:1px 0 7px}
 }
+
+.command-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  inset-block-start: min(12dvh, 72px);
+  max-height: calc(100dvh - min(12dvh, 72px) - 16px);
+}
+.command-results {
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+.command-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  background: transparent;
+}
