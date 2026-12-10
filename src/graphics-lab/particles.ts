@@ -222,6 +222,7 @@ function fibonacci(index: number, count: number) {
 function makeSurface(count: number, formation: ParticleFormation, density: number, seed: number, imageMapEnabled: boolean, orbitalTreatment: ParticleOptions['orbitalTreatment']) {
   const rand = seeded(seed);
   const cfg = FORMATIONS[formation];
+  const precisionGeometry = orbitalTreatment === 'pure' && formation === 'Photonic Sphere';
   const positions = new Float32Array(count * 3);
   const normals = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -234,7 +235,7 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
   for (let i = 0; i < count; i++) {
     // Seeded positional dither breaks the visible Fibonacci spiral at presentation scale
     // while preserving its even coverage and deterministic reset behavior.
-    const jitter = legacyPathways ? 0.014 : 0.02;
+    const jitter = legacyPathways ? 0.014 : precisionGeometry ? 0 : 0.02;
     const n = fibonacci(i, count).add(new THREE.Vector3((rand() - 0.5) * jitter, (rand() - 0.5) * jitter, (rand() - 0.5) * jitter)).normalize();
     const pathway = legacyPathways && i % 5 === 0;
     if (pathway) {
@@ -251,11 +252,12 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
     const phi = Math.atan2(n.z, n.x);
     const lat = Math.asin(n.y);
     const legacyWave = Math.sin(phi * cfg.bands + lat * 5.0) * 0.035 + Math.cos(phi * 3.0 - lat * 8.0) * cfg.bulge;
-    const wave = legacyPathways ? legacyWave : Math.sin(phi * 2.0 + lat * 2.4) * 0.008 + Math.cos(phi * 3.0 - lat * 1.8) * cfg.bulge * 0.16;
+    const precisionWave = Math.sin(phi * 1.15 + lat * 0.8) * 0.002 + Math.cos(phi * 0.72 - lat * 1.1) * 0.0015;
+    const wave = legacyPathways ? legacyWave : precisionGeometry ? precisionWave : Math.sin(phi * 2.0 + lat * 2.4) * 0.008 + Math.cos(phi * 3.0 - lat * 1.8) * cfg.bulge * 0.16;
     const pole = Math.pow(Math.abs(n.y), cfg.clusterPower + 0.4);
     const band = legacyPathways
       ? Math.pow(0.5 + 0.5 * Math.sin(phi * cfg.bands + lat * 3), cfg.densityMode === 0 ? 2.5 : 1.25)
-      : 0.76 + 0.24 * (0.5 + 0.5 * Math.sin(phi * 1.8 - lat * 2.2 + 0.4));
+      : precisionGeometry ? 1 : 0.76 + 0.24 * (0.5 + 0.5 * Math.sin(phi * 1.8 - lat * 2.2 + 0.4));
     const cluster = legacyPathways ? (rand() < density * 0.38 ? 1 : 0.68) : 0.78 + 0.22 * THREE.MathUtils.smoothstep(0.5 + 0.5 * Math.cos(phi * 2.1 - lat * 3.2 + 0.8), 0.28, 0.96);
     const continuumFlow = formation === 'Computational Continuum' ? Math.sin(phi * 3.0 - lat * 5.6) * 0.074 + Math.cos(phi * 5.0 + lat * 2.5) * 0.026 : 0;
     const neuralOpening = formation === 'Neural Intelligence' ? Math.pow(Math.max(0, Math.cos(phi * 2.0 + lat * 2.7)), 10) * 0.12 : 0;
