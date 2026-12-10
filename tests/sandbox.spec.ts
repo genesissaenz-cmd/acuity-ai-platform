@@ -9,7 +9,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   await page.goto('/');
   await expect(page.getByRole('heading',{ name:'Institutional intelligence' })).toBeVisible();
   await expect(page.locator('canvas.nucleus-canvas')).toBeVisible();
-  await expect(page.getByText('7 authorized domains',{exact:true})).toBeVisible();
+  await expect(page.locator('.directory-caption')).toContainText('7 authorized domains');
   const logo = await page.locator('.brand-mark img').boundingBox();
   expect(logo?.width).toBeLessThanOrEqual(23);
   expect(logo?.height).toBeLessThanOrEqual(23);
