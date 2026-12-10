@@ -52,8 +52,8 @@ const baseSettings: SpatialSettings = {
 
 const layout = (concept: OverviewConcept, width: number, height: number) => {
   const centerFraction = concept === 'observatory' ? 0.405 : concept === 'studio' ? 0.47 : 0.49;
-  const verticalFraction = concept === 'photonic' ? 0.50 : concept === 'observatory' ? 0.49 : 0.50;
-  const sizeFraction = concept === 'photonic' ? 0.74 : concept === 'observatory' ? 0.70 : 0.67;
+  const verticalFraction = concept === 'photonic' ? 0.465 : concept === 'observatory' ? 0.49 : 0.50;
+  const sizeFraction = concept === 'photonic' ? 0.66 : concept === 'observatory' ? 0.70 : 0.67;
   const fov = THREE.MathUtils.degToRad(37);
   const distance = 3.25;
   const visibleHeight = 2 * distance * Math.tan(fov / 2);
