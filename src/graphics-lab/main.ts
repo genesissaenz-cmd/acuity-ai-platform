@@ -1005,6 +1005,29 @@ particleFolder.add(params, 'particleFormation', ['Photonic Sphere', 'Neural Inte
   });
 particleFolder.add(params, 'orbitalTreatment', ['Legacy Project 01', 'Pure Photonic Core', 'Symmetrical Precision Rings', 'Minimal Equatorial'])
   .name('Orbital treatment').onChange((treatment: OrbitalTreatment) => { setOrbitalTreatment(treatment); rebuildParticleSystems(); });
+const overviewStudy = { density: 'Balanced', motion: 'Balanced', organic: true };
+const studyFolder = particleFolder.addFolder('Overview studies');
+function applyOverviewStudy() {
+  applyFormationPreset('Photonic Sphere');
+  setOrbitalTreatment('Pure Photonic Core');
+  const counts = { Delicate: 18400, Balanced: 23200, Detailed: 27200 };
+  const speeds = { Refined: 1.25, Balanced: 1.4, Dynamic: 1.6 };
+  const speed = speeds[overviewStudy.motion as keyof typeof speeds];
+  Object.assign(params, {
+    surfaceCount: counts[overviewStudy.density as keyof typeof counts],
+    internalCount: 6800, environmentCount: 0, particleBrightness: 1.3,
+    displacementAmplitude: overviewStudy.organic ? 0.028 : 0.005,
+    motionSpeed: 0.09 * (1 + (speed - 1) * 0.55),
+    ambientRotationSpeed: 0.008 * speed, imageMapEnabled: false,
+  });
+  syncSpatialUniforms();
+  updateShaderControllers();
+  rebuildParticleSystems();
+}
+studyFolder.add(overviewStudy, 'density', ['Delicate', 'Balanced', 'Detailed']).onChange(applyOverviewStudy);
+studyFolder.add(overviewStudy, 'motion', ['Refined', 'Balanced', 'Dynamic']).onChange(applyOverviewStudy);
+studyFolder.add(overviewStudy, 'organic').onChange(applyOverviewStudy);
+studyFolder.add({ apply: applyOverviewStudy }, 'apply').name('Apply overview study');
 particleFolder.add(params, 'surfaceCount', 5000, 40000, 1000).name('Surface points').onChange(() => rebuildParticleSystems());
 particleFolder.add(params, 'internalCount', 0, 18000, 500).name('Internal points').onChange(() => rebuildParticleSystems());
 particleFolder.add(params, 'environmentCount', 0, 5000, 100).name('Environmental points').onChange(() => rebuildParticleSystems());
