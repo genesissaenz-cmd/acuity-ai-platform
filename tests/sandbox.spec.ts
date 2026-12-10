@@ -7,7 +7,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
   const errors: Error[] = [];
   page.on('pageerror', error => errors.push(error));
   await page.goto('/');
-  await expect(page.getByRole('heading',{ name:'One connected view.' })).toBeVisible();
+  await expect(page.getByRole('heading',{ name:'Institutional intelligence' })).toBeVisible();
   await expect(page.locator('canvas.nucleus-canvas')).toBeVisible();
   await expect(page.getByText('7 authorized domains',{exact:true})).toBeVisible();
   const logo = await page.locator('.brand-mark img').boundingBox();
@@ -53,7 +53,7 @@ test('desktop workflow from overview to persisted results and usage', async ({ p
 test('mobile navigation, keyboard focus, and API error feedback', async ({ page }) => {
   await page.setViewportSize({ width:390, height:844 });
   await page.goto('/');
-  await expect(page.getByRole('heading',{ name:'One connected view.' })).toBeVisible();
+  await expect(page.getByRole('heading',{ name:'Institutional intelligence' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   if (screenshots) await page.screenshot({ path:join(screenshots,'acuity-v12-final-mobile.png'), fullPage:true });
   await page.keyboard.press('Tab');

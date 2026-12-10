@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 test('spatial overview uses authorized capabilities and opens the existing workspace',async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
-  await expect(page.getByRole('heading',{level:1,name:'One connected view.'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:'Institutional intelligence'})).toBeVisible();
   await expect(page.locator('canvas.nucleus-canvas')).toBeVisible();
   await expect(page.locator('.directory-entry')).toHaveCount(7);
 
@@ -49,7 +49,7 @@ test('spatial overview respects reduced motion and the workspace command search 
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:1280,height:900});
   await page.goto('/');
-  await expect(page.getByRole('heading',{level:1,name:'One connected view.'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:'Institutional intelligence'})).toBeVisible();
   await expect(page.getByRole('status').filter({hasText:'Three-dimensional visualization ready.'})).toBeVisible();
   await page.getByRole('link',{name:'AI Workspace',exact:true}).click();
   await page.keyboard.press('Control+k');
@@ -76,7 +76,7 @@ test('personal dashboard shows only returned authorized domains and capabilities
   await page.route('**/api/governance',route=>{governanceRequested=true;return route.fulfill({status:403,json:{error:'Administrator permission is required.'}});});
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
-  await expect(page.getByRole('heading',{level:1,name:'One connected view.'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:'Institutional intelligence'})).toBeVisible();
   await expect(page.locator('.directory-entry')).toHaveCount(1);
   await expect(page.locator('.directory-entry')).toContainText('Marketing');
   await expect(page.getByRole('link',{name:'Open settings'})).toHaveCount(0);
