@@ -58,7 +58,9 @@ const layout = (concept: OverviewConcept, width: number, height: number) => {
   const distance = 3.25;
   const visibleHeight = 2 * distance * Math.tan(fov / 2);
   const center = new THREE.Vector3((centerFraction - 0.5) * visibleHeight * width / height, (0.5 - verticalFraction) * visibleHeight, 0);
-  return { center, scale: sizeFraction * visibleHeight / 2, fov };
+  const scale = sizeFraction * visibleHeight / 2;
+  const mobileScaleLimit = width < 640 ? width * 0.76 * visibleHeight / (2 * height) : scale;
+  return { center, scale: Math.min(scale, mobileScaleLimit), fov };
 };
 
 export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement, concept: OverviewConcept, events: OverviewEvents,
