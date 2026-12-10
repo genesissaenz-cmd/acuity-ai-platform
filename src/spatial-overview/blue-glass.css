@@ -163,3 +163,127 @@
   .concept-photonic .inspector-readout { overflow: visible; }
 }
 .concept-photonic .context-inspector .framework-facts > div { flex-direction: column; }
+
+/* Spatial handoff refinement: keep the approved nucleus fixed and clarify its instruments. */
+.spatial-os.concept-photonic[data-treatment] {
+  --glass-body: linear-gradient(145deg, #183247eF 0%, #0d202df2 36%, #091720f5 76%, #16374ae8 100%);
+  --glass-edge: #a4dafa75;
+  --glass-depth: inset 1px 1px 0 #e7f8ff70, inset -1px -1px 0 #72b5d427, inset 0 0 30px #79c8f21e, 0 24px 56px #0009;
+}
+.spatial-os.concept-photonic .spatial-stage::after {
+  background: radial-gradient(ellipse at 15% 12%, #478bab37, transparent 38%),
+    radial-gradient(ellipse at 88% 78%, #39789b21, transparent 46%);
+}
+.spatial-os.concept-photonic .ambient-ribbons {
+  inset: auto 0 0;
+  height: 23%;
+  opacity: .72;
+  -webkit-mask-image: linear-gradient(transparent, #000 48%);
+  mask-image: linear-gradient(transparent, #000 48%);
+}
+.spatial-os.concept-photonic .ambient-ribbons i {
+  width: 125%; height: 86%; left: -12%; bottom: -52%;
+  border: 0; border-top: 1px solid #9bdef77c;
+  background: radial-gradient(ellipse at 45% 0%, #74c8ed1b, transparent 67%);
+  box-shadow: 0 -1px 18px #5bb4df1e;
+  transform: rotate(-4deg);
+}
+.spatial-os.concept-photonic .ambient-ribbons i + i {
+  left: -4%; bottom: -64%; opacity: .45; transform: rotate(-7deg);
+}
+.spatial-os.concept-photonic .overview-header {
+  left: var(--instrument-gutter); right: var(--instrument-gutter);
+  background: linear-gradient(180deg,#102331d9,#09141bd9);
+  border: 0; border-bottom: 1px solid #a8d5ec36;
+  border-radius: 0; box-shadow: inset 0 1px #d5f1ff22;
+}
+.spatial-os.concept-photonic .product-navigation { gap: 2px; }
+.spatial-os.concept-photonic .product-navigation a { min-height: 37px; padding-inline: 11px; }
+.spatial-os.concept-photonic .product-navigation a.current {
+  border: 1px solid #acdfff35; border-radius: 10px;
+  background: linear-gradient(155deg,#a8dcf52e,#447a9830 58%,#182f3d66);
+  box-shadow: inset 0 1px #e5f8ff73, inset 0 -1px #5fa4c95c, 0 3px 12px #0003;
+}
+.spatial-os.concept-photonic .orientation-note { top: 112px; left: var(--instrument-gutter); }
+.spatial-os.concept-photonic .orientation-copy { max-width: 330px; }
+.spatial-os.concept-photonic .orientation-copy h1 { font-size: clamp(28px,3vw,46px); }
+.spatial-os.concept-photonic .domain-directory {
+  top: 39%; bottom: auto; left: var(--instrument-gutter);
+  width: clamp(248px,20vw,310px); padding: 0; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; backdrop-filter: none;
+}
+.spatial-os.concept-photonic .directory-heading { padding: 0 5px 10px; border-bottom: 1px solid #b8d5e733; }
+.spatial-os.concept-photonic .directory-entry { min-height: 34px; border-top: 0; border-bottom: 1px solid #b8d5e71c; }
+.spatial-os.concept-photonic .directory-entry:hover,
+.spatial-os.concept-photonic .directory-entry[aria-pressed="true"] { background: linear-gradient(90deg,#68b7df22,transparent 94%); }
+.spatial-os.concept-photonic .directory-entry:focus-visible { outline-offset: 1px; }
+.spatial-os.concept-photonic .directory-label { font-size: 12px; }
+.spatial-os.concept-photonic .directory-count { color: #b6cbd8; }
+.spatial-os.concept-photonic .context-inspector {
+  top: 48%; right: var(--instrument-gutter); width: clamp(276px,24vw,352px);
+  padding: 0; overflow: hidden; border-radius: 22px 22px 22px 22px;
+  background: radial-gradient(ellipse at 100% 0%,#70c9f74c,transparent 39%),
+    linear-gradient(145deg,#355f77e8 0%,#18384beF 18%,#0b202cf4 61%,#123144ed 100%);
+  box-shadow: var(--glass-depth);
+}
+.spatial-os.concept-photonic .domain-annotation { min-width: 142px; background: linear-gradient(90deg,#06121bbd,transparent 92%); }
+.spatial-os.concept-photonic .domain-annotation:is(:hover,:focus-visible,.is-selected) { background: linear-gradient(90deg,#123247dd,transparent 94%); }
+.spatial-os.concept-photonic .annotation-copy { text-shadow: 0 1px 5px #000,0 0 9px #000; }
+.spatial-os.concept-photonic .context-inspector::before {
+  content: ""; position: absolute; z-index: 0; inset: 0; border-radius: inherit;
+  pointer-events: none; background: linear-gradient(128deg,#d8f4ff17 0%,transparent 32%,transparent 69%,#78c6ee1b 100%);
+}
+.spatial-os.concept-photonic .inspector-readout { max-height: min(53vh,440px); padding: 17px 21px 5px; overflow: auto; }
+.spatial-os.concept-photonic .inspector-topline { margin: 0 0 12px; padding: 0 0 10px; border-bottom: 1px solid #c5e7f32a; color: #c2d6e2; }
+.spatial-os.concept-photonic .context-inspector h2 { font-size: clamp(21px,1.75vw,27px); line-height: 1.08; }
+.spatial-os.concept-photonic .domain-description { color: #c0d2dd; }
+.spatial-os.concept-photonic .framework-facts,
+.spatial-os.concept-photonic .domain-facts { margin: 15px 0 10px; padding: 14px 0; border-top: 1px solid #c4e0ed2e; border-bottom: 1px solid #c4e0ed2e; }
+.spatial-os.concept-photonic .inspector-controls { position: relative; z-index: 1; margin: 0 21px 18px; padding: 0; border: 0; }
+.spatial-os.concept-photonic .inspector-controls :is(.explore-prompt,.inspector-action) {
+  min-height: 42px; margin: 0; padding: 0 13px; border: 1px solid #b4e0fa6a; border-radius: 12px;
+  color: #edf8ff; background: linear-gradient(160deg,#7fc8ee4c,#2d648346 62%,#17384c88);
+  box-shadow: inset 0 1px #e2f8ff78, inset 0 -1px #84c6e647, 0 7px 18px #06131b80;
+}
+.spatial-os.concept-photonic .inspector-controls :is(.explore-prompt,.inspector-action):hover { text-decoration: none; background-color: #5eabc633; }
+.spatial-os.concept-photonic .task-composer {
+  bottom: 35px; width: min(760px,calc(100% - 580px)); min-height: 78px;
+  border-radius: 24px; background: linear-gradient(120deg,#284c62ed,#102431f2 44%,#0a1922f5 76%,#21465bed);
+  box-shadow: inset 1px 1px #def5ff72, inset -1px -1px #75bde34f, inset 0 0 26px #78c7ed28, 0 22px 45px #0009;
+}
+.spatial-os.concept-photonic .composer-context { border-right: 1px solid #c0e1f13b; }
+.spatial-os.concept-photonic .task-composer textarea { min-height: 43px; font-size: 14px; }
+.spatial-os.concept-photonic .composer-submit { min-height: 42px; border-radius: 12px; }
+.spatial-os.concept-photonic .spatial-disclaimer { right: var(--instrument-gutter); bottom: 38px; color: #bad0dd; text-shadow: 0 1px 8px #000; }
+.spatial-os.concept-photonic .overview-footer { left: var(--instrument-gutter); bottom: 42px; }
+@media (max-width: 1120px) and (min-width: 821px) {
+  .spatial-os.concept-photonic .overview-header { left: 16px; right: 16px; padding-inline: 10px; gap: 8px; }
+  .spatial-os.concept-photonic .acuity-brand { font-size: 14px; }
+  .spatial-os.concept-photonic .product-navigation a { gap: 4px; padding-inline: 7px; font-size: 11px; }
+  .spatial-os.concept-photonic .demo-badge { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+  .spatial-os.concept-photonic .header-end { gap: 5px; }
+  .spatial-os.concept-photonic .context-inspector { right: 18px; width: 258px; }
+  .spatial-os.concept-photonic .domain-directory { left: 18px; width: 220px; }
+  .spatial-os.concept-photonic .orientation-note { left: 18px; max-width: 270px; }
+  .spatial-os.concept-photonic .task-composer { width: min(620px,calc(100% - 400px)); }
+}
+@media (max-width: 900px) and (min-width: 821px) {
+  .spatial-os.concept-photonic .product-navigation a span { display: none; }
+  .spatial-os.concept-photonic .product-navigation a { width: 36px; justify-content: center; padding: 0; }
+  .spatial-os.concept-photonic .spatial-management summary { font-size: 0; }
+  .spatial-os.concept-photonic .orientation-note { max-width: 215px; }
+  .spatial-os.concept-photonic .orientation-copy h1 { font-size: 28px; }
+  .spatial-os.concept-photonic .domain-directory { top: 42%; width: 195px; }
+  .spatial-os.concept-photonic .context-inspector { top: 42%; width: 226px; }
+  .spatial-os.concept-photonic .task-composer { width: calc(100% - 250px); }
+}
+@media (max-width: 820px) {
+  .spatial-os.concept-photonic .overview-header { border-radius: 0 0 16px 16px; }
+  .spatial-os.concept-photonic .domain-directory { top: calc(100% + 4px); }
+  .spatial-os.concept-photonic .context-inspector { border-radius: 18px; }
+  .spatial-os.concept-photonic .task-composer { bottom: auto; width: 100%; }
+  .spatial-os.concept-photonic .ambient-ribbons { height: 25%; opacity: .55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spatial-os.concept-photonic .ambient-ribbons i { animation: none; translate: none; }
+}
