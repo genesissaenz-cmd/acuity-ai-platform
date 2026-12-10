@@ -1,10 +1,14 @@
-/* Static light at the edge of the scene. The same field continues behind the
-   directory and dock on stacked layouts. */
+/* Broadly diffused environmental light shifts slowly across the full scene. */
 .spatial-os.concept-photonic[data-treatment] {
+  --ambient-drift: 0%;
   background:
-    radial-gradient(ellipse at 94% 42%, #0d1e29, transparent 52%),
-    radial-gradient(ellipse at 5% 3%, #142b39, transparent 42%),
+    radial-gradient(ellipse at calc(82% - var(--ambient-drift)) 25%, #102430 0%, transparent 50%),
+    radial-gradient(ellipse at calc(10% + var(--ambient-drift)) 12%, #142b39 0%, transparent 43%),
+    radial-gradient(ellipse at 54% 104%, #101d27 0%, transparent 46%),
     #070e15;
+  background-size: 145% 150%, 135% 145%, 125% 140%, auto;
+  background-position: center, center, center, center;
+  animation: ambient-field 34s ease-in-out infinite alternate;
 }
 
 .spatial-os.concept-photonic .nucleus-canvas {
@@ -18,16 +22,22 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 3% 8%, #23465a62, transparent 38%),
-    radial-gradient(ellipse at 86% 47%, #18394652, transparent 46%),
-    radial-gradient(ellipse at 45% 110%, #16354470, transparent 51%);
+    radial-gradient(ellipse at 8% 10%, #23465a38, transparent 37%),
+    radial-gradient(ellipse at 89% 48%, #18394636, transparent 45%),
+    radial-gradient(ellipse at 48% 96%, #16354444, transparent 48%);
+  background-size: 120% 125%, 135% 130%, 125% 140%;
+  animation: ambient-field 42s ease-in-out infinite alternate-reverse;
 }
 
-.spatial-os.concept-photonic::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: clamp(105px, 17svh, 205px);
-  pointer-events: none;
-  background: url("/overview-optical-floor.svg") center bottom / 100% 100% no-repeat;
+@keyframes ambient-field {
+  0% { background-position: 0% 0%, 100% 0%, 50% 100%; }
+  50% { background-position: 5% 6%, 94% 7%, 48% 96%; }
+  100% { background-position: 12% 10%, 88% 13%, 53% 92%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spatial-os.concept-photonic[data-treatment],
+  .spatial-os.concept-photonic::before {
+    animation: none;
+  }
 }

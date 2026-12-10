@@ -247,15 +247,12 @@
 .spatial-os.concept-photonic .directory-label { font-size: 13px; }
 .spatial-os.concept-photonic .directory-count { font-size: 11px; white-space: nowrap; }
 .spatial-os.concept-photonic[data-treatment] .context-inspector {
-  --glass-reflection: radial-gradient(ellipse at 105% 0%, #80d7ff69, transparent 56%);
-  background: var(--glass-reflection), linear-gradient(145deg, #142d3d, #091820 61%, #102633);
+  background: linear-gradient(152deg, #173040e8 0%, #0c1b25ee 54%, #102430eb 100%);
   border-color: #a7dff459 #5c8da455 #a5e8ff9e #cceeffa1;
   border-radius: 25px;
 }
 .spatial-os.concept-photonic .context-inspector::before {
-  background: radial-gradient(ellipse at 115% -115%, transparent 68%, #70c9f947 69%, transparent 76%),
-    radial-gradient(ellipse at 100% 108%, #7bd7ff42, transparent 28%),
-    radial-gradient(ellipse at 0 0, #c2ebff51, transparent 25%);
+  background: linear-gradient(155deg, #d8f4ff14, transparent 35%, transparent 70%, #78c6ee10);
 }
 .spatial-os.concept-photonic .inspector-readout { padding: 21px 22px 12px; }
 .spatial-os.concept-photonic[data-treatment] .context-inspector h2 { font-weight: 480; letter-spacing: -.03em; }
@@ -323,9 +320,7 @@
   height: 23px;
 }
 .spatial-os.concept-photonic .context-inspector::before {
-  background: radial-gradient(ellipse at 124% -150%, transparent 72%, #70c9f93d 73%, transparent 78%) top right / 72% 44% no-repeat,
-    radial-gradient(ellipse at 100% 108%, #7bd7ff42, transparent 28%),
-    radial-gradient(ellipse at 0 0, #c2ebff51, transparent 25%);
+  background: linear-gradient(155deg, #d8f4ff14, transparent 35%, transparent 70%, #78c6ee10);
 }
 @media (min-width: 821px) and (max-width: 1050px) {
   .spatial-os.concept-photonic[data-treatment] {
