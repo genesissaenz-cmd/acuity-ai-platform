@@ -1,43 +1,13 @@
-/* Broadly diffused environmental light shifts slowly across the full scene. */
+/* Static, broadly diffused teal light. */
 .spatial-os.concept-photonic[data-treatment] {
-  --ambient-drift: 0%;
   background:
-    radial-gradient(ellipse at calc(82% - var(--ambient-drift)) 25%, #102430 0%, transparent 50%),
-    radial-gradient(ellipse at calc(10% + var(--ambient-drift)) 12%, #142b39 0%, transparent 43%),
-    radial-gradient(ellipse at 54% 104%, #101d27 0%, transparent 46%),
+    radial-gradient(ellipse at 82% 25%, #142f3d 0%, transparent 52%),
+    radial-gradient(ellipse at 10% 12%, #162f3d 0%, transparent 46%),
+    radial-gradient(ellipse at 54% 104%, #122430 0%, transparent 48%),
     #070e15;
-  background-size: 145% 150%, 135% 145%, 125% 140%, auto;
-  background-position: center, center, center, center;
-  animation: ambient-field 34s ease-in-out infinite alternate;
 }
 
 .spatial-os.concept-photonic .nucleus-canvas {
   mix-blend-mode: screen;
   mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 95%, transparent);
-}
-
-.spatial-os.concept-photonic::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 8% 10%, #23465a38, transparent 37%),
-    radial-gradient(ellipse at 89% 48%, #18394636, transparent 45%),
-    radial-gradient(ellipse at 48% 96%, #16354444, transparent 48%);
-  background-size: 120% 125%, 135% 130%, 125% 140%;
-  animation: ambient-field 42s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes ambient-field {
-  0% { background-position: 0% 0%, 100% 0%, 50% 100%; }
-  50% { background-position: 5% 6%, 94% 7%, 48% 96%; }
-  100% { background-position: 12% 10%, 88% 13%, 53% 92%; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spatial-os.concept-photonic[data-treatment],
-  .spatial-os.concept-photonic::before {
-    animation: none;
-  }
 }

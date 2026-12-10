@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type FormEvent } from 'react';
-import { Activity, Info, ArrowUpRight, Bot, BookOpen, Building2, ChevronDown, Command, Compass, Layers3, Menu, MessageSquare, Network, Settings2, Sparkles, X } from 'lucide-react';
+import { Activity, Info, ArrowUpRight, Bot, BookOpen, Building2, ChevronDown, Command, Compass, Layers3, Menu, MessageSquare, Network, Settings2, X } from 'lucide-react';
 import { fullDomainFixture } from '../graphics-lab/domain-fixtures.js';
 import type { DomainVisualizationRecord } from '../graphics-lab/domain-contract.js';
 import { mountSpatialNucleus, type SpatialNucleusHandle } from './nucleus-runtime.js';
@@ -12,7 +12,7 @@ import './environment.css';
 type Concept = 'photonic' | 'observatory' | 'studio';
 const concept = (document.documentElement.dataset.concept ?? 'photonic') as Concept;
 const concepts: Record<Concept, { title: string; shortTitle: string; description: string }> = {
-  photonic: { title: 'Photonic intelligence', shortTitle: 'Shared view', description: 'A connected view across the institutional framework.' },
+  photonic: { title: 'Photonic intelligence', shortTitle: 'Institutional overview', description: 'A connected view across the institutional framework.' },
   observatory: { title: 'Spatial observatory', shortTitle: 'Institutional scope', description: 'Explore the structure of your institution in context.' },
   studio: { title: 'Intelligence studio', shortTitle: 'Overview', description: 'A focused view of the people, functions and work around you.' },
 };
@@ -155,7 +155,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         </details>
       </nav>
       <div className="header-end">
-        <span className="demo-badge" title={organization}><i aria-hidden="true"/> {organization ?? 'Synthetic demo'}</span>
+        {organization && <span className="demo-badge" title={organization}>{organization}</span>}
         {onSearch && <button className="spatial-search" type="button" onClick={onSearch} aria-label="Search Acuity"><Command size={14}/> K</button>}
         {account ?? (links.some(item => item.href === '#providers') && <a className="header-settings" href={settingsHref} aria-label="Open settings"><Settings2 size={17}/></a>)}
         <button ref={navigationToggleRef} aria-controls="overview-product-navigation" className="mobile-nav-toggle" type="button" onClick={() => {
@@ -168,7 +168,6 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     </header>
 
     <aside className="orientation-note" aria-label="Overview description">
-      <div className="orientation-icon" aria-hidden="true"><Sparkles size={16}/></div>
       <div className="orientation-copy">
         <span className="section-overline">{concept === 'studio' ? 'Institutional overview' : 'Shared intelligence'}</span>
         <h1>{concept === 'photonic' ? 'Institutional intelligence' : concept === 'observatory' ? 'See the whole institution.' : 'Work with the full picture.'}</h1>
@@ -187,7 +186,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
       <svg className="domain-leaders" data-leaders aria-hidden="true" />
       <div className="domain-annotations" data-annotations aria-label="Spatial institutional domains" />
-      {(!webglAvailable || renderMessage) && <div className="render-fallback" role="status"><strong>{webglAvailable ? 'Spatial view paused' : '3D rendering is unavailable'}</strong><span>{renderMessage || 'You can still explore domains and use the local demonstration controls.'}</span></div>}
+      {(!webglAvailable || renderMessage) && <div className="render-fallback" role="status"><strong>{webglAvailable ? 'Spatial view paused' : '3D rendering is unavailable'}</strong><span>{renderMessage || 'You can still explore domains using the controls.'}</span></div>}
       <nav className="domain-directory" aria-label="Institutional domains">
         <div className="directory-heading">
           <span>Institutional domains</span>
@@ -266,7 +265,6 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       <span className="composer-message" aria-live="polite">{message}</span>
     </form>
 
-    <div className="spatial-disclaimer" role="status"><span className="disclaimer-dot" aria-hidden="true"/>{webglAvailable ? 'Synthetic demonstration · no live inference' : '3D rendering is unavailable · domain navigation remains available'}</div>
     <div className="sr-only" role="status" aria-live="polite">{webglAvailable ? 'Three-dimensional visualization ready.' : 'Three-dimensional visualization unavailable.'}</div>
     <footer className="overview-footer"><span>{copy.shortTitle}</span><span>Drag the nucleus to explore</span></footer>
   </main>;

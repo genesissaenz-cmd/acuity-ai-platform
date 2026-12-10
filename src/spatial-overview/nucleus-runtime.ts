@@ -155,6 +155,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
     : concept === 'observatory' ? { left: 460, right: 400, bottom: 144 }
       : { left: 420, right: 340, bottom: 156 });
   annotations.setComposition(concept === 'photonic' ? 'constellation' : concept === 'observatory' ? 'observatory' : 'surface');
+  annotations.setMaxVisible(3);
   annotations.setData(authorizedDomains, null);
 
   let disposed = false;

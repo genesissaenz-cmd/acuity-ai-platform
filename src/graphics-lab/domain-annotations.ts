@@ -10,6 +10,7 @@ export class DomainAnnotations {
   private records: readonly DomainVisualizationRecord[] = [];
   private selectedId: string | null = null;
   private composition: AnnotationComposition = 'observatory';
+  private maxVisible: number | null = null;
   private readonly nodes = new Map<string, { button: HTMLButtonElement; directory: HTMLButtonElement; leader: SVGPathElement; x: number; y: number; width: number; height: number }>();
   private readonly world = new THREE.Vector3();
   private readonly projected = new THREE.Vector3();
@@ -87,6 +88,7 @@ export class DomainAnnotations {
     this.host.querySelectorAll<HTMLButtonElement>('[data-composition]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.composition === value)));
     this.update();
   }
+  setMaxVisible(count: number | null) { this.maxVisible = count; this.update(); }
   compositionName() { return compositions[this.composition]; }
   get performance() { return { projectionUpdates: this.projectionUpdates, averageProjectionMs: this.projectionUpdates ? this.projectionMsTotal / this.projectionUpdates : 0, layoutMeasurements: this.measuredLabels }; }
   dispose() { this.observer.disconnect(); this.nodes.clear(); }
@@ -96,7 +98,7 @@ export class DomainAnnotations {
     if (!this.records.length || !this.host.isConnected) return;
     this.root.updateMatrixWorld(true); this.camera.updateMatrixWorld(true);
     this.camera.getWorldPosition(this.cameraPosition);
-    const candidates: Array<{ id: string; x: number; y: number; width: number; height: number; priority: number; depth: number; visible: boolean }> = [];
+    const candidates: Array<{ id: string; x: number; y: number; width: number; height: number; priority: number; depth: number; facing: number; visible: boolean }> = [];
     for (const record of this.records) {
       const index = domainAnchorIndex(record);
       const node = this.nodes.get(record.id)!;
@@ -107,7 +109,7 @@ export class DomainAnnotations {
       this.projected.copy(this.world).project(this.camera);
       const x = (this.projected.x * 0.5 + 0.5) * this.frameWidth;
       const y = (-this.projected.y * 0.5 + 0.5) * this.frameHeight;
-      const visible = facing > -0.06 && this.projected.z > -1 && this.projected.z < 1 && x > -25 && x < this.frameWidth + 25 && y > -25 && y < this.frameHeight + 25;
+      const visible = this.projected.z > -1 && this.projected.z < 1 && x > -25 && x < this.frameWidth + 25 && y > -25 && y < this.frameHeight + 25;
       let tx = x + 36, ty = y - node.height / 2;
       if (this.composition === 'constellation') {
         const direction = (index % 2 === 0 ? 1 : -1);
@@ -126,10 +128,13 @@ export class DomainAnnotations {
       const rightReserved = tx + node.width > this.frameWidth - this.reserved.right && ty < Math.min(480, this.frameHeight - this.reserved.bottom - 70);
       if (this.frameWidth >= 680 && (leftReserved || rightReserved)) tx = tx < this.frameWidth / 2 ? this.frameWidth - node.width - this.reserved.right - 8 : this.reserved.left + 8;
       candidates.push({ id: record.id, x: tx, y: ty, width: node.width, height: node.height,
-        priority: record.id === this.selectedId ? 100 : 10, depth: this.projected.z, visible });
+        priority: record.id === this.selectedId ? 100 : 10, depth: this.projected.z, facing, visible });
     }
     const mobile = this.frameWidth < 680;
-    const packed = packAnnotationTargets(candidates.filter(item => item.visible && !(mobile && item.id !== this.selectedId)),
+    const visibleDomains = candidates.filter(item => item.visible)
+      .sort((left, right) => right.facing - left.facing || left.y - right.y)
+      .slice(0, this.maxVisible ?? candidates.length);
+    const packed = packAnnotationTargets(visibleDomains,
       { width: this.frameWidth, height: this.frameHeight, top: mobile ? 66 : 82, bottom: mobile ? 150 : 110 }, mobile ? 8 : 14);
     const byId = new Map(packed.map(item => [item.id, item]));
 
