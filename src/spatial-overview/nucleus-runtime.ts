@@ -100,8 +100,8 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const baseline = study.get('density') === 'baseline';
   const surfaceCount = ({ delicate: 18400, balanced: 23200, detailed: 27200, baseline: 32000 })[study.get('density') ?? ''] ?? (refined ? platinum.surfaceCount : 23200);
   const speed = baseline ? 1 : ({ refined: 1.25, balanced: 1.4, dynamic: 1.6 })[study.get('speed') ?? ''] ?? (refined ? platinum.ambientMultiplier : 1.4);
-  const geometryTreatment = study.get('geometry') === 'organic' ? 'organic' : study.get('geometry') === 'legacy' ? 'legacy' : 'photonic';
-  const organic = geometryTreatment === 'organic' || geometryTreatment === 'legacy' || (!study.has('geometry') && !baseline && study.get('shape') !== 'sphere');
+  const geometryTreatment = study.get('geometry') === 'photonic' || study.get('shape') === 'sphere' ? 'photonic' : study.get('geometry') === 'legacy' ? 'legacy' : 'organic';
+  const organic = geometryTreatment === 'organic' || geometryTreatment === 'legacy';
   const settings = { ...baseSettings, ambientRotationSpeed: baseSettings.ambientRotationSpeed * speed };
   const systems: ParticleSystemHandle[] = [];
   const palette = { base: '#aab8c5', highlight: '#f3f8fc' };
@@ -109,7 +109,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const options = (): ParticleOptions => ({
     formation: 'Photonic Sphere', surfaceCount, internalCount: baseline ? 9000 : refined ? platinum.internalCount : 6800, environmentCount: 0,
     surfaceDensity: 0.78, clusterDensity: 0.82, size: refined ? platinum.size : 1.24, sizeVariation: baseline ? 0.72 : refined ? platinum.sizeVariation : 0.86, opacity: 0.9,
-    brightness: baseline ? 1.47 : refined ? platinum.brightness : 1.3, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: geometryTreatment === 'legacy' ? platinum.displacementAmplitude : organic ? 0.0035 : baseline ? 0.005 : 0,
+    brightness: baseline ? 1.47 : refined ? platinum.brightness : 1.3, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: geometryTreatment === 'legacy' ? platinum.displacementAmplitude : organic ? (baseline ? 0.005 : 0.0035) : 0,
     motionSpeed: refined && !study.has('speed') ? platinum.surfaceMotion : 0.09 * (1 + (speed - 1) * 0.55), fresnelStrength: 0.72, imageMapEnabled: false,
     orbitalTreatment: 'pure', pixelRatio: renderer.getPixelRatio(),
   });

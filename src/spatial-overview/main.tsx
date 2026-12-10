@@ -58,7 +58,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   const copy = concepts[concept] ?? concepts.photonic;
   const material = new URLSearchParams(location.search).get('material');
   const treatment = new URLSearchParams(location.search).get('treatment') === 'graphite' ? 'graphite' : 'photonic';
-  const geometry = new URLSearchParams(location.search).get('geometry') ?? 'photonic';
+  const geometry = new URLSearchParams(location.search).get('geometry') ?? 'organic';
   const headerStudy = new URLSearchParams(location.search).get('nav');
   const header = headerStudy === 'integrated' || headerStudy === 'workspace' ? headerStudy : 'floating';
   const primary = ['#workspace', '#assistants', '#domains', '#knowledge'];
