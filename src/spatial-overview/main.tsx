@@ -219,10 +219,10 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         </select>
       </div>
       <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
-      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
+      <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
 
       <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Continue to AI Workspace"><span>Continue</span><ArrowUpRight size={16}/></button>
-      <span className="composer-message" aria-live="polite">{message || 'Review in AI Workspace before running'}</span>
+      <span className="composer-message" aria-live="polite">{message}</span>
     </form>
 
     <div className="spatial-disclaimer" role="status"><span className="disclaimer-dot" aria-hidden="true"/>{webglAvailable ? 'Synthetic demonstration · no live inference' : '3D rendering is unavailable · domain navigation remains available'}</div>

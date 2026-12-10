@@ -343,7 +343,7 @@ function makeInternal(count: number, formation: ParticleFormation, depth: number
     brightness[i] = (0.26 + rand() * 0.48) * (concentrated ? 1.25 : 0.72) * (formation === 'Neural Intelligence' ? 1.2 : 1);
     if (volumetric) {
       const flow = 0.5 + 0.5 * Math.sin(p.x * 7 + p.y * 4 - p.z * 5);
-      brightness[i] *= (0.48 + flow * flow * 0.85) * (1 - 0.55 * p.length());
+      brightness[i] *= (0.45 + flow * flow * 1.35) * (1 - 0.68 * p.length());
     }
     phases[i] = rand() * Math.PI * 2;
     seeds[i] = rand();
