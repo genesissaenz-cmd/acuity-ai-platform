@@ -67,7 +67,9 @@ void main() {
   p += vec3(sin(phase * 0.41), cos(phase * 0.37), sin(phase * 0.29)) * uDisplacement * 0.12 * aLayer;
   vec3 pointerDelta = p - uPointer;
   float pointerFalloff = exp(-dot(pointerDelta, pointerDelta) * 7.0) * uPointerStrength;
-  p += normalize(pointerDelta + normal * 0.025) * pointerFalloff * 0.026;
+  vec3 pointerTangent = pointerDelta - normal * dot(pointerDelta, normal);
+  float surfaceConstraint = 1.0 - smoothstep(0.74, 0.98, aLayer);
+  p += normalize(pointerTangent + vec3(0.00001)) * pointerFalloff * 0.026 * surfaceConstraint;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float perspective = 8.4 / max(1.0, -mv.z);
@@ -253,7 +255,7 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
     const lat = Math.asin(n.y);
     const legacyWave = Math.sin(phi * cfg.bands + lat * 5.0) * 0.035 + Math.cos(phi * 3.0 - lat * 8.0) * cfg.bulge;
     const precisionWave = Math.sin(phi * 1.15 + lat * 0.8) * 0.002 + Math.cos(phi * 0.72 - lat * 1.1) * 0.0015;
-    const wave = legacyPathways ? legacyWave : precisionGeometry ? precisionWave : Math.sin(phi * 2.0 + lat * 2.4) * 0.008 + Math.cos(phi * 3.0 - lat * 1.8) * cfg.bulge * 0.16;
+    const wave = legacyPathways ? legacyWave : precisionGeometry ? 0 : Math.sin(phi * 2.0 + lat * 2.4) * 0.008 + Math.cos(phi * 3.0 - lat * 1.8) * cfg.bulge * 0.16;
     const pole = Math.pow(Math.abs(n.y), cfg.clusterPower + 0.4);
     const band = legacyPathways
       ? Math.pow(0.5 + 0.5 * Math.sin(phi * cfg.bands + lat * 3), cfg.densityMode === 0 ? 2.5 : 1.25)
