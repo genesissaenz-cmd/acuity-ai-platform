@@ -1,3 +1,4 @@
+import { platinumRefined as platinum } from '../spatial-overview/platinum-preset.js';
 import * as THREE from 'three';
 import GUI from 'lil-gui';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1027,6 +1028,20 @@ function applyOverviewStudy() {
 studyFolder.add(overviewStudy, 'density', ['Delicate', 'Balanced', 'Detailed']).onChange(applyOverviewStudy);
 studyFolder.add(overviewStudy, 'motion', ['Refined', 'Balanced', 'Dynamic']).onChange(applyOverviewStudy);
 studyFolder.add(overviewStudy, 'organic').onChange(applyOverviewStudy);
+studyFolder.add({ applyPlatinum() {
+  applyFormationPreset('Photonic Sphere');
+  setOrbitalTreatment('Pure Photonic Core');
+  Object.assign(params, {
+    surfaceCount: platinum.surfaceCount, internalCount: platinum.internalCount,
+    environmentCount: platinum.environmentCount, particleSize: platinum.size,
+    particleSizeVariation: platinum.sizeVariation, particleBrightness: platinum.brightness,
+    displacementAmplitude: platinum.displacementAmplitude, motionSpeed: platinum.surfaceMotion,
+    ambientRotationSpeed: 0.008 * platinum.ambientMultiplier, imageMapEnabled: false,
+  });
+  syncSpatialUniforms();
+  updateShaderControllers();
+  rebuildParticleSystems();
+} }, 'applyPlatinum').name(platinum.name);
 studyFolder.add({ apply: applyOverviewStudy }, 'apply').name('Apply overview study');
 particleFolder.add(params, 'surfaceCount', 5000, 40000, 1000).name('Surface points').onChange(() => rebuildParticleSystems());
 particleFolder.add(params, 'internalCount', 0, 18000, 500).name('Internal points').onChange(() => rebuildParticleSystems());

@@ -1,3 +1,4 @@
+import { platinumRefined as platinum } from './platinum-preset.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -93,19 +94,20 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   root.scale.setScalar(composition.scale);
   const spatial = new SpatialInteractionController(camera, root, composition.center);
   const study = new URLSearchParams(location.search);
+  const refined = !study.has('density') && study.get('preset') !== 'balanced';
   const baseline = study.get('density') === 'baseline';
-  const surfaceCount = ({ delicate: 18400, balanced: 23200, detailed: 27200, baseline: 32000 })[study.get('density') ?? ''] ?? 23200;
-  const speed = baseline ? 1 : ({ refined: 1.25, balanced: 1.4, dynamic: 1.6 })[study.get('speed') ?? ''] ?? 1.4;
+  const surfaceCount = ({ delicate: 18400, balanced: 23200, detailed: 27200, baseline: 32000 })[study.get('density') ?? ''] ?? (refined ? platinum.surfaceCount : 23200);
+  const speed = baseline ? 1 : ({ refined: 1.25, balanced: 1.4, dynamic: 1.6 })[study.get('speed') ?? ''] ?? (refined ? platinum.ambientMultiplier : 1.4);
   const organic = !baseline && study.get('shape') !== 'sphere';
   const settings = { ...baseSettings, ambientRotationSpeed: baseSettings.ambientRotationSpeed * speed };
   const systems: ParticleSystemHandle[] = [];
   const palette = { base: '#aab8c5', highlight: '#f3f8fc' };
   const qualityFactor = () => window.innerWidth < 640 ? 0.58 : rendererPixelRatio() >= 1.45 ? 1 : rendererPixelRatio() >= 1 ? 0.88 : 0.72;
   const options = (): ParticleOptions => ({
-    formation: 'Photonic Sphere', surfaceCount, internalCount: baseline ? 9000 : 6800, environmentCount: 0,
-    surfaceDensity: 0.78, clusterDensity: 0.82, size: 1.24, sizeVariation: baseline ? 0.72 : 0.86, opacity: 0.9,
-    brightness: baseline ? 1.47 : 1.3, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: organic ? 0.028 : 0.005,
-    motionSpeed: 0.09 * (1 + (speed - 1) * 0.55), fresnelStrength: 0.72, imageMapEnabled: false,
+    formation: 'Photonic Sphere', surfaceCount, internalCount: baseline ? 9000 : refined ? platinum.internalCount : 6800, environmentCount: 0,
+    surfaceDensity: 0.78, clusterDensity: 0.82, size: refined ? platinum.size : 1.24, sizeVariation: baseline ? 0.72 : refined ? platinum.sizeVariation : 0.86, opacity: 0.9,
+    brightness: baseline ? 1.47 : refined ? platinum.brightness : 1.3, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: organic ? (refined ? platinum.displacementAmplitude : 0.028) : baseline ? 0.005 : 0,
+    motionSpeed: refined && !study.has('speed') ? platinum.surfaceMotion : 0.09 * (1 + (speed - 1) * 0.55), fresnelStrength: 0.72, imageMapEnabled: false,
     orbitalTreatment: 'pure', pixelRatio: renderer.getPixelRatio(),
   });
   let currentQualityFactor = -1;
@@ -117,7 +119,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
     const opts = options();
     for (const [layer, count, seed] of [['surface', opts.surfaceCount, 7331], ['internal', opts.internalCount, 9157]] as const) {
       const actualCount = Math.max(3000, Math.round(count * factor));
-      const system = createParticleSystem(layer as ParticleLayer, actualCount, opts, palette, seed);
+      const system = createParticleSystem(layer as ParticleLayer, actualCount, opts, refined && layer === 'internal' ? platinum.internalPalette : palette, seed);
       root.add(system.points); systems.push(system);
       const uniforms = system.points.material.uniforms;
       uniforms.uFocalIntensity.value = 1.02;
@@ -135,7 +137,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(renderer.getPixelRatio());
   const renderPass = new RenderPass(scene, camera);
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), baseline ? 0.085 : 0.065, 0.18, 0.94);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), baseline ? 0.085 : refined ? platinum.bloom : 0.065, 0.18, 0.94);
   const outputPass = new OutputPass();
   const antialiasPass = new SMAAPass();
   composer.addPass(renderPass);
@@ -292,7 +294,8 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       const interaction = spatial.update(dt, settings, reducedMotion.matches);
       const particleOptions = options();
       systems.forEach(system => {
-        updateParticleSystem(system, particleOptions, shaderTime);
+        updateParticleSystem(system, refined && !study.has('speed') && system.layer === 'internal'
+          ? { ...particleOptions, motionSpeed: platinum.internalMotion } : particleOptions, shaderTime);
         const uniforms = system.points.material.uniforms;
         uniforms.uPointer.value.copy(interaction.pointerLocal);
         uniforms.uPointerStrength.value = interaction.pointerStrength;
