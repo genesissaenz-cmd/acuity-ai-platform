@@ -22,6 +22,8 @@ export type ParticleOptions = {
   imageMapEnabled: boolean;
   orbitalTreatment: 'legacy' | 'pure' | 'precision' | 'equatorial';
   pixelRatio: number;
+  scatteredShell?: boolean;
+  volumetricInterior?: boolean;
 };
 
 export type ParticleSystemHandle = {
@@ -221,7 +223,7 @@ function fibonacci(index: number, count: number) {
   return new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r);
 }
 
-function makeSurface(count: number, formation: ParticleFormation, density: number, seed: number, imageMapEnabled: boolean, orbitalTreatment: ParticleOptions['orbitalTreatment']) {
+function makeSurface(count: number, formation: ParticleFormation, density: number, seed: number, imageMapEnabled: boolean, orbitalTreatment: ParticleOptions['orbitalTreatment'], scatteredShell = false) {
   const rand = seeded(seed);
   const cfg = FORMATIONS[formation];
   const precisionGeometry = orbitalTreatment === 'pure' && formation === 'Photonic Sphere';
@@ -239,6 +241,16 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
     // while preserving its even coverage and deterministic reset behavior.
     const jitter = legacyPathways ? 0.014 : precisionGeometry ? 0 : 0.02;
     const n = fibonacci(i, count).add(new THREE.Vector3((rand() - 0.5) * jitter, (rand() - 0.5) * jitter, (rand() - 0.5) * jitter)).normalize();
+    if (scatteredShell) {
+      const tangent = new THREE.Vector3(-n.z, 0, n.x);
+      if (tangent.lengthSq() < 1e-8) tangent.set(1, 0, 0);
+      tangent.normalize();
+      const bitangent = new THREE.Vector3().crossVectors(n, tangent);
+      const angle = rand() * Math.PI * 2;
+      const offset = Math.sqrt(rand() * 4 * Math.PI / count) * 0.79;
+      n.addScaledVector(tangent, offset * Math.cos(angle))
+        .addScaledVector(bitangent, offset * Math.sin(angle)).normalize();
+    }
     const pathway = legacyPathways && i % 5 === 0;
     if (pathway) {
       const route = i % pathwayCount;
@@ -287,7 +299,7 @@ function makeSurface(count: number, formation: ParticleFormation, density: numbe
   return { positions, normals, sizes, brightness, phases, seeds, layers };
 }
 
-function makeInternal(count: number, formation: ParticleFormation, depth: number, clusterDensity: number, seed: number) {
+function makeInternal(count: number, formation: ParticleFormation, depth: number, clusterDensity: number, seed: number, volumetric = false) {
   const rand = seeded(seed);
   const cfg = FORMATIONS[formation];
   const positions = new Float32Array(count * 3);
@@ -313,17 +325,29 @@ function makeInternal(count: number, formation: ParticleFormation, depth: number
     const p = neuralPath
       ? center.clone().addScaledVector(axis, Math.cos(angle) * spread * 1.4).addScaledVector(side, Math.sin(angle) * spread * 0.72).addScaledVector(center.clone().normalize(), Math.sin(angle * 0.18) * 0.07)
       : center.clone().add(n.multiplyScalar(spread));
+    if (volumetric) {
+      const y = rand() * 2 - 1;
+      const angle = rand() * Math.PI * 2;
+      const planar = Math.sqrt(1 - y * y);
+      p.set(planar * Math.cos(angle), y, planar * Math.sin(angle));
+      const lobe = 0.5 + 0.5 * Math.sin(p.x * 3.8 + p.y * 4.1 - p.z * 2.5);
+      p.multiplyScalar((0.76 + 0.16 * lobe) * Math.cbrt(rand()));
+    }
     const maxR = 0.72 - depth * 0.25;
-    if (p.length() > maxR) p.setLength(maxR);
+    if (!volumetric && p.length() > maxR) p.setLength(maxR);
     const k = i * 3;
     positions[k] = p.x; positions[k + 1] = p.y; positions[k + 2] = p.z;
     const normal = p.clone().normalize();
     normals[k] = normal.x; normals[k + 1] = normal.y; normals[k + 2] = normal.z;
     sizes[i] = 0.68 + Math.pow(rand(), 1.5) * 1.2;
     brightness[i] = (0.26 + rand() * 0.48) * (concentrated ? 1.25 : 0.72) * (formation === 'Neural Intelligence' ? 1.2 : 1);
+    if (volumetric) {
+      const flow = 0.5 + 0.5 * Math.sin(p.x * 7 + p.y * 4 - p.z * 5);
+      brightness[i] *= (0.48 + flow * flow * 0.85) * (1 - 0.55 * p.length());
+    }
     phases[i] = rand() * Math.PI * 2;
     seeds[i] = rand();
-    layers[i] = 0.28 + rand() * 0.5;
+    layers[i] = volumetric ? 0.28 + p.length() * 0.56 : 0.28 + rand() * 0.5;
   }
   return { positions, normals, sizes, brightness, phases, seeds, layers };
 }
@@ -358,9 +382,9 @@ export function createParticleSystem(
   seed: number,
 ): ParticleSystemHandle {
   const data = layer === 'surface'
-    ? makeSurface(count, options.formation, options.surfaceDensity, seed, options.imageMapEnabled, options.orbitalTreatment)
+    ? makeSurface(count, options.formation, options.surfaceDensity, seed, options.imageMapEnabled, options.orbitalTreatment, options.scatteredShell)
     : layer === 'internal'
-      ? makeInternal(count, options.formation, options.internalDepth, options.clusterDensity, seed)
+      ? makeInternal(count, options.formation, options.internalDepth, options.clusterDensity, seed, options.volumetricInterior)
       : makeEnvironment(count, seed);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
