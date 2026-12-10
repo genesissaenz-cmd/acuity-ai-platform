@@ -5,6 +5,7 @@ import type { DomainVisualizationRecord } from '../graphics-lab/domain-contract.
 import { mountSpatialNucleus, type SpatialNucleusHandle } from './nucleus-runtime.js';
 import './spatial-overview.css';
 import './optical-finishing.css';
+import './instrument-layout.css';
 
 type Concept = 'photonic' | 'observatory' | 'studio';
 const concept = (document.documentElement.dataset.concept ?? 'photonic') as Concept;
@@ -172,6 +173,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     {concept === 'studio' && <div className="studio-caption" aria-hidden="true"><span>Institutional framework</span><b>Connected by shared intelligence</b></div>}
 
     <aside className={`context-inspector${selectedDomain ? ' has-selection' : ''}`} aria-live="polite" aria-label={selectedDomain ? `${selectedDomain.label} domain details` : 'Institutional framework summary'}>
+      <div className="inspector-readout">
       {selectedDomain ? <>
         <div className="inspector-topline"><span className={`availability-dot ${selectedDomain.availability}`} aria-hidden="true"/>
           <span>{selectedDomain.availability === 'configured' ? 'Configured' : selectedDomain.availability === 'unconfigured' ? 'Not configured' : 'Configuration not supplied'}</span>
@@ -189,7 +191,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           {selectedDomain.approvedSkills?.length ? <div className="inspector-section"><span>Approved skills</span><p>{selectedDomain.approvedSkills.map(item => item.label).join(', ')}</p></div> : null}
         </details> : null}
         {selectedDomain.execution && <div className="inspector-footer"><Activity size={14}/><span>{selectedDomain.execution.recordedCount} recorded executions</span></div>}
-        <a className="inspector-action" href={workspaceHref}>Open AI Workspace <ArrowUpRight size={14}/></a>
+
       </> : <>
         <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Institutional framework</span></div>
 
@@ -200,15 +202,19 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           <div><strong>{domainRecords.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0)}</strong><span>allocated positions</span></div>
         </div>
         <p className="fact-footnote">Functions and positions describe institutional design, not active assistants.</p>
-        <button className="explore-prompt" type="button" onClick={() => document.querySelector<HTMLButtonElement>('.directory-entry')?.focus()}>
-          Explore a domain <ChevronDown size={14}/>
-        </button>
       </>}
+      </div>
+      <div className="inspector-controls">
+        {selectedDomain ? <a className="inspector-action" href={workspaceHref}>Open AI Workspace <ArrowUpRight size={14}/></a> :
+          <button className="explore-prompt" type="button" onClick={() => document.querySelector<HTMLButtonElement>('.directory-entry')?.focus()}>
+            Explore a domain <ArrowUpRight size={14}/>
+          </button>}
+      </div>
     </aside>
 
     <form className={`task-composer${embedded ? ' embedded-workspace' : ''}${message ? ' has-message' : ''}`} onSubmit={submitSyntheticTask} aria-label="Institutional task composer">
       <div className="composer-context">
-        <span className="composer-symbol"><Command size={16}/></span>
+        <span className="dock-context-label" aria-hidden="true">Task context</span>
         <label className="sr-only" htmlFor="task-context">Task context</label>
         <select id="task-context" value={selectedId ?? ''} onChange={event => {
           const id = event.target.value || null;
@@ -221,7 +227,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       <label className="sr-only" htmlFor="task-prompt">Describe an institutional task</label>
       <textarea id="task-prompt" rows={1} maxLength={1200} value={task} onChange={event => { setTask(event.target.value); setMessage(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="What would you like to accomplish?" />
 
-      <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Continue to AI Workspace"><span>Continue</span><ArrowUpRight size={16}/></button>
+      <button className="composer-submit" type="submit" disabled={!task.trim()} aria-label="Review task: Continue to AI Workspace"><span>Review task</span><ArrowUpRight size={16}/></button>
       <span className="composer-message" aria-live="polite">{message}</span>
     </form>
 

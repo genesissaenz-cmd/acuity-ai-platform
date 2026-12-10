@@ -158,9 +158,6 @@
   background: linear-gradient(147deg,#1b2632,#0d141d 62%,#0b1017);
   box-shadow: inset 1px 0 #b5d3e41a, inset -1px 0 #b5d3e412, 0 20px 42px #0005;
 }
-.concept-photonic .context-inspector > :not(.inspector-topline, .explore-prompt, .inspector-action) {
-  margin-inline: 19px;
-}
 .spatial-os.concept-photonic[data-treatment] .inspector-topline {
   padding: 8px 19px;
   min-height: 37px;
