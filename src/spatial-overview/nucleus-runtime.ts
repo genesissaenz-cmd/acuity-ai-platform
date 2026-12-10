@@ -92,15 +92,20 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   root.position.copy(composition.center);
   root.scale.setScalar(composition.scale);
   const spatial = new SpatialInteractionController(camera, root, composition.center);
-  const settings = { ...baseSettings };
+  const study = new URLSearchParams(location.search);
+  const baseline = study.get('density') === 'baseline';
+  const surfaceCount = ({ delicate: 18400, balanced: 23200, detailed: 27200, baseline: 32000 })[study.get('density') ?? ''] ?? 23200;
+  const speed = baseline ? 1 : ({ refined: 1.25, balanced: 1.4, dynamic: 1.6 })[study.get('speed') ?? ''] ?? 1.4;
+  const organic = !baseline && study.get('shape') !== 'sphere';
+  const settings = { ...baseSettings, ambientRotationSpeed: baseSettings.ambientRotationSpeed * speed };
   const systems: ParticleSystemHandle[] = [];
   const palette = { base: '#aab8c5', highlight: '#f3f8fc' };
   const qualityFactor = () => window.innerWidth < 640 ? 0.58 : rendererPixelRatio() >= 1.45 ? 1 : rendererPixelRatio() >= 1 ? 0.88 : 0.72;
   const options = (): ParticleOptions => ({
-    formation: 'Photonic Sphere', surfaceCount: 32000, internalCount: 9000, environmentCount: 0,
-    surfaceDensity: 0.78, clusterDensity: 0.82, size: 1.24, sizeVariation: 0.72, opacity: 0.9,
-    brightness: 1.47, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: 0.005,
-    motionSpeed: 0.09, fresnelStrength: 0.72, imageMapEnabled: false,
+    formation: 'Photonic Sphere', surfaceCount, internalCount: baseline ? 9000 : 6800, environmentCount: 0,
+    surfaceDensity: 0.78, clusterDensity: 0.82, size: 1.24, sizeVariation: baseline ? 0.72 : 0.86, opacity: 0.9,
+    brightness: baseline ? 1.47 : 1.3, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: organic ? 0.028 : 0.005,
+    motionSpeed: 0.09 * (1 + (speed - 1) * 0.55), fresnelStrength: 0.72, imageMapEnabled: false,
     orbitalTreatment: 'pure', pixelRatio: renderer.getPixelRatio(),
   });
   let currentQualityFactor = -1;
@@ -130,7 +135,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(renderer.getPixelRatio());
   const renderPass = new RenderPass(scene, camera);
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.085, 0.18, 0.94);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), baseline ? 0.085 : 0.065, 0.18, 0.94);
   const outputPass = new OutputPass();
   const antialiasPass = new SMAAPass();
   composer.addPass(renderPass); composer.addPass(bloomPass); composer.addPass(outputPass); composer.addPass(antialiasPass);
