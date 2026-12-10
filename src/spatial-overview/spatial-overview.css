@@ -390,3 +390,68 @@ html.spatial-preview body { overflow: hidden; background: var(--ink); color: var
   .spatial-os .embedded-workspace .composer-submit { flex-direction: row; white-space: nowrap; font-size: 11px; }
   .spatial-os .embedded-workspace > p { font-size: 10px; }
 }
+
+/* The spatial surfaces share a neutral base. Blue marks focus or selection. */
+.spatial-os:not([data-material="previous"]) {
+  --optical-glass: linear-gradient(124deg, #212831d9, #10161ded 50%, #111922db);
+  --obsidian-surface: linear-gradient(145deg, #171c23, #0d1117 72%);
+  --graphite-surface: linear-gradient(110deg, #222830, #12171f 54%, #191e25);
+  --optical-edge: #d9e5f328;
+  --blue: #88bfff;
+}
+.spatial-os[data-material="obsidian"] { --optical-glass: var(--obsidian-surface); }
+.spatial-os:not([data-material="previous"]) :is(.header-floating .product-navigation, .context-inspector) {
+  background: var(--optical-glass);
+  border: 1px solid var(--optical-edge);
+  border-radius: 8px;
+  box-shadow: inset 0 1px #ffffff12, 0 10px 30px #0005;
+  backdrop-filter: none;
+}
+.spatial-os[data-material="glass"] :is(.header-floating .product-navigation, .context-inspector) {
+  backdrop-filter: blur(10px) saturate(.85);
+}
+.spatial-os:not([data-material="previous"]) .header-floating .product-navigation { padding: 3px 6px; }
+.spatial-os:not([data-material="previous"]) .product-navigation a.current {
+  background: #0003;
+  color: #badcff;
+  box-shadow: inset 0 -2px #7daee5;
+}
+.spatial-os:not([data-material="previous"]) .domain-directory {
+  background: var(--obsidian-surface);
+  border: 0;
+  border-top: 1px solid var(--optical-edge);
+  backdrop-filter: none;
+}
+.spatial-os:not([data-material="previous"]) .directory-entry { font-variant-numeric: tabular-nums; }
+.spatial-os:not([data-material="previous"]) .directory-entry[aria-pressed="true"] {
+  color: #c4e2ff;
+  box-shadow: inset 2px 0 #82b9ed;
+}
+.spatial-os:not([data-material="previous"]) .domain-annotation {
+  background: linear-gradient(90deg, #080e16e8, #080e163f);
+  border-color: transparent;
+  border-radius: 2px;
+}
+.spatial-os:not([data-material="previous"]) .domain-annotation.is-selected {
+  background: linear-gradient(90deg, #152a42, #10203666);
+  color: #c4e2ff;
+}
+.spatial-os:not([data-material="previous"]) .leader { stroke-width: .75; }
+.spatial-os:not([data-material="previous"]) .context-inspector { max-height: min(58vh, 520px); overflow-y: auto; }
+.spatial-os:not([data-material="previous"]) .framework-facts strong { font-variant-numeric: tabular-nums; font-weight: 500; }
+.spatial-os:not([data-material="previous"]) .embedded-workspace {
+  background: var(--graphite-surface);
+  border-color: var(--optical-edge);
+  backdrop-filter: none;
+}
+.spatial-os:not([data-material="previous"]) .embedded-workspace .composer-submit { background: #20334a; color: #d9ebff; }
+@media (max-width: 700px) {
+  .spatial-os:not([data-material="previous"]) .context-inspector { max-height: 185px; }
+  .spatial-os:not([data-material="previous"]) .header-floating .product-navigation { padding: 8px; }
+}
+
+@media (max-width: 700px) {
+  .spatial-os.concept-photonic:not([data-material="previous"]) .domain-directory { bottom: 94px; }
+  .spatial-os.concept-photonic:not([data-material="previous"]) .context-inspector { bottom: 282px; }
+  .spatial-os.concept-photonic:not([data-material="previous"]) .spatial-disclaimer { bottom: 261px; }
+}

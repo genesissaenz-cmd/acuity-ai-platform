@@ -56,6 +56,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
   }, [assistants, domains, embedded, skills]);
   const selectedDomain = useMemo(() => domainRecords.find(domain => domain.id === selectedId) ?? null, [domainRecords, selectedId]);
   const copy = concepts[concept] ?? concepts.photonic;
+  const material = new URLSearchParams(location.search).get('material');
   const headerStudy = new URLSearchParams(location.search).get('nav');
   const header = headerStudy === 'integrated' || headerStudy === 'workspace' ? headerStudy : 'floating';
   const primary = ['#workspace', '#assistants', '#domains', '#knowledge'];
@@ -87,7 +88,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
     setMessage('Preview only. No task was sent and no AI inference was run.');
   }
 
-  return <main id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept}`} data-concept={concept}>
+  return <main id="overview-content" tabIndex={-1} className={`spatial-os concept-${concept}`} data-concept={concept} data-material={material === 'obsidian' || material === 'previous' ? material : 'glass'}>
     <a className="spatial-skip-link" href="#overview-content">Skip to content</a>
     <section className="spatial-stage" ref={stageRef} aria-label="Interactive institutional intelligence visualization">
       <canvas ref={canvasRef} className="nucleus-canvas" aria-label="Real-time three-dimensional intelligence nucleus. Drag to rotate; select a domain to explore." role="img" />
@@ -99,6 +100,10 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
           <button type="button" onClick={returnToOverview} aria-label="Return to the overview" title="Return to overview">{selectedDomain ? <X size={15} /> : <Compass size={15} />}</button>
         </div>
         <div className="directory-list" data-domain-directory />
+        {!webglAvailable && <div className="directory-list">{domainRecords.map(domain =>
+          <button type="button" className="directory-entry" key={domain.id} aria-pressed={selectedId === domain.id}
+            onClick={() => setSelectedId(domain.id)}><span className="directory-label">{domain.label}</span>
+            <span className="directory-count">{domain.definedFunctionCount} functions</span></button>)}</div>}
         <p className="directory-caption">{domainRecords.length} authorized domains · framework reference</p>
       </nav>
     </section>
@@ -168,7 +173,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
         <div className="inspector-topline"><span className="availability-dot configured" aria-hidden="true"/><span>Framework reference</span></div>
         <span className="section-overline">{concept === 'studio' ? 'Institutional scope' : 'Institutional framework'}</span>
         <h2>{concept === 'studio' ? 'Built around seven domains.' : 'Framework scope'}</h2>
-        <p className="domain-description">The framework organizes institutional responsibilities across the domains available to you.</p>
+        <p className="domain-description">Responsibilities across your available domains.</p>
         <div className="framework-facts">
           <div><strong>{domainRecords.reduce((sum, domain) => sum + domain.definedFunctionCount, 0)}</strong><span>defined functions</span></div>
           <div><strong>{domainRecords.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0)}</strong><span>allocated positions</span></div>
@@ -199,7 +204,7 @@ export function SpatialOverview({ embedded = false, domains, assistants = [], sk
       <span className="composer-message" aria-live="polite">{message || 'Synthetic preview · no task is sent'}</span>
     </form> : <section className="task-composer embedded-workspace" aria-label="AI workspace shortcut">
       <div className="composer-context"><span className="composer-symbol"><Command size={16}/></span><span>AI Workspace</span></div>
-      <p>Start a governed task in your workspace.</p>
+      <p>{selectedDomain ? `Exploring ${selectedDomain.label}` : 'Start a task or continue a conversation.'}</p>
       <a className="composer-submit" href={workspaceHref}><span>Open workspace</span><ArrowUpRight size={16}/></a>
       <span className="composer-message">{runCount} recent executions · {runCount ? 'recorded activity' : 'ready for a first task'}</span>
     </section>}
