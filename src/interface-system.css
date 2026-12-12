@@ -650,3 +650,42 @@
   border-color: var(--border-control);
   color: var(--text-primary);
 }
+
+.relationship-mode { display: flex; gap: 8px; padding: 0 clamp(16px, 2vw, 26px) 14px; }
+.acuity-app .relationship-mode .secondary[aria-pressed="true"],
+.relationship-branches [aria-pressed="true"] { background: var(--surface-hover); border-color: var(--optical-edge); }
+.capability-relationships { min-width: 0; padding: clamp(12px, 2vw, 24px); }
+.relationship-root { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.relationship-branches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 16px;
+  margin-block: 14px;
+}
+.relationship-branches > section { min-width: 0; border-block-start: 1px solid var(--optical-edge); padding-top: 10px; }
+.relationship-branches h3, .relationship-inspector h3 { margin: 0 0 8px; font-size: var(--ui-type-body); }
+.relationship-branches ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 0; }
+.relationship-branches button {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--optical-inset);
+}
+.relationship-branches button:hover { background: var(--surface-hover); }
+.relationship-inspector { margin-top: 14px; }
+.relationship-inspector p { margin: 0 0 12px; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .acuity-app .optical-window[data-relit]::before {
+    background: radial-gradient(ellipse 100px 72px at var(--reflection-x, 50%) var(--reflection-y, 0%), rgba(194, 234, 247, .08), transparent 100%);
+  }
+  :is(.spatial-manage-menu, .profile-popover, .command-dialog)[data-relit] {
+    outline: 1px solid var(--optical-edge);
+  }
+}
+.acuity-app .optical-window:focus-within { border-color: var(--optical-edge); }

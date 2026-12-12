@@ -1,3 +1,4 @@
+import { CapabilityRelationships, RelationshipMode } from './capability-relationships.js';
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, Bot, BookOpen, Search, ShieldCheck, Wrench } from 'lucide-react';
 import type { InstitutionalFrameworkSnapshot } from './institutional-data.js';
@@ -7,10 +8,11 @@ export type DiscoverableAssistant={
   skills:{name:string;title:string;version:string}[];tools:{id:string;name:string}[];references:{id:string;title:string;kind:string}[];
 };
 
-export function AssistantDiscovery({assistants,domains,framework,onPrepare,onManage}:{
+export function AssistantDiscovery({assistants,domains,framework,onPrepare,onPrepareSkill,onManage}:{
   assistants:DiscoverableAssistant[];domains:string[];framework?:InstitutionalFrameworkSnapshot|null;
-  onPrepare(assistant:DiscoverableAssistant):void;onManage?:()=>void;
+  onPrepare(assistant:DiscoverableAssistant):void;onPrepareSkill?(assistant:DiscoverableAssistant, name:string, version:string):void;onManage?:()=>void;
 }){
+  const [relationships,setRelationships]=useState(false);
   const [query,setQuery]=useState('');
   const [domainFilter,setDomainFilter]=useState('all');
   const [selectedId,setSelectedId]=useState('');
@@ -33,6 +35,7 @@ export function AssistantDiscovery({assistants,domains,framework,onPrepare,onMan
       <label className="assistant-domain-filter"><span>Domain</span><select aria-label="Filter assistants by domain" value={domainFilter} onChange={event=>setDomainFilter(event.target.value)}><option value="all">All accessible domains</option>{domains.map(domain=><option key={domain} value={domain}>{domain}</option>)}</select></label>
       {onManage&&<button className="secondary" type="button" onClick={onManage}>Manage assistants</button>}
     </div>
+    <RelationshipMode enabled={relationships} onChange={setRelationships}/>
     {assistants.length===0 ? <div className="assistant-empty"><Bot size={25}/><strong>No assistants are available</strong><p>Configured assistants for your accessible domains will appear here.</p></div> :
       filtered.length===0 ? <div className="assistant-empty"><Search size={23}/><strong>No assistants match</strong><p>Try a different name, capability or domain.</p></div> :
       <div className="assistant-discovery-grid">
@@ -41,7 +44,14 @@ export function AssistantDiscovery({assistants,domains,framework,onPrepare,onMan
             <span className="assistant-result-mark"><Bot size={17}/></span><span className="assistant-result-copy"><strong>{assistant.name}</strong><small>{assistant.domain} · v{assistant.version}</small></span><ArrowUpRight size={14}/>
           </button>)}
         </nav>
-        {selected&&<aside className="assistant-detail optical-window" aria-label={`${selected.name} details`}>
+        {selected&&relationships&&<CapabilityRelationships key={selected.id} subject={selected.name} prepare={()=>onPrepare(selected)} groups={[
+          {label:'Institutional domain',nodes:[{id:'domain',label:selected.domain,detail:'The domain this assistant is configured to support.'}]},
+          {label:'Assigned skills',nodes:selected.skills.map(skill=>({id:'skill:'+skill.name+'@'+skill.version,label:skill.title,detail:'Version '+skill.version,prepare:onPrepareSkill?()=>onPrepareSkill(selected,skill.name,skill.version):undefined}))},
+          {label:'Knowledge references',nodes:selected.references.map(item=>({id:'reference:'+item.id,label:item.title,detail:item.kind}))},
+          {label:'Available tools',nodes:selected.tools.map(item=>({id:'tool:'+item.id,label:item.name,detail:'Available to '+selected.name+'.'}))},
+          {label:'Defined functions',nodes:[],empty:'No direct function mapping is available for this assistant.'}
+        ]}/>}
+        {selected&&!relationships&&<aside className="assistant-detail optical-window" aria-label={`${selected.name} details`}>
           <div className="assistant-detail-heading"><span className="assistant-detail-mark"><Bot size={20}/></span><div><p>{selected.domain}</p><h2>{selected.name}</h2><span>Version {selected.version}</span></div></div>
           <p className="assistant-description">{selected.description||'No assistant description is available.'}</p>
           <div className="assistant-availability"><span className="assistant-status-dot"/>{selected.approval?'Requires approval for gated runs':'Available in your workspace'}</div>

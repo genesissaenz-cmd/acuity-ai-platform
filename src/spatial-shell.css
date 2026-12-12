@@ -331,21 +331,21 @@ body { overflow-x: hidden; }
 .spatial-overview-layer.is-active { pointer-events:auto; }
 .spatial-overview-layer.is-exiting { pointer-events:none; }
 .spatial-workspace-view { position:relative; z-index:2; width:100%; }
-.spatial-workspace-view.is-outgoing { pointer-events:none; }
-.spatial-overview-layer.is-exiting .spatial-stage { opacity:0; transform:scale(.91); filter:blur(2px); }
-.spatial-overview-layer.is-exiting .domain-annotations { opacity:0; transform:scale(.97); }
+.spatial-workspace-view.is-outgoing { pointer-events:none; opacity:0; transition:opacity 180ms ease; }
+.spatial-overview-layer.is-exiting :is(.domain-annotations,.domain-leaders) { opacity:0; }
 .spatial-overview-layer.is-exiting .orientation-note { opacity:0; transform:translateX(-18px); }
 .spatial-overview-layer.is-exiting .domain-directory { opacity:0; transform:translateX(-24px); }
 .spatial-overview-layer.is-exiting .context-inspector { opacity:0; transform:translate(18px,-38%); }
 .spatial-overview-layer.is-exiting .task-composer { opacity:0; transform:translate(-50%,16px) scale(.98); }
 .spatial-overview-layer.is-exiting .overview-footer { opacity:0; }
-.spatial-os.shared-shell :is(.spatial-stage,.domain-annotations,.orientation-note,.domain-directory,.context-inspector,.task-composer,.overview-footer) { transition:opacity 210ms cubic-bezier(.2,.7,.2,1),transform 240ms cubic-bezier(.2,.7,.2,1),filter 240ms ease; }
+.spatial-os.shared-shell :is(.spatial-stage,.domain-annotations,.domain-leaders,.orientation-note,.domain-directory,.context-inspector,.task-composer,.overview-footer) { transition:opacity 210ms cubic-bezier(.2,.7,.2,1),transform 240ms cubic-bezier(.2,.7,.2,1),filter 240ms ease; }
+.spatial-os.shared-shell .spatial-stage { transition:opacity 210ms ease; }
 .spatial-overview-layer.is-entering .spatial-stage { animation:overview-part-arrive 430ms cubic-bezier(.18,.75,.18,1) both; }
-.spatial-overview-layer.is-entering .domain-annotations { animation:overview-copy-arrive 330ms 55ms cubic-bezier(.18,.75,.18,1) both; }
+.spatial-overview-layer.is-entering :is(.domain-annotations,.domain-leaders) { animation:overview-copy-arrive 170ms 230ms ease both; }
 .spatial-overview-layer.is-entering .domain-directory { animation:overview-copy-left 330ms 35ms cubic-bezier(.18,.75,.18,1) both; }
 .spatial-overview-layer.is-entering .context-inspector { animation:overview-copy-right 340ms 70ms cubic-bezier(.18,.75,.18,1) both; }
 .spatial-overview-layer.is-entering .task-composer { animation:overview-copy-up 350ms 95ms cubic-bezier(.18,.75,.18,1) both; }
-@keyframes overview-part-arrive { from { opacity:.1; transform:scale(.91); filter:blur(2px); } to { opacity:1; transform:scale(1); filter:blur(0); } }
+@keyframes overview-part-arrive { from { opacity:.65; } to { opacity:1; } }
 @keyframes overview-copy-arrive { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:none; } }
 @keyframes overview-copy-left { from { opacity:0; transform:translateX(-18px); } to { opacity:1; transform:none; } }
 @keyframes overview-copy-right { from { opacity:0; transform:translate(14px,-38%); } to { opacity:1; transform:translateY(-38%); } }
@@ -410,9 +410,10 @@ body { overflow-x: hidden; }
   .workspace-context-surface { grid-column:auto; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .spatial-overview-layer.is-entering :is(.spatial-stage,.domain-annotations,.domain-directory,.context-inspector,.task-composer),
+  .spatial-overview-layer.is-entering :is(.spatial-stage,.domain-annotations,.domain-leaders,.domain-directory,.context-inspector,.task-composer),
   .spatial-workspace-view.is-entering :is(.workspace-page-head,.panel,.metric,.assistant-detail,.domain-workspace-detail,.workspace-context-surface) { animation:none!important; }
-  .spatial-overview-layer.is-exiting :is(.spatial-stage,.domain-annotations,.orientation-note,.domain-directory,.context-inspector,.task-composer,.overview-footer),
+  .spatial-overview-layer.is-exiting :is(.spatial-stage,.domain-annotations,.domain-leaders,.orientation-note,.domain-directory,.context-inspector,.task-composer,.overview-footer),
+  .spatial-workspace-view.is-outgoing,
   .spatial-workspace-view.is-exiting :is(.workspace-page-head,.panel,.metric,.workspace-context-surface) { opacity:1!important; transform:none!important; filter:none!important; transition:none!important; }
 }
 .spatial-workspace-view .panel { border-color:var(--optical-edge); }

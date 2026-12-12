@@ -43,10 +43,13 @@ const browserTitles=[
   ,'spatial scenes choreograph entry, return, operational navigation and interrupted routes'
   ,'assistant discovery is data-backed and prepares the selected assistant without starting inference'
   ,'persistent ambient lights and compact operational compositions render across route changes'
+  ,'authorized capability relationships prepare a task and preserve the directory'
+  ,'optical relighting tracks a local pointer and respects reduced motion'
+  ,'nucleus reverses an interrupted morph without replacing the renderer'
 ];
 const requiredApplicationTests=['async-security','collection-limits','governance','hosted-postgres','hosted-readiness','lifecycle',
   'observability','postgres-compatibility','postgres-resilience','postgres-security','postgres','provider-security','release',
-  'runtime','skill-governance','strict-verification','workflow','institutional-data'].map(name=>`tests/${name}.test.ts`);
+  'runtime','skill-governance','strict-verification','workflow','institutional-data','particle-targets'].map(name=>`tests/${name}.test.ts`);
 const requiredPostgresTests=['postgres-compatibility','postgres-resilience','postgres-security','postgres'].map(name=>`tests/${name}.test.ts`);
 
 const cluster=await startOwnedPostgresTestCluster();

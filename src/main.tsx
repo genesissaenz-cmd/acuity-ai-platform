@@ -1,3 +1,5 @@
+import { useOpticalRelighting } from './optical-relighting.js';
+import { CapabilityRelationships, RelationshipMode } from './capability-relationships.js';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
@@ -105,8 +107,10 @@ function RunDetails({ run, follow, compact = false }: { run: Run; follow?: () =>
 }
 
 function App() {
+  useOpticalRelighting();
   const [page, setPage] = useState(getPage);
   const [displayPage, setDisplayPage] = useState<Page>(getPage);
+  const [overviewDissipated, setOverviewDissipated] = useState(false);
   const [transitionPhase, setTransitionPhase] = useState<'stable'|'exit'|'enter'>('stable');
   const [transitionFrom,setTransitionFrom]=useState<Page|null>(null);
   const [menu, setMenu] = useState(false);
@@ -155,19 +159,26 @@ function App() {
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
   useEffect(()=>{
-    if(page===displayPage){
-      if(transitionPhase==='exit'){setTransitionPhase('stable');setTransitionFrom(null);}
+    if (page==='overview') setOverviewDissipated(false);
+    if (page===displayPage) {
+      if (transitionPhase==='exit') { setTransitionPhase('stable'); setTransitionFrom(null); }
       return;
     }
     setTransitionFrom(displayPage);
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setTransitionPhase('exit');
-    const exitTimer=window.setTimeout(()=>{
+    const finishExit=()=>{
       setDisplayPage(page);
       setTransitionPhase('enter');
-    },reduced?0:230);
+    };
+    if (reduced || (displayPage==='overview' && overviewDissipated)) {
+      finishExit();
+      return;
+    }
+    // Bound the wait if WebGL cannot submit frames.
+    const exitTimer=window.setTimeout(finishExit,displayPage==='overview'?1200:230);
     return ()=>window.clearTimeout(exitTimer);
-  },[page,displayPage,transitionPhase]);
+  },[page,displayPage,transitionPhase,overviewDissipated]);
   useEffect(()=>{
     if(transitionPhase!=='enter')return;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -236,7 +247,7 @@ function App() {
   },[]);
   const adminOnly=['skills','providers','evaluations','institutions','members'];
   const admin=data?.settings.role==='admin';
-  const workspaceScenePage:Page=transitionPhase==='exit'&&page!=='overview'?page:transitionPhase==='enter'&&page==='overview'&&transitionFrom&&transitionFrom!=='overview'?transitionFrom:displayPage;
+  const workspaceScenePage:Page=transitionPhase==='exit'&&page!=='overview'&&displayPage!=='overview'?page:displayPage;
   const canDisplay=!data || admin || (!adminOnly.includes(workspaceScenePage) && !(workspaceScenePage==='marketing-workflows' && data.settings.role!=='marketer'));
   const title = pages.find(item => item[0] === page)?.[1];
   useEffect(() => { document.title = title + ' · Acuity AI'; }, [title]);
@@ -405,9 +416,10 @@ function App() {
     }))??[])
     ,...(data?.knowledge??[]).map(reference=>({id:'knowledge:'+reference.id,label:reference.title,description:`Knowledge resource · ${reference.kind}`,group:'Knowledge',keywords:[reference.kind],run:()=>{location.hash='knowledge';}}))
   ];
-  const overviewSceneVisible=displayPage==='overview'||page==='overview'||transitionFrom==='overview';
+  const menuPage=displayPage==='overview'?displayPage:page;
+  const overviewSceneVisible=displayPage==='overview';
   const overviewLeaving=transitionFrom==='overview'&&page!=='overview';
-  const overviewEntering=transitionFrom!==null&&page==='overview';
+  const overviewEntering=overviewSceneVisible&&transitionPhase==='enter';
   useLayoutEffect(()=>{
     if(!manageOpen)return;
     const placeMenu=()=>{
@@ -441,7 +453,7 @@ function App() {
         if(event.key!=='Escape')return;
         if(manageOpen){closeManage();manageTrigger.current?.focus();}
       }}>
-        {visiblePages.filter(([key])=>['overview','workspace','assistants','domains','knowledge'].includes(key)).map(([key,label,Icon])=><a key={key} href={'#'+key} aria-current={page===key?'page':undefined} className={page===key?'is-current':''}><Icon size={15}/><span>{label}</span></a>)}
+        {visiblePages.filter(([key])=>['overview','workspace','assistants','domains','knowledge'].includes(key)).map(([key,label,Icon])=><a key={key} href={'#'+key} aria-current={menuPage===key?'page':undefined} className={menuPage===key?'is-current':''}><Icon size={15}/><span>{label}</span></a>)}
         <details ref={manageDetails} className="spatial-manage" onToggle={event=>setManageOpen(event.currentTarget.open)}><summary ref={manageTrigger} onKeyDown={event=>{
           if(event.key!=='Enter'&&event.key!==' ')return;
           event.preventDefault();
@@ -465,7 +477,7 @@ function App() {
             if (!links.length) return null;
             return <div className="spatial-manage-group" key={group} role="group" aria-label={group}>
               <span aria-hidden="true">{group}</span>
-              {links.map(([key, label, Icon]) => <a key={key} href={'#'+key} aria-current={page===key?'page':undefined}>
+              {links.map(([key, label, Icon]) => <a key={key} href={'#'+key} aria-current={menuPage===key?'page':undefined}>
                 <Icon size={15} aria-hidden="true"/>{label}
               </a>)}
             </div>;
@@ -483,14 +495,14 @@ function App() {
       {data && <>
         <div className={`spatial-overview-layer${overviewSceneVisible?' is-active':' is-inactive'}${overviewLeaving?' is-exiting':''}${overviewEntering?' is-entering':''}`} aria-hidden={page!=='overview'} inert={page!=='overview'}>
           <Suspense fallback={<div className="overview-loading" role="status">Preparing the spatial overview…</div>}>
-            <SpatialOverview embedded sharedShell active={page==='overview'||(displayPage==='overview'&&transitionPhase==='exit')} domains={data.domains} framework={data.framework} organization={data.organization} runCount={data.runs.length}
+            <SpatialOverview embedded sharedShell onDissipated={setOverviewDissipated} departing={page!=='overview'} active={overviewSceneVisible} domains={data.domains} framework={data.framework} organization={data.organization} runCount={data.runs.length}
               assistants={(data.assistants ?? []).map(({id,name,domain})=>({id,name,domain}))}
               skills={data.skills.map(({name,metadata})=>({name,label:metadata.title,domain:metadata.domain}))}
               destinations={visiblePages.map(([key,label,icon])=>({ href: '#'+key,label,icon }))}
               onSearch={()=>setCommandOpen(true)} account={clerkHostedAuth ? <ClerkAccountControls/> : undefined}/>
           </Suspense>
         </div>
-        {workspaceScenePage!=='overview' && <section key={workspaceScenePage} className={`spatial-workspace-view${transitionPhase==='exit'&&page==='overview'?' is-exiting':''}${transitionPhase==='enter'&&page==='overview'?' is-exiting':''}${transitionFrom!==null&&page==='overview'?' is-outgoing':''}${transitionFrom!==null&&workspaceScenePage===page?' is-entering':''}`} data-workspace={workspaceScenePage} aria-label={`${pages.find(item=>item[0]===workspaceScenePage)?.[1]??'Workspace'} workspace`} aria-hidden={page!=='overview'&&workspaceScenePage!==page} inert={page!=='overview'&&workspaceScenePage!==page}>
+        {workspaceScenePage!=='overview' && <section key={workspaceScenePage} className={`spatial-workspace-view${transitionPhase==='exit'&&page==='overview'?' is-exiting':''}${transitionPhase==='enter'&&page==='overview'?' is-exiting':''}${transitionFrom!==null&&page==='overview'?' is-outgoing':''}${transitionFrom!==null&&workspaceScenePage===page?' is-entering':''}`} data-workspace={workspaceScenePage} aria-label={`${pages.find(item=>item[0]===workspaceScenePage)?.[1]??'Workspace'} workspace`} aria-hidden={workspaceScenePage!==page} inert={workspaceScenePage!==page}>
         {canDisplay && <>
         <div className="workspace-page-head"><div><h1>{pages.find(item=>item[0]===workspaceScenePage)?.[1]}</h1><p>{intro[workspaceScenePage]}</p></div></div>
         {workspaceScenePage === 'workspace' && <div className="workspace-grid conversation-layout">
@@ -573,7 +585,8 @@ function App() {
                   <input type="checkbox" checked={runApproval} onChange={event => setRunApproval(event.target.checked)}/> Approve gated skills for this run</label>}
                 <aside className="workspace-context-disclosure" role="complementary" aria-label="Current task context"><details><summary>Task context · Review before run <span>{selectedAssistant?.name ?? 'Shared workspace'} · {selectedSkillLabel}</span></summary>
                   <dl><div><dt>Institution</dt><dd>{data.organization ?? 'Personal workspace'}</dd></div><div><dt>Assistant</dt><dd>{selectedAssistant?.name ?? 'Shared workspace'}</dd></div>
-                    <div><dt>Skill</dt><dd>{selectedSkillLabel}</dd></div><div><dt>Knowledge</dt><dd>{data.knowledge.length} available references</dd></div><div><dt>Execution</dt><dd>{mode} · review before run</dd></div></dl>
+                    <div><dt>Domain</dt><dd>{selectedAssistant?.domain ?? data.skills.find(item=>selection===item.name+'@'+item.metadata.version)?.metadata.domain ?? 'Institution-wide'}</dd></div>
+                    <div><dt>Skill</dt><dd>{selectedSkillLabel}</dd></div><div><dt>Knowledge</dt><dd>{selectedAssistant?.references.length ?? data.knowledge.length} available references</dd></div><div><dt>Execution</dt><dd>{mode} · review before run</dd></div></dl>
                 </details></aside>
                 {error && <p className="error" role="alert">{error}</p>}
                 <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim() || Boolean(activeConversation?.archived)}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
@@ -591,9 +604,12 @@ function App() {
         {workspaceScenePage === 'evaluations' && <EvaluationLab onRun={load} assistants={data.assistants}/>}
         {workspaceScenePage==='assistants' && data.organization && data.settings.role==='admin' && manageAssistants
           ? <><button className="secondary discovery-back" type="button" onClick={()=>setManageAssistants(false)}>Back to assistant discovery</button><GovernanceConsole page="assistants" refresh={load}/></> : workspaceScenePage==='assistants' && <AssistantDiscovery assistants={data.assistants??[]} domains={data.domains} framework={data.framework}
-              onPrepare={assistant=>useDashboardAssistant(assistant)} onManage={data.settings.role==='admin'&&data.organization?()=>setManageAssistants(true):undefined}/>}
+              onPrepare={assistant=>useDashboardAssistant(assistant)} onPrepareSkill={(assistant,name,version)=>{
+                const skill=data.skills.find(item=>item.name===name&&item.metadata.version===version);
+                if(skill)useDashboardSkill(skill,assistant.id);
+              }} onManage={data.settings.role==='admin'&&data.organization?()=>setManageAssistants(true):undefined}/>}
         {workspaceScenePage==='domains' && data.organization && data.settings.role==='admin' && manageDomains
-          ? <><button className="secondary discovery-back" type="button" onClick={()=>setManageDomains(false)}>Back to domain directory</button><GovernanceConsole page="domains" refresh={load}/></> : workspaceScenePage==='domains' && <DomainsWorkspace data={data} initialDomain={domainToOpen} onManage={data.settings.role==='admin'&&data.organization?()=>setManageDomains(true):undefined}/>}
+          ? <><button className="secondary discovery-back" type="button" onClick={()=>setManageDomains(false)}>Back to domain directory</button><GovernanceConsole page="domains" refresh={load}/></> : workspaceScenePage==='domains' && <DomainsWorkspace data={data} initialDomain={domainToOpen} onPrepareAssistant={useDashboardAssistant} onPrepareSkill={useDashboardSkill} onManage={data.settings.role==='admin'&&data.organization?()=>setManageDomains(true):undefined}/>}
         {(['institutions','members'] as const).map(section => workspaceScenePage===section && data.organization
           && data.settings.role==='admin' ? <GovernanceConsole key={section} page={section} refresh={load}/> : null)}
         {workspaceScenePage === 'history' && <div className="stack"><Panel title="Execution log"><RunList runs={history.items ?? (history.firstPage ? data.runs : [])} open={openRun}/><CollectionNavigation {...history}/></Panel>
@@ -618,7 +634,11 @@ function Metric({ icon, label, value, note }: { icon: ReactNode; label: string; 
   return <div className="metric"><span className="metric-label">{icon}{label}</span><strong>{value}</strong><small>{note}</small></div>;
 }
 
-function DomainsWorkspace({data,initialDomain,onManage}:{data:Data;initialDomain?:string;onManage?:()=>void}){
+function DomainsWorkspace({data,initialDomain,onManage,onPrepareAssistant,onPrepareSkill}:{
+  data:Data;initialDomain?:string;onManage?:()=>void;
+  onPrepareAssistant(assistant:{id:string}):void;onPrepareSkill(skill:CatalogSkill):void;
+}){
+  const [relationships,setRelationships]=useState(false);
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState(initialDomain??'');
   const [tab,setTab]=useState<'functions'|'positions'|'assistants'|'skills'>('functions');
@@ -649,10 +669,17 @@ function DomainsWorkspace({data,initialDomain,onManage}:{data:Data;initialDomain
   return <div className="domain-workspace">
     <section className="domains-optical-window optical-window" aria-label="Institutional domain explorer">
     <div className="domain-directory-bar"><label className="domain-workspace-search"><Search size={15}/><span className="visually-hidden">Search domains and defined functions</span><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search domains and functions"/></label>{onManage&&<button className="secondary" type="button" onClick={onManage}>Manage domain access</button>}</div>
+    <RelationshipMode enabled={relationships} onChange={setRelationships}/>
     <div className="domain-workspace-grid"><nav className="domain-workspace-list" aria-label="Institutional domains">{visible.map(domain=><button type="button" key={domain} aria-current={active===domain?'true':undefined} onClick={()=>setSelected(domain)}><span>{domain}</span><small>{records.find(item=>item.name===domain)?.framework.functions.length??'—'} functions</small></button>)}{!visible.length&&<p className="muted section-pad">No matching domains.</p>}</nav>
       {active&&<section className="domain-workspace-detail" aria-label={`${active} domain details`}><div className="domain-workspace-title"><div><span className="eyebrow">Institutional domain</span><h2>{active}</h2></div>{record&&<span className="domain-configured">Framework configured</span>}</div>
         <div className="domain-config-metrics"><div><small>Defined functions</small><strong>{record?functions.length:'Unavailable'}</strong></div><div><small>Allocated positions</small><strong>{record?assigned:'Unavailable'}</strong></div><div><small>Configured assistants</small><strong>{data.assistants?.filter(item=>item.domain===active).length??0}</strong></div><div><small>Available skills</small><strong>{data.skills.filter(item=>item.metadata.domain===active).length}</strong></div></div>
         {!record&&<p className="framework-unavailable">Framework definitions are unavailable for this identity. Domain access, functions and position quantities are not inferred from skill counts.</p>}
+        {relationships?<CapabilityRelationships key={active} subject={active} groups={[
+          {label:'Defined functions',nodes:functions.map((fn,index)=>({id:'function:'+index,label:fn.department,detail:fn.capability+' · '+fn.example}))},
+          {label:'Allocated positions',nodes:assignments.map(item=>({id:'position:'+item.slot,label:'Position '+item.slot,detail:item.user??item.assistant})),empty:record?assigned+' allocated slots. No individual mappings available.':'Allocation data unavailable.'},
+          {label:'Configured assistants',nodes:domainAssistants.map(item=>({id:'assistant:'+item.id,label:item.name,detail:'Version '+item.version,prepare:()=>onPrepareAssistant(item)}))},
+          {label:'Available skills',nodes:domainSkills.map(item=>({id:'skill:'+item.name+'@'+item.metadata.version,label:item.metadata.title||item.name,detail:'Version '+item.metadata.version,prepare:()=>onPrepareSkill(item)}))}
+        ]}/>:<>
         <div className="domain-tabs" role="tablist" aria-label={`${active} domain information`} onKeyDown={event=>{
           if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
           event.preventDefault();
@@ -665,7 +692,7 @@ function DomainsWorkspace({data,initialDomain,onManage}:{data:Data;initialDomain
           {tab==='positions'&&<section className="domain-data-list"><div className="defined-function-heading"><h3>Workforce allocations</h3><span>{assigned??'Unavailable'}</span></div>{record&&<p className="domain-position-note"><strong>{record.framework.managerRole}</strong><span>{assigned} allocated position slots</span></p>}{record&&assignments.length>0?<div className="scroll"><table><thead><tr><th>Slot</th><th>Assigned to</th><th>Status</th></tr></thead><tbody>{assignments.map(item=><tr key={item.slot}><td>{item.slot}</td><td>{item.user??item.assistant}</td><td>{item.user||item.assistant?'Assigned':'Unassigned'}</td></tr>)}</tbody></table></div>:<p className="muted">{record?'The registry provides an aggregate allocation count; it has no individual assignment records to display.':'Position details are not available for this identity.'}</p>}</section>}
           {tab==='assistants'&&<section className="domain-data-list"><div className="defined-function-heading"><h3>Configured assistants</h3><span>{domainAssistants.length}</span></div>{domainAssistants.length?<ul>{domainAssistants.map(item=><li key={item.id}><strong>{item.name}</strong><span>v{item.version} · {item.approval?'Approval required':'Available'}</span></li>)}</ul>:<p className="muted">No assistants are configured for this domain.</p>}</section>}
           {tab==='skills'&&<section className="domain-data-list"><div className="defined-function-heading"><h3>Available skills</h3><span>{domainSkills.length}</span></div>{domainSkills.length?<ul>{domainSkills.map(item=><li key={item.name}><strong>{item.metadata.title||item.name}</strong><span>v{item.metadata.version}</span></li>)}</ul>:<p className="muted">No skills are available for this domain.</p>}</section>}
-        </div>
+        </div></>}
       </section>}
     </div>
     </section>

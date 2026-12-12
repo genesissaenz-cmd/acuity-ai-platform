@@ -34,6 +34,8 @@ export type SpatialOverviewProps = {
   embedded?: boolean;
   sharedShell?: boolean;
   active?: boolean;
+  departing?: boolean;
+  onDissipated?: (done: boolean) => void;
   domains?: string[];
   framework?: InstitutionalFrameworkSnapshot | null;
   assistants?: Array<{ id: string; name: string; domain: string }>;
@@ -45,7 +47,7 @@ export type SpatialOverviewProps = {
   account?: ReactNode;
 };
 
-export function SpatialOverview({ embedded = false, sharedShell = false, active = true, domains, framework, assistants = [], skills = [], organization, destinations, onSearch, account }: SpatialOverviewProps) {
+export function SpatialOverview({ embedded = false, sharedShell = false, active = true, departing = false, onDissipated, domains, framework, assistants = [], skills = [], organization, destinations, onSearch, account }: SpatialOverviewProps) {
   const stageRef = useRef<HTMLElement>(null);
   const overviewRef = useRef<HTMLElement>(null);
   const productNavigationRef = useRef<HTMLElement>(null);
@@ -87,15 +89,17 @@ export function SpatialOverview({ embedded = false, sharedShell = false, active 
   useEffect(() => {
     if (!stageRef.current || !canvasRef.current) return;
     const handle = mountSpatialNucleus(canvasRef.current, stageRef.current, concept, {
+      onDissipated: () => onDissipated?.(true),
       onSelectDomain: setSelectedId,
       onReturnToOverview: () => setSelectedId(null),
       onWebglUnavailable: () => setWebglAvailable(false),
       onContextState: state => setRenderMessage(state === 'lost' ? 'The spatial view was interrupted. It will resume when the graphics context is restored.' : ''),
-    }, domainRecords);
+    }, domainRecords, departing);
     rendererRef.current = handle;
     return () => { handle.dispose(); rendererRef.current = null; };
   }, []);
   useEffect(() => { rendererRef.current?.setActive(active); }, [active]);
+  useEffect(() => { rendererRef.current?.setDeparting(departing); }, [departing]);
   useEffect(() => { rendererRef.current?.setDomains(domainRecords); }, [domainRecords]);
 
   useEffect(() => {

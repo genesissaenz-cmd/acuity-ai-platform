@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resampleParticleTarget } from '../spatial-overview/particle-targets.ts';
 
 export type ParticleFormation = 'Photonic Sphere' | 'Neural Intelligence' | 'Computational Continuum';
 export type ParticleLayer = 'surface' | 'internal' | 'environment';
@@ -40,6 +41,9 @@ attribute float aPhase;
 attribute float aSeed;
 attribute float aLayer;
 attribute vec3 aColor;
+attribute vec3 aMorphTarget;
+uniform float uMorph;
+uniform float uScreenScatter;
 uniform float uTime;
 uniform float uMotionSpeed;
 uniform float uDisplacement;
@@ -60,7 +64,8 @@ varying float vIllumination;
 varying vec3 vParticleColor;
 varying vec3 vParticlePosition;
 void main() {
-  vec3 p = position;
+  vec3 p = mix(position, aMorphTarget, uMorph * (1.0 - uScreenScatter));
+  p += normal * sin(aSeed * 37.0 + uMorph * 6.0) * (uMorph * (1.0 - uMorph)) * .10;
   float t = uTime * uMotionSpeed;
   float phase = aPhase + t * (0.62 + aSeed * 0.48);
   float wave = sin(phase + p.y * 3.1) * cos(phase * 0.73 + p.x * 2.8);
@@ -73,9 +78,15 @@ void main() {
   float surfaceConstraint = 1.0 - smoothstep(0.74, 0.98, aLayer);
   p += normalize(pointerTangent + vec3(0.00001)) * pointerFalloff * 0.026 * surfaceConstraint;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  gl_Position = projectionMatrix * mv;
+  vec4 clip = projectionMatrix * mv;
+  float scatter = uScreenScatter * smoothstep(aSeed * .18, .82 + aSeed * .18, uMorph);
+  vec2 destination = vec2(aSeed, aPhase / 6.2831853) * 1.96 - .98;
+  vec2 drift = vec2(sin(aPhase), cos(aPhase)) * (.18 * scatter * (1.0 - scatter));
+  clip.xy = mix(clip.xy, destination * clip.w, scatter) + drift * clip.w;
+  gl_Position = clip;
   float perspective = 8.4 / max(1.0, -mv.z);
   gl_PointSize = clamp(aSize * uPointSize * (1.0 + aSeed * uSizeVariation) * perspective * uPixelRatio, 1.15 * uPixelRatio, 6.0 * uPixelRatio);
+  gl_PointSize *= mix(1.0, .72, scatter);
   vBrightness = aBrightness * local;
   vPhase = phase;
   vSeed = aSeed;
@@ -92,6 +103,8 @@ void main() {
 }`;
 
 const FS = /* glsl */ `
+uniform float uMorph;
+uniform float uScreenScatter;
 uniform vec3 uColor;
 uniform vec3 uHighlight;
 uniform float uTime;
@@ -157,7 +170,7 @@ void main() {
   float internalBoost = mix(1.0, uInternalBoost, 1.0 - smoothstep(0.28, 0.8, vLayer));
   col *= internalBoost * depthAttenuation;
   float alpha = uOpacity * edgeCoverage * disk * (0.28 + lum * 0.7) * depth * depthAttenuation * focusGain * (1.0 + innerMask * uInspectionDepth * 0.12);
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col, alpha * (1.0 - uScreenScatter * smoothstep(.72, 1.0, uMorph)));
   if (uDirectOutput > 0.5) {
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -380,6 +393,7 @@ export function createParticleSystem(
   options: ParticleOptions,
   palette: { base: string; highlight: string },
   seed: number,
+  target?: ArrayLike<number>,
 ): ParticleSystemHandle {
   const data = layer === 'surface'
     ? makeSurface(count, options.formation, options.surfaceDensity, seed, options.imageMapEnabled, options.orbitalTreatment, options.scatteredShell)
@@ -388,6 +402,10 @@ export function createParticleSystem(
       : makeEnvironment(count, seed);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  const departure = target
+    ? resampleParticleTarget(target, count)
+    : data.positions.map((value, index) => value * (index % 3 === 1 ? .51 : .64));
+  geometry.setAttribute('aMorphTarget', new THREE.BufferAttribute(departure, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
   geometry.setAttribute('aSize', new THREE.BufferAttribute(data.sizes, 1));
   geometry.setAttribute('aBrightness', new THREE.BufferAttribute(data.brightness, 1));
@@ -405,6 +423,8 @@ export function createParticleSystem(
   geometry.setAttribute('aColor', new THREE.BufferAttribute(particleColors, 3));
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      uMorph: { value: 0 },
+      uScreenScatter: { value: 0 },
       uTime: { value: 0 },
       uMotionSpeed: { value: options.motionSpeed },
       uDisplacement: { value: layer === 'surface' ? options.displacementAmplitude : options.displacementAmplitude * 0.62 },

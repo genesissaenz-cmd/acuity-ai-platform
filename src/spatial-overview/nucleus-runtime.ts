@@ -12,7 +12,7 @@ import { fullDomainFixture } from '../graphics-lab/domain-fixtures.js';
 import { createFocusRegions, SpatialInteractionController, type SpatialSettings } from '../graphics-lab/spatial-interaction.js';
 
 type OverviewConcept = 'photonic' | 'observatory' | 'studio';
-type OverviewEvents = { onSelectDomain(id: string): void; onReturnToOverview(): void; onWebglUnavailable(): void; onContextState(state: 'lost' | 'restored'): void };
+type OverviewEvents = { onDissipated?(): void; onSelectDomain(id: string): void; onReturnToOverview(): void; onWebglUnavailable(): void; onContextState(state: 'lost' | 'restored'): void };
 type OverviewStats = {
   instanceId: string;
   renderer: 'Three.js WebGLRenderer';
@@ -37,6 +37,8 @@ type OverviewStats = {
 
 export type SpatialNucleusHandle = {
   setActive(active: boolean): void;
+  setDeparting(departing: boolean): void;
+  readonly morphProgress: number;
   selectDomain(id: string): void;
   setDomains(records: readonly DomainVisualizationRecord[]): void;
   returnToOverview(): void;
@@ -71,9 +73,9 @@ const layout = (concept: OverviewConcept, width: number, height: number) => {
 };
 
 export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement, concept: OverviewConcept, events: OverviewEvents,
-  authorizedDomains: readonly DomainVisualizationRecord[] = fullDomainFixture): SpatialNucleusHandle {
+  authorizedDomains: readonly DomainVisualizationRecord[] = fullDomainFixture, initiallyDeparting = false): SpatialNucleusHandle {
   const unavailableStats: OverviewStats = { instanceId: 'unavailable', renderer: 'Three.js WebGLRenderer', webgl: 'unavailable', dpr: 1, drawingBuffer: [0, 0], postTarget: [0, 0], bloomTarget: [0, 0], particles: 0, selectedDomainId: null, renderCalls: 0, renderedFrames: 0, contextLost: false, canvasConnected: false, lastRenderedAt: null, geometries: 0, textures: 0, averageFrameIntervalMs: 0, averageCpuSubmitMs: 0, lastGpuRenderMs: null };
-  const empty: SpatialNucleusHandle = { setActive() {}, selectDomain() {}, setDomains() {}, returnToOverview() {}, dispose() {}, get stats() { return unavailableStats; } };
+  const empty: SpatialNucleusHandle = { setActive() {}, setDeparting() {}, morphProgress: 0, selectDomain() {}, setDomains() {}, returnToOverview() {}, dispose() {}, get stats() { return unavailableStats; } };
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let renderer: THREE.WebGLRenderer;
   try {
@@ -135,6 +137,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       const system = createParticleSystem(layer as ParticleLayer, actualCount, opts, refined && layer === 'internal' ? platinum.internalPalette : palette, seed);
       root.add(system.points); systems.push(system);
       const uniforms = system.points.material.uniforms;
+      uniforms.uScreenScatter.value = 1;
       uniforms.uFocalIntensity.value = 1.02;
       uniforms.uRimIntensity.value = 0.76;
       uniforms.uInternalBoost.value = concept === 'photonic' && refined ? 1.02 : 0.88;
@@ -326,6 +329,10 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   canvas.addEventListener('webglcontextlost', onContextLost, false);
   canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 
+  let morph = initiallyDeparting && !reducedMotion.matches ? 1 : 0;
+  let departing = initiallyDeparting;
+  let departureReported = false;
+
   function frame(now: number) {
     frameId = 0;
     if (disposed) return;
@@ -333,12 +340,17 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       const interval = Math.max(0, Math.min(100, now - lastFrame));
       const dt = interval / 1000;
       if (!reducedMotion.matches) shaderTime += dt;
+      const destination = departing ? 1 : 0;
+      const rate = dt / (departing ? .48 : .52);
+      morph = reducedMotion.matches ? 0 : Math.max(0, Math.min(1, morph + Math.sign(destination - morph) * Math.min(rate, Math.abs(destination - morph))));
+      const easedMorph = morph * morph * (3 - 2 * morph);
       const interaction = spatial.update(dt, settings, reducedMotion.matches);
       const particleOptions = options();
       systems.forEach(system => {
         updateParticleSystem(system, refined && !study.has('speed') && system.layer === 'internal'
           ? { ...particleOptions, motionSpeed: platinum.internalMotion } : particleOptions, shaderTime);
         const uniforms = system.points.material.uniforms;
+        uniforms.uMorph.value = easedMorph;
         uniforms.uPointer.value.copy(interaction.pointerLocal);
         uniforms.uPointerStrength.value = interaction.pointerStrength;
         uniforms.uFocusPosition.value.copy(interaction.focusLocal);
@@ -353,6 +365,10 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       if (measureGpu) { activeQuery = gl.createQuery(); if (activeQuery) gl.beginQuery(timer!.TIME_ELAPSED_EXT, activeQuery); }
       const start = performance.now();
       renderer.info.reset(); composer.render();
+      if (departing && morph === 1 && !departureReported) {
+        departureReported = true;
+        events.onDissipated?.();
+      }
       if (measureGpu && activeQuery) gl.endQuery(timer!.TIME_ELAPSED_EXT);
       submitSum += performance.now() - start; intervalSum += interval; frameCount++; renderedFrames++;
       qualityIntervalSum += interval; qualityFrames++;
@@ -385,6 +401,11 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   frameId = requestAnimationFrame(frame);
 
   const handle: SpatialNucleusHandle = {
+    get morphProgress() { return morph; },
+    setDeparting(nextDeparting) {
+      departing = nextDeparting;
+      if (!departing) departureReported = false;
+    },
     setActive(nextActive) {
       active = nextActive;
       if (!active && frameId) { cancelAnimationFrame(frameId); frameId = 0; }

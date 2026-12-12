@@ -213,19 +213,17 @@ test('spatial scenes choreograph entry, return, operational navigation and inter
 
   await page.getByRole('link',{name:'AI Workspace',exact:true}).click();
   await expect(page.locator('.spatial-overview-layer.is-exiting')).toBeVisible();
-  await expect(page.locator('.spatial-workspace-view.is-entering')).toBeVisible();
   await page.waitForFunction(()=>{
     const stage=document.querySelector('.spatial-overview-layer.is-exiting .spatial-stage');
-    return Boolean(stage && Number(getComputedStyle(stage).opacity)<.98 && getComputedStyle(stage).transform!=='none');
-  },null,{timeout:210});
-  const receding=await page.locator('.spatial-stage').evaluate(node=>({opacity:Number(getComputedStyle(node).opacity),transform:getComputedStyle(node).transform}));
-  expect(receding.opacity).toBeLessThan(1);
-  expect(receding.transform).not.toBe('none');
+    const progress=window.__acuitySpatialOverview?.morphProgress ?? 0;
+    return Boolean(stage && progress>.2 && progress<1 && !document.querySelector('.spatial-workspace-view') && Number(getComputedStyle(stage).opacity)>.5);
+  });
   if(screenshots){
     await page.screenshot({path:join(screenshots,'acuity-shell','scene-overview-exit-start.png'),fullPage:true});
     await page.screenshot({path:join(screenshots,'acuity-shell','scene-overview-nucleus-receding.png'),fullPage:true});
   }
   await expect(page.getByRole('heading',{level:1,name:'AI Workspace'})).toBeVisible();
+  expect(await page.evaluate(()=>window.__acuitySpatialOverview?.morphProgress)).toBe(1);
   await expect(page.locator('.spatial-workspace-view.is-entering')).toBeVisible();
   if(screenshots){
     await page.screenshot({path:join(screenshots,'acuity-shell','scene-workspace-emerging.png'),fullPage:true});
@@ -242,8 +240,9 @@ test('spatial scenes choreograph entry, return, operational navigation and inter
   await expect.poll(()=>page.locator('.acuity-app').getAttribute('data-transition')).toBe('stable');
   await page.getByRole('link',{name:'Overview',exact:true}).click();
   await expect(page.locator('.spatial-workspace-view.is-exiting')).toBeVisible();
+  await expect(page.locator('.spatial-overview-layer')).toBeHidden();
   await expect(page.locator('.spatial-overview-layer.is-entering')).toBeVisible();
-  if(screenshots){await page.waitForTimeout(100);await page.screenshot({path:join(screenshots,'acuity-shell','scene-workspace-receding.png'),fullPage:true});}
+  await expect(page.locator('.spatial-workspace-view')).toHaveCount(0);
   await expect(page.getByRole('heading',{level:1,name:'Institutional intelligence'})).toBeVisible();
   if(screenshots){await page.waitForTimeout(145);await page.screenshot({path:join(screenshots,'acuity-shell','scene-overview-returning.png'),fullPage:true});}
   expect(await environment.evaluate(node=>getComputedStyle(node).backgroundImage)).toBe(background);
