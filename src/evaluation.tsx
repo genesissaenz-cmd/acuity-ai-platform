@@ -94,7 +94,7 @@ export function EvaluationLab({ onRun, assistants=[] }: { onRun:()=>Promise<void
       : <p className="section-pad muted">{data ? 'Create a scenario for an approved skill version.' : 'Loading evaluations…'}</p>}
       <CollectionNavigation {...scenariosPage}/>
       {selected.length > 0 || scenarios.length ? <div className="section-pad evaluation-actions">
-        <label className="check"><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)}/> Approve gated fixture steps for this run</label>
+        <label className="check"><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)}/> Approve gated steps for this run</label>
         <div className="actions"><button type="button" className="primary" disabled={!selected.length || selected.length > 10 || busy}
           onClick={() => void run(false)}><FlaskConical size={15}/>{selected.length > 1 ? 'Run selected suite' : 'Run selected scenario'}</button>
           {comparable.length > 0 && <><select aria-label="Comparison version" value={compare} onChange={event => setCompare(event.target.value)}>

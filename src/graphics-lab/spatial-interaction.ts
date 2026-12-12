@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { domainAnchorFor } from './domain-contract.ts';
 
 export type SpatialMode = 'overview' | 'pointer-exploration' | 'manual-rotation' | 'region-focus' | 'deeper-inspection' | 'reduced-motion';
 
@@ -26,14 +27,13 @@ export type SpatialSettings = {
   shadowDetail: number;
 };
 
-export const FOCUS_REGIONS = Array.from({ length: 7 }, (_, index) => {
-  const y = 1 - ((index + 0.5) / 7) * 2;
-  const radius = Math.sqrt(1 - y * y);
-  const angle = index * Math.PI * (3 - Math.sqrt(5));
-  return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius).normalize();
+export const createFocusRegions = (count: number) => Array.from({ length: Math.max(0, Math.min(64, Math.floor(count))) }, (_, index) => {
+  return new THREE.Vector3(...domainAnchorFor(index, count)).normalize();
 });
+export const FOCUS_REGIONS = createFocusRegions(7);
 
 const BASE_ROTATION = new THREE.Vector2(0.46, 0.12);
+const wrapAngle = (angle: number) => THREE.MathUtils.euclideanModulo(angle + Math.PI, Math.PI * 2) - Math.PI;
 const smoother = (value: number) => value * value * value * (value * (value * 6 - 15) + 10);
 const expFactor = (rate: number, dt: number) => 1 - Math.exp(-Math.max(0, rate) * dt);
 
@@ -83,7 +83,8 @@ export class SpatialInteractionController {
   private readonly cameraPose = { target: new THREE.Vector3(), position: new THREE.Vector3() };
   private readonly viewCenter = new THREE.Vector3();
 
-  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly root: THREE.Group, center = new THREE.Vector3()) {
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly root: THREE.Group, center = new THREE.Vector3(),
+    private readonly focusRegions: readonly THREE.Vector3[] = FOCUS_REGIONS) {
     this.viewCenter.copy(center);
     this.rotation.set(root.rotation.x, root.rotation.y);
     this.zoomDistance = camera.position.length();
@@ -118,8 +119,10 @@ export class SpatialInteractionController {
     this.dragDistance += Math.abs(deltaX) + Math.abs(deltaY);
     const dx = deltaX * settings.rotationSensitivity;
     const dy = deltaY * settings.rotationSensitivity;
-    this.rotation.y = THREE.MathUtils.clamp(this.rotation.y + dx, -3.05, 3.05);
-    this.rotation.x = THREE.MathUtils.clamp(this.rotation.x + dy, -0.78, 0.78);
+    // Keep both axes continuously rotatable. Wrapping prevents precision loss
+    // during long drags while preserving the same orientation at each seam.
+    this.rotation.y = wrapAngle(this.rotation.y + dx);
+    this.rotation.x = wrapAngle(this.rotation.x + dy);
     this.root.rotation.set(this.rotation.x, this.rotation.y, 0);
     const safeDelta = Math.max(0.008, deltaSeconds);
     this.velocity.set(dx / safeDelta, dy / safeDelta);
@@ -142,8 +145,9 @@ export class SpatialInteractionController {
   }
 
   selectRegion(index: number, settings: SpatialSettings, reducedMotion = this.reducedMotion) {
+    if (!this.focusRegions.length) return;
     const fromInspection = this.inspection;
-    this.selectedRegion = THREE.MathUtils.clamp(Math.round(index), 0, FOCUS_REGIONS.length - 1);
+    this.selectedRegion = THREE.MathUtils.clamp(Math.round(index), 0, this.focusRegions.length - 1);
     this.inspectionTarget = 0;
     this.mode = reducedMotion ? 'reduced-motion' : 'region-focus';
     this.startTransition(settings, reducedMotion, fromInspection);
@@ -151,7 +155,7 @@ export class SpatialInteractionController {
 
   inspect(depth: number, settings: SpatialSettings, reducedMotion = this.reducedMotion, regionIndex = 0) {
     const fromInspection = this.inspection;
-    if (this.selectedRegion === null) this.selectedRegion = THREE.MathUtils.clamp(Math.round(regionIndex), 0, FOCUS_REGIONS.length - 1);
+    if (this.selectedRegion === null && this.focusRegions.length) this.selectedRegion = THREE.MathUtils.clamp(Math.round(regionIndex), 0, this.focusRegions.length - 1);
     this.inspectionTarget = THREE.MathUtils.clamp(depth, 0, 1);
     this.mode = reducedMotion ? 'reduced-motion' : 'deeper-inspection';
     this.startTransition(settings, reducedMotion, fromInspection);
@@ -182,7 +186,7 @@ export class SpatialInteractionController {
     const localHit = this.localHit.copy(hit).applyMatrix4(this.inverseRootMatrix.copy(this.root.matrixWorld).invert()).normalize();
     let bestIndex = 0;
     let bestDot = -Infinity;
-    FOCUS_REGIONS.forEach((region, index) => {
+    this.focusRegions.forEach((region, index) => {
       const dot = localHit.dot(region);
       if (dot > bestDot) { bestDot = dot; bestIndex = index; }
     });
@@ -193,15 +197,15 @@ export class SpatialInteractionController {
     const step = Math.min(Math.max(dt, 0), 0.05);
     this.reducedMotion = reducedMotion;
     if (!this.dragging && !reducedMotion && Math.hypot(this.velocity.x, this.velocity.y) > 0.002) {
-      this.rotation.y = THREE.MathUtils.clamp(this.rotation.y + this.velocity.x * step, -3.05, 3.05);
-      this.rotation.x = THREE.MathUtils.clamp(this.rotation.x + this.velocity.y * step, -0.78, 0.78);
+      this.rotation.y = wrapAngle(this.rotation.y + this.velocity.x * step);
+      this.rotation.x = wrapAngle(this.rotation.x + this.velocity.y * step);
       const friction = Math.exp(-settings.damping * step) * THREE.MathUtils.lerp(0.45, 0.99, THREE.MathUtils.clamp(settings.inertia, 0, 1));
       this.velocity.multiplyScalar(friction);
       if (Math.hypot(this.velocity.x, this.velocity.y) < 0.025) this.velocity.set(0, 0);
     }
     if (!this.dragging && !this.transition && !reducedMotion && settings.ambientRotationEnabled && this.selectedRegion === null) {
       this.ambientElapsed += step;
-      this.rotation.y += settings.ambientRotationSpeed * step;
+      this.rotation.y = wrapAngle(this.rotation.y + settings.ambientRotationSpeed * step);
     }
 
     if (this.transition) {
@@ -246,7 +250,7 @@ export class SpatialInteractionController {
       if (hit) this.pointerLocal.copy(hit).applyMatrix4(this.inverseRootMatrix.copy(this.root.matrixWorld).invert());
       else this.pointerLocal.set(99, 99, 99);
     } else this.pointerLocal.set(99, 99, 99);
-    if (this.selectedRegion !== null) this.focusLocal.copy(FOCUS_REGIONS[this.selectedRegion]);
+    if (this.selectedRegion !== null && this.focusRegions[this.selectedRegion]) this.focusLocal.copy(this.focusRegions[this.selectedRegion]);
     if (!this.dragging && !this.transition && this.selectedRegion === null) this.mode = this.pointerActive ? 'pointer-exploration' : 'overview';
     return {
       pointerLocal: this.pointerLocal,
@@ -266,7 +270,7 @@ export class SpatialInteractionController {
     const direction = this.cameraDirection.set(0, 0, 1);
     let distance = this.zoomDistance;
     if (this.selectedRegion !== null) {
-      const region = FOCUS_REGIONS[this.selectedRegion];
+      const region = this.focusRegions[this.selectedRegion];
       this.root.updateMatrixWorld(true);
       this.rootWorld.set(0, 0, 0).applyMatrix4(this.root.matrixWorld);
       this.focusWorld.copy(region).applyMatrix4(this.root.matrixWorld);

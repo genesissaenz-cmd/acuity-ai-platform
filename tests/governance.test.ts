@@ -30,6 +30,24 @@ test('institutions, membership revocation, assistant runs and commercial-scope r
   const overview=await (await owner.get('/api/governance')).json();
   assert.equal(overview.domains.length,7);
   assert.equal(overview.domains.reduce((sum:number,item:{functions:number})=>sum+item.functions,0),82);
+  const ownerBootstrap=await (await owner.get('/api/bootstrap')).json();
+  assert.deepEqual(ownerBootstrap.domains,['Administrative','Teacher & Staff','Student','Operational','Marketing','Parent','Stakeholder']);
+  assert.ok(ownerBootstrap.assistants.every((item:{description:string;skills:unknown[];tools:unknown[];references:unknown[]})=>
+    typeof item.description==='string'&&Array.isArray(item.skills)&&Array.isArray(item.tools)&&Array.isArray(item.references)));
+  assert.deepEqual((await (await affiliate.get('/api/bootstrap')).json()).domains,['Marketing']);
+  assert.equal((await owner.post('/api/governance/members/fixture-restricted',{...member,name:'Restricted function member',skills:['content-development']})).status,200);
+  const restrictedFunctionView=await (await (await serve(t,store,'fixture-restricted')).get('/api/bootstrap')).json();
+  assert.deepEqual(restrictedFunctionView.domains,['Marketing']);
+  assert.deepEqual(restrictedFunctionView.skills.map((skill:{name:string})=>skill.name),['content-development']);
+  assert.ok(restrictedFunctionView.assistants.every((item:{domain:string;skills:{name:string}[];tools:{id:string}[];references:{id:string}[]})=>
+    item.domain==='Marketing'&&item.skills.every(skill=>restrictedFunctionView.skills.some((allowed:{name:string})=>allowed.name===skill.name))
+      &&item.tools.every(tool=>restrictedFunctionView.tools.some((allowed:{id:string})=>allowed.id===tool.id))
+      &&item.references.every(reference=>restrictedFunctionView.knowledge.some((allowed:{id:string})=>allowed.id===reference.id))));
+  assert.equal((await owner.post('/api/governance/members/fixture-empty',{...member,name:'Empty scope member',role:'viewer',domains:[],skills:[]})).status,200);
+  const emptyScope=await (await (await serve(t,store,'fixture-empty')).get('/api/bootstrap')).json();
+  assert.deepEqual(emptyScope.domains,[]);
+  assert.deepEqual(emptyScope.skills,[]);
+  assert.deepEqual(emptyScope.assistants,[]);
   assert.equal((await affiliate.post('/api/governance/members/fixture-affiliate',{...member,role:'admin'})).status,403);
   assert.equal((await owner.post('/api/governance/members/fixture-affiliate',{...member,role:['admin']})).status,400);
   assert.equal((await owner.post('/api/governance/members/local-operator',{...member,role:'viewer'})).status,403);

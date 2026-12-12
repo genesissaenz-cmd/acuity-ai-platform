@@ -38,8 +38,8 @@ export function CommandPalette({open,items,onClose}:{open:boolean;items:CommandI
   return <dialog ref={dialogRef} className="command-dialog" aria-label="Search Acuity" onCancel={event=>{event.preventDefault();onClose();}}
     onClose={()=>{if(open)onClose();}} onClick={event=>{if(event.target===dialogRef.current)onClose();}}>
     <div className="command-dialog-head"><span><Search size={17}/> Search Acuity</span><button type="button" className="command-close" aria-label="Close search" onClick={onClose}><X size={17}/></button></div>
-    <label className="command-input-wrap"><span className="visually-hidden">Find a page, assistant, or skill</span>
-      <input ref={inputRef} type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Find a page, assistant, or skill"
+    <label className="command-input-wrap"><span className="visually-hidden">Find a destination or institutional record</span>
+      <input ref={inputRef} type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Find a page, record, assistant, function, position, or skill"
         aria-activedescendant={filtered[activeIndex]?itemId(filtered[activeIndex]):undefined}
         onKeyDown={event=>{
           if(event.key==='ArrowDown'&&filtered.length){event.preventDefault();moveSelection(1);}

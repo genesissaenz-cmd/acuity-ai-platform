@@ -167,9 +167,19 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
       catalog.snapshot(identity),pages.executions(identity,{limit:'100'},canReadRun,projectRun),
       pages.references(identity),pages.conversations(identity)
     ]);
-    res.json({ organization:org?.org.name,assistants:(assistants ?? []).map(({id,version,name,approval,domain})=>({id,version,name,approval,domain})),
+    const authorizedDomains=governance&&org
+      ? domains.filter(domain=>org.org.domains.includes(domain)&&org.member.domains.includes(domain))
+      : domains;
+    const assistantDirectory=(assistants ?? []).map(assistant=>({
+      id:assistant.id,version:assistant.version,name:assistant.name,approval:assistant.approval,domain:assistant.domain,
+      description:assistant.description,
+      skills:available.filter(skill=>!policy||policy.skill(skill,assistant)).map(({name,metadata})=>({name,title:metadata.title,version:metadata.version})),
+      tools:tools.filter(tool=>!policy||policy.tool(tool.id,assistant)).map(({id,name})=>({id,name})),
+      references:knowledge.items.filter(reference=>!policy||policy.reference(reference,assistant)).map(({id,title,kind})=>({id,title,kind}))
+    }));
+    res.json({ organization:org?.org.name,assistants:assistantDirectory,
       skills:available.filter(skill=>!policy || policy.skill(skill)).map(({instructions:_instructions,...skill})=>skill),
-      runs:runs.items,knowledge:knowledge.items,domains,
+      runs:runs.items,knowledge:knowledge.items,domains:authorizedDomains,
       tools:tools.filter(tool=>!policy || policy.tool(tool.id)),integrations,conversations:conversations.items,
       cursors:{runs:runs.nextCursor,knowledge:knowledge.nextCursor,conversations:conversations.nextCursor},
       settings:{mode:provider.mode,model:provider.model,dailyCap:provider.dailyCap,role:identity.role} });

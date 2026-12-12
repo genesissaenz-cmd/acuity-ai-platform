@@ -35,7 +35,7 @@ export function UsageReport() {
     {!!result && <><p className="section-pad muted">{result.groups.length ? `${result.scanned} executions included. ${result.accounting}` : 'No executions in this date range.'}
       {result.groupsOverlap && ' A run may contribute to more than one group. Group totals cannot be added together.'}
       </p>{!!result.groups.length && <div className="scroll"><table>
-      <thead><tr>{['Group','Runs','Fixture','Failures','Tools','Retries','Input','Output','Cached','Duration (ms)','Estimated USD','Provider reported USD','Reserved USD'].map(item=><th key={item}>{item}</th>)}</tr></thead>
+      <thead><tr>{['Group','Runs','Preview','Failures','Tools','Retries','Input','Output','Cached','Duration (ms)','Estimated USD','Provider reported USD','Reserved USD'].map(item=><th key={item}>{item}</th>)}</tr></thead>
       <tbody>{result.groups.map(item=><tr key={item.label}><td>{item.label}</td><td>{item.executions}</td><td>{item.fixture}</td><td>{item.failures}</td><td>{item.tools}</td><td>{item.retries}</td>
       <td>{item.input}</td><td>{item.output}</td><td>{item.cached}</td><td>{item.duration}</td><td>{item.estimated.toFixed(6)}</td><td>{item.providerReported.toFixed(6)}</td><td>{item.reserved.toFixed(6)}</td></tr>)}</tbody></table></div>}
       <CollectionNavigation firstPage={!cursor} hasNext={Boolean(result.nextCursor)} pending={busy}

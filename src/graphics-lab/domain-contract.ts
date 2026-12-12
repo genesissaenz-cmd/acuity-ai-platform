@@ -1,12 +1,22 @@
 /** Application-owned, authorization-filtered input for the spatial renderer. */
 export type DomainAvailability = 'configured' | 'unconfigured' | 'unknown';
 export type DomainAnchor = readonly [x: number, y: number, z: number];
+export function domainAnchorFor(index: number, count: number): DomainAnchor {
+  if (count <= 0) return [0, 0, 1];
+  const y = 1 - ((index + 0.5) / count) * 2;
+  const radius = Math.sqrt(1 - y * y);
+  const angle = index * Math.PI * (3 - Math.sqrt(5));
+  return [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
+}
 export type DomainVisualizationRecord = {
   id: string;
   label: string;
   anchor: DomainAnchor;
-  definedFunctionCount: number;
+  definedFunctionCount?: number;
   allocatedPositions?: number;
+  positionRole?: string;
+  definedFunctions?: readonly { department: string; capability: string; example: string }[];
+  positionAssignments?: readonly { index: number; user: string | null; assistant: string | null }[];
   description?: string | null;
   availableAssistants?: readonly { id: string; label: string }[];
   approvedSkills?: readonly { id: string; label: string }[];

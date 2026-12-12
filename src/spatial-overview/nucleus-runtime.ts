@@ -9,11 +9,12 @@ import { createParticleSystem, type ParticleLayer, type ParticleOptions, type Pa
 import { DomainAnnotations, domainAnchorIndex } from '../graphics-lab/domain-annotations.js';
 import type { DomainVisualizationRecord } from '../graphics-lab/domain-contract.js';
 import { fullDomainFixture } from '../graphics-lab/domain-fixtures.js';
-import { SpatialInteractionController, type SpatialSettings } from '../graphics-lab/spatial-interaction.js';
+import { createFocusRegions, SpatialInteractionController, type SpatialSettings } from '../graphics-lab/spatial-interaction.js';
 
 type OverviewConcept = 'photonic' | 'observatory' | 'studio';
 type OverviewEvents = { onSelectDomain(id: string): void; onReturnToOverview(): void; onWebglUnavailable(): void; onContextState(state: 'lost' | 'restored'): void };
 type OverviewStats = {
+  instanceId: string;
   renderer: 'Three.js WebGLRenderer';
   webgl: string;
   dpr: number;
@@ -23,6 +24,10 @@ type OverviewStats = {
   particles: number;
   selectedDomainId: string | null;
   renderCalls: number;
+  renderedFrames: number;
+  contextLost: boolean;
+  canvasConnected: boolean;
+  lastRenderedAt: number | null;
   geometries: number;
   textures: number;
   averageFrameIntervalMs: number;
@@ -31,7 +36,9 @@ type OverviewStats = {
 };
 
 export type SpatialNucleusHandle = {
+  setActive(active: boolean): void;
   selectDomain(id: string): void;
+  setDomains(records: readonly DomainVisualizationRecord[]): void;
   returnToOverview(): void;
   dispose(): void;
   readonly stats: OverviewStats;
@@ -65,12 +72,12 @@ const layout = (concept: OverviewConcept, width: number, height: number) => {
 
 export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement, concept: OverviewConcept, events: OverviewEvents,
   authorizedDomains: readonly DomainVisualizationRecord[] = fullDomainFixture): SpatialNucleusHandle {
-  const unavailableStats: OverviewStats = { renderer: 'Three.js WebGLRenderer', webgl: 'unavailable', dpr: 1, drawingBuffer: [0, 0], postTarget: [0, 0], bloomTarget: [0, 0], particles: 0, selectedDomainId: null, renderCalls: 0, geometries: 0, textures: 0, averageFrameIntervalMs: 0, averageCpuSubmitMs: 0, lastGpuRenderMs: null };
-  const empty: SpatialNucleusHandle = { selectDomain() {}, returnToOverview() {}, dispose() {}, get stats() { return unavailableStats; } };
+  const unavailableStats: OverviewStats = { instanceId: 'unavailable', renderer: 'Three.js WebGLRenderer', webgl: 'unavailable', dpr: 1, drawingBuffer: [0, 0], postTarget: [0, 0], bloomTarget: [0, 0], particles: 0, selectedDomainId: null, renderCalls: 0, renderedFrames: 0, contextLost: false, canvasConnected: false, lastRenderedAt: null, geometries: 0, textures: 0, averageFrameIntervalMs: 0, averageCpuSubmitMs: 0, lastGpuRenderMs: null };
+  const empty: SpatialNucleusHandle = { setActive() {}, selectDomain() {}, setDomains() {}, returnToOverview() {}, dispose() {}, get stats() { return unavailableStats; } };
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: false, antialias: false, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' });
   } catch {
     canvas.hidden = true;
     events.onWebglUnavailable();
@@ -78,12 +85,13 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#06090d');
-  let renderingPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+  scene.background = null;
+  let renderingPixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
   const rendererPixelRatio = () => renderingPixelRatio;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
+  renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(rendererPixelRatio());
   renderer.info.autoReset = false;
 
@@ -94,20 +102,21 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const composition = layout(concept, host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight);
   root.position.copy(composition.center);
   root.scale.setScalar(composition.scale);
-  const spatial = new SpatialInteractionController(camera, root, composition.center);
+  const focusRegions = createFocusRegions(authorizedDomains.length);
+  const spatial = new SpatialInteractionController(camera, root, composition.center, focusRegions);
   const study = new URLSearchParams(location.search);
   const refined = !study.has('density') && study.get('preset') !== 'balanced';
   const baseline = study.get('density') === 'baseline';
-  const surfaceCount = ({ delicate: 18400, balanced: 23200, detailed: 27200, baseline: 32000 })[study.get('density') ?? ''] ?? (refined ? platinum.surfaceCount : 23200);
+  const surfaceCount = ({ delicate: 12000, balanced: 16000, detailed: 22000, baseline: 26000 })[study.get('density') ?? ''] ?? (refined ? Math.min(platinum.surfaceCount, 16000) : 16000);
   const speed = baseline ? 1 : ({ refined: 1.25, balanced: 1.4, dynamic: 1.6 })[study.get('speed') ?? ''] ?? (refined ? platinum.ambientMultiplier : 1.4);
   const geometryTreatment = study.get('geometry') === 'photonic' || study.get('shape') === 'sphere' ? 'photonic' : study.get('geometry') === 'legacy' ? 'legacy' : 'organic';
   const scatteredShell = geometryTreatment === 'organic' && study.get('shell') !== 'previous';
   const settings = { ...baseSettings, ambientRotationSpeed: baseSettings.ambientRotationSpeed * speed };
   const systems: ParticleSystemHandle[] = [];
   const palette = { base: '#aab8c5', highlight: '#f3f8fc' };
-  const qualityFactor = () => window.innerWidth < 640 ? 0.58 : rendererPixelRatio() >= 1.45 ? 1 : rendererPixelRatio() >= 1 ? 0.88 : 0.72;
+  const qualityFactor = () => window.innerWidth < 640 ? 0.5 : rendererPixelRatio() >= 1.2 ? 0.78 : rendererPixelRatio() >= 1 ? 0.7 : 0.6;
   const options = (): ParticleOptions => ({
-    formation: 'Photonic Sphere', surfaceCount, internalCount: baseline ? 9000 : refined ? platinum.internalCount : 6800, environmentCount: 0,
+    formation: 'Photonic Sphere', surfaceCount, internalCount: baseline ? 6000 : refined ? Math.min(platinum.internalCount, 4200) : 4200, environmentCount: 0,
     surfaceDensity: 0.78, clusterDensity: 0.82, size: refined ? platinum.size : 1.24, sizeVariation: baseline ? 0.72 : refined ? platinum.sizeVariation : 0.86, opacity: 0.9,
     brightness: baseline ? 1.47 : refined ? platinum.brightness : 1.3, colorVariation: 0.52, internalDepth: 0.72, displacementAmplitude: geometryTreatment === 'legacy' ? platinum.displacementAmplitude : geometryTreatment === 'organic' && !scatteredShell ? (baseline ? 0.005 : 0.0035) : 0,
     motionSpeed: refined && !study.has('speed') ? platinum.surfaceMotion : 0.09 * (1 + (speed - 1) * 0.55), fresnelStrength: 0.72, imageMapEnabled: false,
@@ -150,7 +159,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   composer.addPass(antialiasPass);
 
   let selectedDomainId: string | null = null;
-  const annotations = new DomainAnnotations(root, camera, host, id => selectDomain(id));
+  const annotations = new DomainAnnotations(root, camera, host, id => selectDomain(id), focusRegions);
   annotations.setSafeInsets(concept === 'photonic' ? { left: 400, right: 316, bottom: 152 }
     : concept === 'observatory' ? { left: 460, right: 400, bottom: 144 }
       : { left: 420, right: 340, bottom: 156 });
@@ -161,6 +170,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   let disposed = false;
   let contextLost = false;
   let visible = true;
+  let active = true;
   let frameId = 0;
   let shaderTime = 0;
   let lastFrame = performance.now();
@@ -169,6 +179,8 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   let intervalSum = 0;
   let submitSum = 0;
   let lastGpuRenderMs: number | null = null;
+  const rendererInstanceId = `spatial-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let renderedFrames = 0;
   let qualityWindowAt = performance.now();
   let qualityIntervalSum = 0;
   let qualityFrames = 0;
@@ -186,12 +198,13 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   };
   let stats: OverviewStats = { ...unavailableStats, webgl: gl.getParameter(gl.VERSION), dpr: renderer.getPixelRatio() };
 
-  const currentDomain = (id: string) => authorizedDomains.find(item => item.id === id);
+  let currentDomains = authorizedDomains;
+  const currentDomain = (id: string) => currentDomains.find(item => item.id === id);
   function selectDomain(id: string) {
     const record = currentDomain(id);
     if (!record) return;
     selectedDomainId = id;
-    spatial.selectRegion(domainAnchorIndex(record), settings, reducedMotion.matches);
+    spatial.selectRegion(domainAnchorIndex(record, focusRegions), settings, reducedMotion.matches);
     annotations.setSelected(id);
     events.onSelectDomain(id);
   }
@@ -230,20 +243,32 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   const visibilityObserver = new IntersectionObserver(entries => {
     visible = Boolean(entries[0]?.isIntersecting);
     if (!visible && frameId) { cancelAnimationFrame(frameId); frameId = 0; }
-    if (visible && !document.hidden && !contextLost && !frameId) frameId = requestAnimationFrame(frame);
+    if (active && visible && !document.hidden && !contextLost && !frameId) frameId = requestAnimationFrame(frame);
   });
   visibilityObserver.observe(host);
   const onVisibility = () => {
     if (document.hidden && frameId) { cancelAnimationFrame(frameId); frameId = 0; return; }
-    if (!document.hidden && visible && !contextLost && !frameId) { lastFrame = performance.now(); frameId = requestAnimationFrame(frame); }
+    if (!document.hidden && active && visible && !contextLost && !frameId) { lastFrame = performance.now(); frameId = requestAnimationFrame(frame); }
   };
   document.addEventListener('visibilitychange', onVisibility);
   const setPointer = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
     spatial.setPointer(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1));
   };
+  const interactionSurface = host.querySelector<HTMLElement>('.spatial-stage') ?? canvas;
+  const annotationLayer = host.querySelector<HTMLElement>('[data-annotations]');
   let pointerX = 0, pointerY = 0, pointerTime = 0;
-  const onPointerDown = (event: PointerEvent) => { setPointer(event); pointerX = event.clientX; pointerY = event.clientY; pointerTime = performance.now(); spatial.beginDrag(); canvas.setPointerCapture(event.pointerId); };
+  let dragStartedOnAnnotation = false;
+  let suppressAnnotationClick = false;
+  const onPointerDown = (event: PointerEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const annotation = target?.closest('.domain-annotation');
+    if (event.target !== canvas && !annotation) return;
+    dragStartedOnAnnotation = Boolean(annotation);
+    setPointer(event); pointerX = event.clientX; pointerY = event.clientY; pointerTime = performance.now();
+    spatial.beginDrag();
+    (annotation instanceof HTMLElement ? annotation : interactionSurface).setPointerCapture(event.pointerId);
+  };
   const onPointerMove = (event: PointerEvent) => {
     setPointer(event);
     if (!spatial.dragging) return;
@@ -253,7 +278,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   };
   const finishDrag = (event: PointerEvent) => {
     if (!spatial.dragging) return;
-    if (spatial.dragDistance <= 7) {
+    if (spatial.dragDistance <= 7 && !dragStartedOnAnnotation) {
       const rect = canvas.getBoundingClientRect();
       const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
       const index = spatial.nearestRegion(ndc);
@@ -262,15 +287,27 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
         if (record) selectDomain(record.id);
       }
     }
+    if (dragStartedOnAnnotation && spatial.dragDistance > 7) {
+      suppressAnnotationClick = true;
+      window.setTimeout(() => { suppressAnnotationClick = false; }, 0);
+    }
     spatial.endDrag(settings);
+    dragStartedOnAnnotation = false;
   };
-  const onPointerCancel = () => spatial.endDrag(settings);
+  const onAnnotationClick = (event: MouseEvent) => {
+    if (!suppressAnnotationClick) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    suppressAnnotationClick = false;
+  };
+  const onPointerCancel = () => { spatial.endDrag(settings); dragStartedOnAnnotation = false; };
   const onPointerLeave = () => { if (!spatial.dragging) spatial.clearPointer(); };
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', finishDrag);
-  canvas.addEventListener('pointercancel', onPointerCancel);
-  canvas.addEventListener('pointerleave', onPointerLeave);
+  interactionSurface.addEventListener('pointerdown', onPointerDown);
+  interactionSurface.addEventListener('pointermove', onPointerMove);
+  interactionSurface.addEventListener('pointerup', finishDrag);
+  interactionSurface.addEventListener('pointercancel', onPointerCancel);
+  interactionSurface.addEventListener('pointerleave', onPointerLeave);
+  annotationLayer?.addEventListener('click', onAnnotationClick, true);
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
     returnToOverview();
@@ -284,7 +321,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
   };
   const onContextRestored = () => {
     contextLost = false; activeQuery = null; renderer.resetState(); resize(); events.onContextState('restored');
-    if (visible && !document.hidden && !frameId) frameId = requestAnimationFrame(frame);
+    if (active && visible && !document.hidden && !frameId) frameId = requestAnimationFrame(frame);
   };
   canvas.addEventListener('webglcontextlost', onContextLost, false);
   canvas.addEventListener('webglcontextrestored', onContextRestored, false);
@@ -317,7 +354,7 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       const start = performance.now();
       renderer.info.reset(); composer.render();
       if (measureGpu && activeQuery) gl.endQuery(timer!.TIME_ELAPSED_EXT);
-      submitSum += performance.now() - start; intervalSum += interval; frameCount++;
+      submitSum += performance.now() - start; intervalSum += interval; frameCount++; renderedFrames++;
       qualityIntervalSum += interval; qualityFrames++;
       if (now - qualityWindowAt >= 1400) {
         const average = qualityIntervalSum / Math.max(1, qualityFrames);
@@ -326,16 +363,16 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
         else if (average < 17.5) { fastQualityWindows++; slowQualityWindows = 0; }
         else { slowQualityWindows = 0; fastQualityWindows = 0; }
         if (slowQualityWindows >= 2) { nextRatio = Math.max(0.8, renderingPixelRatio - 0.1); slowQualityWindows = 0; }
-        if (fastQualityWindows >= 4) { nextRatio = Math.min(Math.min(window.devicePixelRatio || 1, 1.5), renderingPixelRatio + 0.05); fastQualityWindows = 0; }
+        if (fastQualityWindows >= 4) { nextRatio = Math.min(Math.min(window.devicePixelRatio || 1, 1.25), renderingPixelRatio + 0.05); fastQualityWindows = 0; }
         if (nextRatio !== renderingPixelRatio) { renderingPixelRatio = nextRatio; resize(); }
         qualityWindowAt = now; qualityIntervalSum = 0; qualityFrames = 0;
       }
       if (now - frameStart > 1000) {
         const buffer = renderer.getDrawingBufferSize(new THREE.Vector2());
-        stats = { renderer: 'Three.js WebGLRenderer', webgl: gl.getParameter(gl.VERSION), dpr: renderer.getPixelRatio(),
+        stats = { instanceId: rendererInstanceId, renderer: 'Three.js WebGLRenderer', webgl: gl.getParameter(gl.VERSION), dpr: renderer.getPixelRatio(),
           drawingBuffer: [buffer.x, buffer.y], postTarget: [composer.readBuffer.width, composer.readBuffer.height],
           bloomTarget: [bloomPass.renderTargetsHorizontal[0]?.width ?? 0, bloomPass.renderTargetsHorizontal[0]?.height ?? 0],
-          particles: systems.reduce((sum, system) => sum + system.count, 0), selectedDomainId,
+          particles: systems.reduce((sum, system) => sum + system.count, 0), selectedDomainId, renderedFrames, contextLost, canvasConnected: canvas.isConnected, lastRenderedAt: now,
           renderCalls: renderer.info.render.calls, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
           averageFrameIntervalMs: intervalSum / Math.max(1, frameCount), averageCpuSubmitMs: submitSum / Math.max(1, frameCount),
           lastGpuRenderMs: lastGpuRenderMs === null ? null : Number(lastGpuRenderMs.toFixed(3)) };
@@ -343,12 +380,30 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       }
       lastFrame = now;
     } else lastFrame = now;
-    if (visible && !document.hidden && !contextLost && !disposed) frameId = requestAnimationFrame(frame);
+    if (active && visible && !document.hidden && !contextLost && !disposed) frameId = requestAnimationFrame(frame);
   }
   frameId = requestAnimationFrame(frame);
 
   const handle: SpatialNucleusHandle = {
+    setActive(nextActive) {
+      active = nextActive;
+      if (!active && frameId) { cancelAnimationFrame(frameId); frameId = 0; }
+      if (active && visible && !document.hidden && !contextLost && !disposed && !frameId) {
+        lastFrame = performance.now();
+        frameId = requestAnimationFrame(frame);
+      }
+    },
     selectDomain,
+    setDomains(records) {
+      const previousIndex = selectedDomainId && currentDomains.find(record => record.id === selectedDomainId)
+        ? domainAnchorIndex(currentDomains.find(record => record.id === selectedDomainId)!, focusRegions) : -1;
+      currentDomains = records;
+      focusRegions.splice(0, focusRegions.length, ...createFocusRegions(records.length));
+      const selected = selectedDomainId && records.find(record => record.id === selectedDomainId);
+      if (selectedDomainId && !selected) returnToOverview();
+      else if (selected && previousIndex !== domainAnchorIndex(selected, focusRegions)) spatial.selectRegion(domainAnchorIndex(selected, focusRegions), settings, reducedMotion.matches);
+      annotations.setData(records, selectedDomainId);
+    },
     returnToOverview,
     get stats() { return stats; },
     dispose() {
@@ -358,9 +413,10 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
       resizeObserver.disconnect(); visibilityObserver.disconnect();
       reducedMotion.removeEventListener?.('change', reducedChange);
       document.removeEventListener('visibilitychange', onVisibility); document.removeEventListener('keydown', onKey);
-      canvas.removeEventListener('pointerdown', onPointerDown); canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', finishDrag); canvas.removeEventListener('pointercancel', onPointerCancel);
-      canvas.removeEventListener('pointerleave', onPointerLeave);
+      interactionSurface.removeEventListener('pointerdown', onPointerDown); interactionSurface.removeEventListener('pointermove', onPointerMove);
+      interactionSurface.removeEventListener('pointerup', finishDrag); interactionSurface.removeEventListener('pointercancel', onPointerCancel);
+      interactionSurface.removeEventListener('pointerleave', onPointerLeave);
+      annotationLayer?.removeEventListener('click', onAnnotationClick, true);
       canvas.removeEventListener('webglcontextlost', onContextLost); canvas.removeEventListener('webglcontextrestored', onContextRestored);
       annotations.dispose(); systems.forEach(system => { root.remove(system.points); system.dispose(); });
       composer.dispose(); bloomPass.dispose(); outputPass.dispose(); antialiasPass.dispose(); renderPass.dispose();

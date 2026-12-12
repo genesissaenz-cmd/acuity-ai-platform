@@ -14,7 +14,7 @@ Run with `npm run spatial:overview`. The controls and rendering diagnostics are 
 
 `nucleus-runtime.ts` owns a Three.js `WebGLRenderer`, one shared particle formation, restrained bloom, SMAA and output color management. The renderer uses the scene's established spatial interaction and domain annotation modules. It caps the default device pixel ratio at 1.5, reduces the particle budget on narrow screens, and adapts render resolution after sustained slow or fast frame windows. The render loop stops when the page is hidden, the canvas is off-screen, a WebGL context is lost, or the host unmounts. Resize, visibility, pointer, keyboard, media-query, observer and context handlers are removed on disposal. Geometry, materials, composer passes and renderer resources are disposed with the host.
 
-The exposed `window.__acuitySpatialOverview` handle is a development verification hook; it is not referenced by the interface. It reports renderer/drawing-buffer/post-target sizes, particle count, frame intervals, CPU submission time, sampled GPU time where `EXT_disjoint_timer_query_webgl2` is available, and renderer resource indicators.
+The exposed `window.__acuitySpatialOverview` handle is a development verification hook; it is not referenced by the interface. It reports renderer instance identity, cumulative rendered-frame submissions, canvas attachment, WebGL context-loss state, the last rendered sample time, drawing-buffer/post-target sizes, particle count, frame intervals, CPU submission time, sampled GPU time where `EXT_disjoint_timer_query_webgl2` is available, and renderer resource indicators. Browser animation callbacks must not be interpreted as proof of renderer submissions.
 
 ## Project 03 precision review
 
@@ -39,7 +39,7 @@ Verification completed with `npm run build`, 80 passing unit tests (12 PostgreSQ
 
 ## Data and authorization boundary
 
-The standalone preview uses synthetic framework fixtures and is labeled as a synthetic demonstration. The integrated app does not use fixture capability records for assistant or skill details: it receives the already filtered `/api/bootstrap` result, then maps only those records into the scene. The renderer accepts the authorized domain list so hidden domains are not exposed through canvas controls. Workspace navigation returns to the existing task workflow; no AI provider call was added.
+The standalone preview uses synthetic framework fixtures and is labeled as a synthetic demonstration. The integrated app does not use those fixture capability records: it receives the already filtered `/api/bootstrap` result and, for an administrator with an organization, the existing `/api/governance` framework response. It maps only authorized domain names and derives summary counts from the returned per-domain function lists and position quantities. The renderer accepts the authorized domain list so hidden domains are not exposed through canvas controls. Framework definitions and role-group quantities are currently read-only TypeScript registry data; the backend persists domain enablement/details and slot assignments, but not function CRUD or position quantity CRUD. Workspace navigation returns to the existing task workflow; no AI provider call was added. See `docs/spatial-os-architecture-review.md` for the data-source and capability register.
 
 ## Project 03 optical finishing
 

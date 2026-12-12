@@ -89,7 +89,7 @@ export function InstitutionLifecycle({tenant}: {tenant:string}) {
     setPage(number);
     setNotice(`${data.records.length} records downloaded.`);
   }
-  return <section className="panel"><div className="panel-head"><h2>Data lifecycle</h2></div>
+  return <section className="panel lifecycle-controls"><div className="panel-head"><h2>Data lifecycle</h2></div>
     <div className="form">
       {failure && <p className="error" role="alert">{failure}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}

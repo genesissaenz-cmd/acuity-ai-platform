@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronRight, ChevronLeft, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X, Building2, Users, Bot, Search, ChevronDown, Command } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Activity, ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CircleDollarSign, Compass, Copy, Download, FilePenLine, FlaskConical, Layers3, LayoutGrid, Menu, MessageSquare, Network, Plug, Plus, Settings2, Target, X, Building2, Users, Bot, Search, ChevronDown, ChevronRight, Command } from 'lucide-react';
 import type { Skill } from '../server/skills.ts';
 import type { Run } from '../server/store.ts';
 import type { Conversation, Reference, tools, integrations } from '../server/catalog.ts';
@@ -13,9 +14,13 @@ import { api, post, message, download } from './client.ts';
 import { CollectionNavigation, useCollectionPage } from './collection-page.tsx';
 import { ConfirmDeletion } from './lifecycle.tsx';
 import { CommandPalette, type CommandItem } from './command-palette.tsx';
-import { IntelligenceNetwork } from './intelligence-network.tsx';
 import { ClerkAccountControls, ClerkHostedRoot } from './clerk-hosted.tsx';
+import { AssistantDiscovery, type DiscoverableAssistant } from './assistant-discovery.tsx';
+import type { InstitutionalFrameworkSnapshot } from './institutional-data.ts';
 import './style.css';
+import './spatial-shell.css';
+import './interface-tokens.css';
+import './interface-system.css';
 
 const SpatialOverview = lazy(() => import('./spatial-overview/main.js').then(module => ({ default: module.SpatialOverview })));
 
@@ -32,7 +37,8 @@ type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
 type WorkspaceConversation=Omit<Conversation,'attachments'> & {attachments?:{id:string;name:string}[]};
 type ConversationDetail={conversation:WorkspaceConversation;runs:Run[];nextCursor?:string|null};
-type Data = { organization?:string; assistants?:{id:string;name:string;version:number;approval:boolean;domain:string}[]; skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:WorkspaceConversation[];
+type Data = { organization?:string; assistants?:DiscoverableAssistant[]; skills: CatalogSkill[]; runs: Run[]; knowledge: Reference[]; domains:string[]; tools:typeof tools; integrations:typeof integrations; conversations:WorkspaceConversation[];
+  framework?: InstitutionalFrameworkSnapshot | null;
   settings: { mode: Run['mode']; model: string; dailyCap: number; role: string } };
 const resumeKey='acuity-pending-run';
 type Pending = { key:string;id:string;approved:boolean;destination:string;assistantId:string;selection?:string;parentId?:string|null; attachmentIds?:string[] };
@@ -48,16 +54,16 @@ async function requestFingerprint(parts:unknown[]) {
   return [...new Uint8Array(hash)].map(value=>value.toString(16).padStart(2,'0')).join('');
 }
 const examples = [
-  'Research the Northbridge territory and identify outreach opportunities.',
-  'Plan a Northbridge enrollment campaign and draft an email.',
-  'Draft a blog outline and social copy for an information session.'
+  'Summarize current priorities and identify open decisions.',
+  'Draft a clear update for the relevant audience.',
+  'Compare available guidance and recommend practical next steps.'
 ];
 const money = (value: number) => new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', maximumFractionDigits: 6 }).format(value);
 const timestamp = (date: string) => new Date(date).toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
 const getPage = () => location.hash === '#settings' ? 'providers' : pages.find(([key]) => location.hash === '#' + key)?.[0] ?? 'overview';
 
-function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return <section className="panel"><div className="panel-head"><h2>{title}</h2>{action}</div>{children}</section>;
+function Panel({ title, action, children, className = '' }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return <section className={`panel ${className}`.trim()}><div className="panel-head"><h2>{title}</h2>{action}</div>{children}</section>;
 }
 function SkillIcon({ name }: { name: string }) {
   const Icon = name === 'territory-intelligence' ? Compass : name === 'campaign-strategy' ? Target : FilePenLine;
@@ -68,7 +74,7 @@ function Status({ run }: { run: Run }) {
 }
 function RunList({ runs, open }: { runs: Run[]; open: (run: Run) => void }) {
   return runs.length ? <div className="scroll"><table><thead><tr><th>Task</th><th>Status</th><th>Started</th></tr></thead><tbody>
-    {runs.map(run => <tr key={run.id}><td><button className="task-link" type="button" onClick={() => open(run)}>{run.task}</button><small>{run.mode === 'fixture' ? 'Fixture' : 'OpenAI'} · {run.invoked.length} skills</small></td><td><Status run={run}/></td><td>{timestamp(run.started)}</td></tr>)}
+    {runs.map(run => <tr key={run.id}><td><button className="task-link" type="button" onClick={() => open(run)}>{run.task}</button><small>{run.mode === 'fixture' ? 'Preview' : 'Provider'} · {run.invoked.length} skills</small></td><td><Status run={run}/></td><td>{timestamp(run.started)}</td></tr>)}
   </tbody></table></div> : <div className="empty"><span className="empty-icon"><Activity size={22}/></span><strong>No executions yet</strong><p>Submitted tasks and their results will appear here.</p><a className="text-link" href="#workspace">Go to AI Workspace <ArrowRight size={15}/></a></div>;
 }
 function RunDetails({ run, follow, compact = false }: { run: Run; follow?: () => void; compact?:boolean }) {
@@ -76,7 +82,7 @@ function RunDetails({ run, follow, compact = false }: { run: Run; follow?: () =>
   const output = run.sections.map(section => section.heading+'\n'+section.body+'\n'+run.sources
     .filter(source => section.sourceIds.includes(source.id)).map(source => 'Source: '+source.title+' ('+source.kind+')').join('\n')).join('\n\n');
   return <div className="run-details">
-    <div className="run-meta"><Status run={run}/> <span>{run.mode === 'fixture' ? 'Fixture execution' : 'OpenAI execution'}</span><span>{run.duration} ms</span></div>
+    <div className="run-meta"><Status run={run}/> <span>{run.mode === 'fixture' ? 'Preview execution' : 'Provider execution'}</span><span>{run.duration} ms</span></div>
     {!compact && <h3>{run.task}</h3>}
     {run.error && <p className="error" role="alert">{run.error}</p>}
     {!compact && <dl className="audit"><dt>Execution ID</dt><dd>{run.id}</dd>{run.tenant && <><dt>Organization</dt><dd>{run.tenant}</dd><dt>Operator</dt><dd>{run.actor}</dd></>}<dt>Invoked skills</dt><dd>{run.invoked.join(' → ') || 'Pending'}</dd><dt>Tools</dt><dd>{run.tools.join(', ') || 'None'}</dd>
@@ -100,7 +106,18 @@ function RunDetails({ run, follow, compact = false }: { run: Run; follow?: () =>
 
 function App() {
   const [page, setPage] = useState(getPage);
+  const [displayPage, setDisplayPage] = useState<Page>(getPage);
+  const [transitionPhase, setTransitionPhase] = useState<'stable'|'exit'|'enter'>('stable');
+  const [transitionFrom,setTransitionFrom]=useState<Page|null>(null);
   const [menu, setMenu] = useState(false);
+  const [manageOpen,setManageOpen]=useState(false);
+  const [manageMenuStyle,setManageMenuStyle]=useState<CSSProperties>({});
+  const manageDetails=useRef<HTMLDetailsElement>(null);
+  const manageTrigger=useRef<HTMLElement>(null);
+  const manageMenu=useRef<HTMLDivElement>(null);
+  const [manageAssistants,setManageAssistants]=useState(false);
+  const [manageDomains,setManageDomains]=useState(false);
+  const [domainToOpen,setDomainToOpen]=useState('');
   const [commandOpen,setCommandOpen]=useState(false);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -111,7 +128,6 @@ function App() {
   const [parentId, setParentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeSkill, setActiveSkill] = useState('');
-  const [collapsed,setCollapsed] = useState(() => localStorage.getItem('acuity-sidebar') !== 'expanded');
   const [conversationId,setConversationId] = useState('');
   const [conversationTitle,setConversationTitle] = useState('');
   const [editingConversation,setEditingConversation] = useState<'create'|'rename'|null>(null);
@@ -138,9 +154,26 @@ function App() {
   const previewRequest=useRef(0);
   const [pendingRun,setPendingRun] = useState('');
   const [cancelled,setCancelled] = useState(false);
-  useEffect(() => {
-    localStorage.setItem('acuity-sidebar',collapsed ? 'collapsed' : 'expanded');
-  },[collapsed]);
+  useEffect(()=>{
+    if(page===displayPage){
+      if(transitionPhase==='exit'){setTransitionPhase('stable');setTransitionFrom(null);}
+      return;
+    }
+    setTransitionFrom(displayPage);
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTransitionPhase('exit');
+    const exitTimer=window.setTimeout(()=>{
+      setDisplayPage(page);
+      setTransitionPhase('enter');
+    },reduced?0:230);
+    return ()=>window.clearTimeout(exitTimer);
+  },[page,displayPage,transitionPhase]);
+  useEffect(()=>{
+    if(transitionPhase!=='enter')return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const settle=window.setTimeout(()=>{setTransitionPhase('stable');setTransitionFrom(null);},reduced?0:400);
+    return ()=>window.clearTimeout(settle);
+  },[transitionPhase]);
   useEffect(() => {
     if (!conversationId) return;
     const controller=new AbortController();
@@ -150,7 +183,14 @@ function App() {
     return ()=>controller.abort();
   },[conversationId]);
   async function load() {
-    try { setData(await api<Data>('/api/bootstrap')); setLoadError(''); }
+    try {
+      const next=await api<Data>('/api/bootstrap');
+      let framework:InstitutionalFrameworkSnapshot|null=null;
+      if(next.settings.role==='admin'&&next.organization){
+        try { framework=await api<InstitutionalFrameworkSnapshot>('/api/governance'); } catch { /* Framework metrics remain unavailable when this existing endpoint is unavailable. */ }
+      }
+      setData({...next,framework}); setLoadError('');
+    }
     catch(error) { setLoadError(message(error)); }
   }
   useEffect(() => {
@@ -158,6 +198,8 @@ function App() {
     function navigate() {
       const nextPage = getPage();
       setPage(nextPage);
+      if(nextPage!=='assistants')setManageAssistants(false);
+      if(nextPage!=='domains')setManageDomains(false);
       if (nextPage === 'workspace') {
         const draft = sessionStorage.getItem('acuity.workspace.draft');
         const domain = sessionStorage.getItem('acuity.workspace.domain');
@@ -174,11 +216,11 @@ function App() {
   }, []);
   useEffect(() => {
     if (!menu) return;
-    document.querySelector<HTMLElement>('.sidebar nav a[aria-current="page"]')?.focus();
+    document.querySelector<HTMLElement>('.spatial-primary-nav a[aria-current="page"]')?.focus();
     function dismiss(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       setMenu(false);
-      document.querySelector<HTMLElement>('.menu-toggle')?.focus();
+      document.querySelector<HTMLElement>('.shell-mobile-toggle')?.focus();
     }
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
@@ -192,11 +234,12 @@ function App() {
     window.addEventListener('keydown',shortcut);
     return ()=>window.removeEventListener('keydown',shortcut);
   },[]);
-  const adminOnly=['skills','providers','evaluations','institutions','members','assistants'];
+  const adminOnly=['skills','providers','evaluations','institutions','members'];
   const admin=data?.settings.role==='admin';
-  const canOpen=!data || admin || (!adminOnly.includes(page) && !(page==='marketing-workflows' && data.settings.role!=='marketer'));
+  const workspaceScenePage:Page=transitionPhase==='exit'&&page!=='overview'?page:transitionPhase==='enter'&&page==='overview'&&transitionFrom&&transitionFrom!=='overview'?transitionFrom:displayPage;
+  const canDisplay=!data || admin || (!adminOnly.includes(workspaceScenePage) && !(workspaceScenePage==='marketing-workflows' && data.settings.role!=='marketer'));
   const title = pages.find(item => item[0] === page)?.[1];
-  useEffect(() => { document.title = title + ' · Acuity AI Sandbox'; }, [title]);
+  useEffect(() => { document.title = title + ' · Acuity AI'; }, [title]);
   useEffect(()=>{
     const remembered=submission.current;
     if (!remembered || !data) return;
@@ -326,18 +369,24 @@ function App() {
   function useDashboardAssistant(assistant:{id:string}){
     setAssistantId(assistant.id);setSelection('auto');setTask('');setError('');location.hash='workspace';
   }
-  const mode = data?.settings.mode === 'openai' ? 'OpenAI enabled' : 'Fixture mode';
+  const mode = data?.settings.mode === 'openai' ? 'Provider execution' : 'Preview';
+  const selectedAssistant = data?.assistants?.find(item => item.id === assistantId);
+  const selectedSkillLabel = selection === 'auto' ? 'Automatic discovery' : data?.skills.find(item => selection.startsWith(item.name+'@'))?.metadata.title ?? 'Selected skill';
   const metered = data?.runs.flatMap(run => run.usage.map(item => ({ item,run }))) ?? [];
   const totals = metered.map(entry => entry.item);
   const estimate = totals.reduce((sum, item) => sum + item.estimate, 0);
   const intro: Partial<Record<Page,string>> = {
-    workspace:'Submit an enrollment task, combine skills, and review the results.',
+    workspace:'Prepare institutional work, choose its context, and review it before running.',
+    'marketing-workflows':'Prepare campaigns from approved content and review each step before execution.',
+    institutions:'Review institution records, lifecycle settings, and configured domains.',
+    members:'Manage institution memberships, roles, and each member’s access.',
+    assistants:'Find assistants by domain and review the skills, knowledge, and tools available to them.',
     skills:'Develop, validate and govern versioned institutional skills.',
     domains:'Organize shared runtime capabilities across Acuity’s institutional domains.',
     tools:'Inspect the registered tools and their integration boundaries.',
     evaluations:'Run deterministic assertions against exact approved skill versions.',
-    providers:'Review provider readiness and the current offline execution policy.',
-    knowledge:'Inspect reference material available to the sandbox.',
+    providers:'Review provider readiness and execution settings.',
+    knowledge:'Browse and manage institutional reference material.',
     history:'Review tasks, invoked skills, and execution outcomes.',
     usage:'Review model-reported token counts and estimated processing costs.',
 
@@ -346,55 +395,105 @@ function App() {
   const commandItems:CommandItem[]=[
     ...visiblePages.map(([key,label])=>({id:'page:'+key,label,description:intro[key as Page]??'Open '+label+'.',group:['overview','workspace','marketing-workflows'].includes(key)?'Workspace':['institutions','members','domains','providers'].includes(key)?'Administration':['knowledge','tools','assistants','skills'].includes(key)?'Resources':['history','usage','evaluations'].includes(key)?'Operations':'Workspace',keywords:[key],run:()=>{location.hash=key;}})),
     ...(data?.assistants??[]).map(assistant=>({id:'assistant:'+assistant.id,label:assistant.name,description:`${assistant.domain} assistant · v${assistant.version}`,group:'Assistants',keywords:[assistant.domain],run:()=>useDashboardAssistant(assistant)})),
-    ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skills',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)}))
+    ...(data?.skills??[]).map(skill=>({id:'skill:'+skill.name,label:skill.metadata.title,description:`${skill.metadata.domain} skill · v${skill.metadata.version}`,group:'Skills',keywords:[skill.name,skill.metadata.domain],run:()=>useDashboardSkill(skill)})),
+    ...(data?.domains??[]).map(domain=>({id:'domain:'+domain,label:domain,description:'Open this authorized institutional domain.',group:'Domains',keywords:[domain],run:()=>{location.hash='domains';}})),
+    ...(data?.framework?.domains.filter(domain=>data.domains.includes(domain.name)).flatMap(domain=>domain.framework.functions.map((fn,index)=>({
+      id:`function:${domain.name}:${index}`,label:fn.department,description:`${domain.name} · ${fn.capability}`,group:'Defined functions',keywords:[domain.name,fn.capability,fn.example],run:()=>{setDomainToOpen(domain.name);location.hash='domains';}
+    })))??[])
+    ,...(data?.framework?.domains.filter(domain=>data.domains.includes(domain.name)).map(domain=>({
+      id:`position:${domain.name}`,label:domain.framework.managerRole,description:`${domain.framework.positions} allocated position slots · ${domain.name}`,group:'Workforce positions',keywords:[domain.name,domain.framework.managerRole],run:()=>{setDomainToOpen(domain.name);location.hash='domains';}
+    }))??[])
+    ,...(data?.knowledge??[]).map(reference=>({id:'knowledge:'+reference.id,label:reference.title,description:`Knowledge resource · ${reference.kind}`,group:'Knowledge',keywords:[reference.kind],run:()=>{location.hash='knowledge';}}))
   ];
-  if (page==='overview' && data && canOpen) return <><Suspense fallback={<div className="overview-loading" role="status">Preparing the spatial overview…</div>}>
-    <SpatialOverview embedded domains={data.domains} organization={data.organization} runCount={data.runs.length}
-      assistants={(data.assistants ?? []).map(({id,name,domain})=>({id,name,domain}))}
-      skills={data.skills.map(({name,metadata})=>({name,label:metadata.title,domain:metadata.domain}))}
-      destinations={visiblePages.map(([key,label,icon])=>({ href: '#'+key,label,icon }))}
-      onSearch={()=>setCommandOpen(true)} account={clerkHostedAuth ? <ClerkAccountControls/> : undefined}/>
-  </Suspense><CommandPalette open={commandOpen} items={commandItems} onClose={()=>setCommandOpen(false)}/></>;
-  return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
+  const overviewSceneVisible=displayPage==='overview'||page==='overview'||transitionFrom==='overview';
+  const overviewLeaving=transitionFrom==='overview'&&page!=='overview';
+  const overviewEntering=transitionFrom!==null&&page==='overview';
+  useLayoutEffect(()=>{
+    if(!manageOpen)return;
+    const placeMenu=()=>{
+      const trigger=manageTrigger.current?.getBoundingClientRect();
+      if(!trigger)return;
+      const width=Math.min(660,window.innerWidth-40);
+      const left=Math.max(20,Math.min(trigger.right-width,window.innerWidth-width-20));
+      setManageMenuStyle({left,top:trigger.bottom+10,width,maxHeight:`calc(100dvh - ${trigger.bottom+26}px)`});
+    };
+    placeMenu();
+    window.addEventListener('resize',placeMenu);
+    window.addEventListener('scroll',placeMenu,true);
+    return()=>{window.removeEventListener('resize',placeMenu);window.removeEventListener('scroll',placeMenu,true);};
+  },[manageOpen]);
+  const closeManage=()=>{setManageOpen(false);if(manageDetails.current)manageDetails.current.open=false;};
+  return <div className={`acuity-app${transitionPhase==='exit'?' is-transitioning-out':''}`} data-transition={transitionPhase} data-page={page}>
+    <div className="acuity-atmosphere" aria-hidden="true">
+      <span className="atmosphere-field atmosphere-field--one" />
+      <span className="atmosphere-field atmosphere-field--two" />
+      <span className="atmosphere-field atmosphere-field--three" />
+    </div>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
-    <aside className={'sidebar ' + (menu ? 'open' : '')} aria-label="Sidebar">
-      <a className="brand" href="#overview" aria-label="Acuity AI overview"><span className="brand-mark"><img alt="" src="/acuity-gears.svg"/></span><span className="nav-label">Acuity <b>AI</b><small>{admin ? 'Control Center' : 'Personal Workspace'}</small></span></a>
-      <nav aria-label="Primary navigation">
-        {visiblePages.map(([key,label,Icon]) => <div key={key}>
-          {({overview:'Work',institutions:'Manage',knowledge:'',history:'',skills:''} as Partial<Record<Page,string>>)[key]
-            && <p className="nav-label">{({overview:'Work',institutions:'Manage'} as Partial<Record<Page,string>>)[key]}</p>}
-          <a className={page === key ? 'selected' : ''} aria-current={page === key ? 'page' : undefined} href={'#'+key} title={collapsed ? label : undefined} aria-label={label}><Icon size={18}/><span className="nav-label">{label}</span></a>
-        </div>)}
+    <header className="acuity-shell-header">
+      <a className="acuity-shell-brand" href="#overview" aria-label="Acuity AI overview"><span className="acuity-shell-mark"><img alt="" src="/acuity-gears.svg"/></span><span>Acuity <b>AI</b><small>Spatial Intelligence OS</small></span></a>
+      <button className="shell-mobile-toggle" aria-label={menu?'Close navigation':'Explore'} aria-expanded={menu} aria-controls="spatial-primary-navigation" type="button" onClick={()=>setMenu(!menu)}>{menu?<X size={18}/>:<Menu size={18}/>}<span>{menu?'Close':'Explore'}</span></button>
+      <nav id="spatial-primary-navigation" className={`spatial-primary-nav${menu?' is-open':''}`} aria-label="Primary navigation" onClick={event=>{
+        if(!(event.target instanceof Element)||!event.target.closest('a'))return;
+        setMenu(false);
+        closeManage();
+      }} onKeyDown={event=>{
+        if(event.key!=='Escape')return;
+        if(manageOpen){closeManage();manageTrigger.current?.focus();}
+      }}>
+        {visiblePages.filter(([key])=>['overview','workspace','assistants','domains','knowledge'].includes(key)).map(([key,label,Icon])=><a key={key} href={'#'+key} aria-current={page===key?'page':undefined} className={page===key?'is-current':''}><Icon size={15}/><span>{label}</span></a>)}
+        <details ref={manageDetails} className="spatial-manage" onToggle={event=>setManageOpen(event.currentTarget.open)}><summary ref={manageTrigger} onKeyDown={event=>{
+          if(event.key!=='Enter'&&event.key!==' ')return;
+          event.preventDefault();
+          const disclosure=event.currentTarget.parentElement;
+          if(disclosure instanceof HTMLDetailsElement)disclosure.open=!disclosure.open;
+          if(!manageOpen)requestAnimationFrame(()=>manageMenu.current?.querySelector('a')?.focus());
+        }}>Manage <ChevronDown size={13}/></summary></details>
       </nav>
-      <div className="sidebar-bottom"><div className="avatar">DO</div><div className="nav-label"><strong>{data?.organization ?? 'Demo Organization'}</strong><small>Local operator</small></div></div>
-    </aside>
-    <div className="surface">
-      <header className="topbar"><div className="crumb"><button className="icon-button menu-toggle" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} type="button" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button><button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} type="button" onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}</button></div>
-        <div className="topbar-actions">
-          <button className="command-trigger" type="button" onClick={()=>setCommandOpen(true)} aria-label="Search Acuity"><Search size={16}/><span>Search Acuity</span><kbd><Command size={12}/> K</kbd></button>
-          <a className="topbar-activity" href="#history" aria-label={`${data?.runs.filter(run=>run.status==='queued'||run.status==='running').length??0} active executions. Open execution history`}>
-            <Activity size={17}/>{Boolean(data?.runs.some(run=>run.status==='queued'||run.status==='running'))&&<i/>}
-          </a>
-          {clerkHostedAuth ? <ClerkAccountControls/> : <>
-            <details className="profile-menu"><summary aria-label="Account controls"><span className="profile-avatar">LO</span><span className="profile-copy"><strong>Local operator</strong><small>{data?.settings.role??'Account'}</small></span><ChevronDown size={14}/></summary>
-              <div className="profile-popover"><strong>{data?.organization??'Personal workspace'}</strong><small>Fixture identity · {data?.settings.role??'loading'}</small>
-                {admin&&<a href="#institutions">Institution settings <ArrowUpRight size={13}/></a>}
-              </div>
-            </details>
-            <span className="environment" role="status" aria-label="Fixture mode" title="Fixture mode"><i/> Fixture mode</span>
-          </>}
-        </div>
-      </header>
-      <main id="main" tabIndex={-1}>
+      {createPortal(<div ref={manageMenu} className={`spatial-manage-menu spatial-manage-menu--overlay${manageOpen?' is-open':''}`} style={manageMenuStyle} aria-label="Management workspaces" aria-hidden={!manageOpen} inert={!manageOpen} onClick={event=>{
+        if(event.target instanceof Element&&event.target.closest('a'))closeManage();
+      }} onKeyDown={event=>{
+        if(event.key==='Escape'){event.preventDefault();closeManage();manageTrigger.current?.focus();}
+        if(event.key==='Tab'&&event.shiftKey&&event.target===manageMenu.current?.querySelector('a')){closeManage();manageTrigger.current?.focus();event.preventDefault();}
+      }}>
+          {([
+            ['Institution', ['institutions', 'members']],
+            ['Capabilities', ['skills', 'tools', 'providers']],
+            ['Operations', ['marketing-workflows', 'history', 'usage', 'evaluations']],
+          ] as const).map(([group, destinations]) => {
+            const links = destinations.flatMap(destination => visiblePages.filter(([key]) => key === destination));
+            if (!links.length) return null;
+            return <div className="spatial-manage-group" key={group} role="group" aria-label={group}>
+              <span aria-hidden="true">{group}</span>
+              {links.map(([key, label, Icon]) => <a key={key} href={'#'+key} aria-current={page===key?'page':undefined}>
+                <Icon size={15} aria-hidden="true"/>{label}
+              </a>)}
+            </div>;
+          })}
+      </div>,document.body)}
+      <div className="acuity-shell-actions">
+        <span className="shell-institution" title={data?.organization??'Personal workspace'}>{data?.organization??'Personal workspace'}</span>
+        <button className="shell-search" type="button" onClick={()=>setCommandOpen(true)} aria-label="Search Acuity"><Search size={15}/><span>Search</span><kbd><Command size={11}/> K</kbd></button>
+        {clerkHostedAuth ? <ClerkAccountControls/> : <details className="profile-menu"><summary aria-label="Account controls"><span className="profile-avatar">LO</span><span className="profile-copy"><strong>Account</strong><small>{data?.settings.role??'Account'}</small></span><ChevronDown size={13}/></summary><div className="profile-popover"><strong>{data?.organization??'Personal workspace'}</strong>{admin&&<a href="#institutions">Institution settings <ArrowUpRight size={13}/></a>}</div></details>}
+      </div>
+    </header>
+    <main id="main" className="acuity-main" tabIndex={-1}>
       {loadError && <p className="error" role="alert">{loadError} <button type="button" onClick={load}>Retry</button></p>}
-      {!data && !loadError && <p role="status">Loading sandbox…</p>}
-      {data && canOpen && <>
-        {page!=='overview'&&<div className="page-head"><div><h1>{title}</h1><p>{intro[page]}</p></div></div>}
-        {page==='overview'&&<IntelligenceNetwork role={data.settings.role} organization={data.organization} domains={data.domains} skills={data.skills}
-          assistants={data.assistants??[]} runs={data.runs} integrations={data.integrations} onOpenSkill={skill=>openSkill(skill.name)}
-          onUseSkill={useDashboardSkill} onUseAssistant={useDashboardAssistant} onOpenRun={openRun} onRefresh={load}
-          onManageDomains={()=>{location.hash='domains';}}/>}
-        {page === 'workspace' && <div className="workspace-grid conversation-layout">
+      {!data && !loadError && <p role="status">Loading Acuity AI…</p>}
+      {data && <>
+        <div className={`spatial-overview-layer${overviewSceneVisible?' is-active':' is-inactive'}${overviewLeaving?' is-exiting':''}${overviewEntering?' is-entering':''}`} aria-hidden={page!=='overview'} inert={page!=='overview'}>
+          <Suspense fallback={<div className="overview-loading" role="status">Preparing the spatial overview…</div>}>
+            <SpatialOverview embedded sharedShell active={page==='overview'||(displayPage==='overview'&&transitionPhase==='exit')} domains={data.domains} framework={data.framework} organization={data.organization} runCount={data.runs.length}
+              assistants={(data.assistants ?? []).map(({id,name,domain})=>({id,name,domain}))}
+              skills={data.skills.map(({name,metadata})=>({name,label:metadata.title,domain:metadata.domain}))}
+              destinations={visiblePages.map(([key,label,icon])=>({ href: '#'+key,label,icon }))}
+              onSearch={()=>setCommandOpen(true)} account={clerkHostedAuth ? <ClerkAccountControls/> : undefined}/>
+          </Suspense>
+        </div>
+        {workspaceScenePage!=='overview' && <section key={workspaceScenePage} className={`spatial-workspace-view${transitionPhase==='exit'&&page==='overview'?' is-exiting':''}${transitionPhase==='enter'&&page==='overview'?' is-exiting':''}${transitionFrom!==null&&page==='overview'?' is-outgoing':''}${transitionFrom!==null&&workspaceScenePage===page?' is-entering':''}`} data-workspace={workspaceScenePage} aria-label={`${pages.find(item=>item[0]===workspaceScenePage)?.[1]??'Workspace'} workspace`} aria-hidden={page!=='overview'&&workspaceScenePage!==page} inert={page!=='overview'&&workspaceScenePage!==page}>
+        {canDisplay && <>
+        <div className="workspace-page-head"><div><h1>{pages.find(item=>item[0]===workspaceScenePage)?.[1]}</h1><p>{intro[workspaceScenePage]}</p></div></div>
+        {workspaceScenePage === 'workspace' && <div className="workspace-grid conversation-layout">
           <div className="stack conversation-sidebar">
             <Panel title="Conversations" action={<button className="icon-button" type="button" aria-label="New conversation" disabled={busy}
               onClick={() => { setEditingConversation('create'); setConversationTitle(''); }}><Plus size={19}/></button>}>
@@ -414,8 +513,8 @@ function App() {
               {data.runs.filter(run => !run.conversationId).map(run => <button type="button" key={run.id} className="example" onClick={() => openRun(run)}>{run.task}<ChevronRight size={15}/></button>)}
             </Panel>}
           </div>
-          <div className="stack">
-            <Panel title={activeConversation?.title ?? 'New task'}
+          <div className="stack workspace-task-stack">
+            <Panel className="workspace-task-panel optical-window" title={activeConversation?.title ?? 'New task'}
               action={conversationId && <button type="button" className="secondary" disabled={busy}
                 onClick={() => { setConversationTitle(activeConversation?.title ?? ''); setEditingConversation('rename'); }}>Rename</button>}>
               {conversationRuns.length > 0 && <div className="timeline" aria-label="Conversation history">{conversationRuns.map(run =>
@@ -460,9 +559,9 @@ function App() {
                     </div>)}
                     {preview?.conversation===conversationId && <div><strong>{preview.name}</strong><pre className="code-view">{preview.text}</pre></div>}
                   </details>}
-                <label htmlFor="task">Task brief</label><textarea id="task" name="task" required maxLength={2400} rows={4} value={task}
-                  onChange={event => setTask(event.target.value)} placeholder={conversationRuns.length ? 'Send a follow-up…' : 'Describe the territory, campaign goal, or draft you need…'}/>
-                <div className="field-note">{task.length.toLocaleString()} / 2,400 · Fixture mode</div>
+                <label htmlFor="task">Objective</label><textarea id="task" name="task" required maxLength={2400} rows={4} value={task}
+                  onChange={event => setTask(event.target.value)} placeholder={conversationRuns.length ? 'Add the next objective…' : 'Describe the institutional work you want to complete…'}/>
+                <div className="field-note">{task.length.toLocaleString()} / 2,400</div>
                 <label htmlFor="selection">Skill selection</label>
                 <select id="selection" value={selection} onChange={event => setSelection(event.target.value)}><option value="auto">Automatic discovery</option>
                 {data.skills.map(skill => <option key={skill.name} value={skill.name+'@'+skill.metadata.version}>{skill.metadata.title} · v{skill.metadata.version}</option>)}</select>
@@ -472,6 +571,10 @@ function App() {
                 </select></label>}
                 {data.settings.role === 'admin' && (data.skills.some(skill => skill.approvalRequired) || data.assistants?.some(assistant=>assistant.id===assistantId && assistant.approval)) && <label className="check">
                   <input type="checkbox" checked={runApproval} onChange={event => setRunApproval(event.target.checked)}/> Approve gated skills for this run</label>}
+                <aside className="workspace-context-disclosure" role="complementary" aria-label="Current task context"><details><summary>Task context · Review before run <span>{selectedAssistant?.name ?? 'Shared workspace'} · {selectedSkillLabel}</span></summary>
+                  <dl><div><dt>Institution</dt><dd>{data.organization ?? 'Personal workspace'}</dd></div><div><dt>Assistant</dt><dd>{selectedAssistant?.name ?? 'Shared workspace'}</dd></div>
+                    <div><dt>Skill</dt><dd>{selectedSkillLabel}</dd></div><div><dt>Knowledge</dt><dd>{data.knowledge.length} available references</dd></div><div><dt>Execution</dt><dd>{mode} · review before run</dd></div></dl>
+                </details></aside>
                 {error && <p className="error" role="alert">{error}</p>}
                 <div className="actions"><button type="submit" className="primary" disabled={busy || !task.trim() || Boolean(activeConversation?.archived)}>{busy ? 'Running skills…' : 'Run task'} <ArrowRight size={17}/></button>
                   {pendingRun && !cancelled && <button className="secondary" type="button" onClick={cancelRun}>Cancel execution</button>}</div>
@@ -480,36 +583,94 @@ function App() {
             </Panel>
           </div>
         </div>}
-        {page === 'skills' && <Studio key={activeSkill} domains={data.domains} tools={[...data.tools]} initialSkill={activeSkill} refresh={load}/>}
-        {page === 'knowledge' && <Knowledge domains={data.domains} initial={data.knowledge} admin={data.settings.role === 'admin'} refresh={load}/>}
-        {page === 'tools' && <Tools tools={[...data.tools]} integrations={data.integrations}/>}
-        {page === 'providers' && <Providers/>}
-        {page==='marketing-workflows' && <MarketingWorkflow role={data.settings.role} assistants={data.assistants?.filter(item=>item.domain==='Marketing')}/> }
-        {page === 'evaluations' && <EvaluationLab onRun={load} assistants={data.assistants}/>}
-        {(['institutions','members','assistants','domains'] as const).map(section => page===section && data.organization
+        {workspaceScenePage === 'skills' && <Studio key={activeSkill} domains={data.domains} tools={[...data.tools]} initialSkill={activeSkill} refresh={load}/>}
+        {workspaceScenePage === 'knowledge' && <Knowledge domains={data.domains} initial={data.knowledge} admin={data.settings.role === 'admin'} refresh={load}/>}
+        {workspaceScenePage === 'tools' && <Tools tools={[...data.tools]} integrations={data.integrations}/>}
+        {workspaceScenePage === 'providers' && <Providers/>}
+        {workspaceScenePage==='marketing-workflows' && <MarketingWorkflow role={data.settings.role} assistants={data.assistants?.filter(item=>item.domain==='Marketing')}/> }
+        {workspaceScenePage === 'evaluations' && <EvaluationLab onRun={load} assistants={data.assistants}/>}
+        {workspaceScenePage==='assistants' && data.organization && data.settings.role==='admin' && manageAssistants
+          ? <><button className="secondary discovery-back" type="button" onClick={()=>setManageAssistants(false)}>Back to assistant discovery</button><GovernanceConsole page="assistants" refresh={load}/></> : workspaceScenePage==='assistants' && <AssistantDiscovery assistants={data.assistants??[]} domains={data.domains} framework={data.framework}
+              onPrepare={assistant=>useDashboardAssistant(assistant)} onManage={data.settings.role==='admin'&&data.organization?()=>setManageAssistants(true):undefined}/>}
+        {workspaceScenePage==='domains' && data.organization && data.settings.role==='admin' && manageDomains
+          ? <><button className="secondary discovery-back" type="button" onClick={()=>setManageDomains(false)}>Back to domain directory</button><GovernanceConsole page="domains" refresh={load}/></> : workspaceScenePage==='domains' && <DomainsWorkspace data={data} initialDomain={domainToOpen} onManage={data.settings.role==='admin'&&data.organization?()=>setManageDomains(true):undefined}/>}
+        {(['institutions','members'] as const).map(section => workspaceScenePage===section && data.organization
           && data.settings.role==='admin' ? <GovernanceConsole key={section} page={section} refresh={load}/> : null)}
-        {page === 'domains' && (!data.organization || data.settings.role!=='admin') && <Panel title="Institutional domains"><div className="scroll"><table><thead><tr><th>Domain</th><th>Active skills</th><th>Development</th></tr></thead>
-          <tbody>{data.domains.map(domain => <tr key={domain}><td>{domain}</td><td>{data.skills.filter(skill => skill.metadata.domain === domain).length}</td><td>{domain === 'Marketing' ? 'Initial focus' : 'Available for configuration'}</td></tr>)}</tbody>
-        </table></div></Panel>}
-        {page === 'history' && <div className="stack"><Panel title="Execution log"><RunList runs={history.items ?? (history.firstPage ? data.runs : [])} open={openRun}/><CollectionNavigation {...history}/></Panel>
+        {workspaceScenePage === 'history' && <div className="stack"><Panel title="Execution log"><RunList runs={history.items ?? (history.firstPage ? data.runs : [])} open={openRun}/><CollectionNavigation {...history}/></Panel>
           {current && <Panel title="Execution details" action={<button className="icon-button" aria-label="Close execution details" onClick={() => setCurrent(null)} type="button"><X size={19}/></button>}><RunDetails run={current}/></Panel>}</div>}
-        {page === 'usage' && <div className="stack"><div className="metrics usage-metrics">
-          <Metric icon={<Activity size={18}/>} label="Fixture executions" value={String(data.runs.filter(run => run.mode === 'fixture').length)} note="No model charges"/>
+        {workspaceScenePage === 'usage' && <div className="stack"><div className="metrics usage-metrics">
+          <Metric icon={<Activity size={18}/>} label="Preview executions" value={String(data.runs.filter(run => run.mode === 'fixture').length)} note="No provider charges"/>
           <Metric icon={<Activity size={18}/>} label="Input tokens" value={totals.reduce((sum,item) => sum+item.input,0).toLocaleString()} note="Provider reported"/>
           <Metric icon={<Activity size={18}/>} label="Output tokens" value={totals.reduce((sum,item) => sum+item.output,0).toLocaleString()} note="Provider reported"/>
           <Metric icon={<CircleDollarSign size={18}/>} label="Estimated model cost" value={money(estimate)} note="Up to 100 recent executions"/>
-          </div><Panel title="Usage ledger">{totals.length ? <div className="scroll"><table><thead><tr><th>Execution</th><th>Provider model</th><th>Input</th><th>Output</th><th>Cached</th><th>Rate date</th><th>Estimate</th></tr></thead><tbody>{metered.map(({item,run},index) => <tr key={run.id+'-'+index}><td><button className="task-link" type="button" onClick={() => openRun(run)}>{run.id.slice(0,8)}</button><small>{run.mode} · {run.tenant ?? 'Local'}</small></td><td>{item.model}</td><td>{item.input}</td><td>{item.output}</td><td>{item.cached ?? '—'}</td><td>{item.rateDate}</td><td>{money(item.estimate)}</td></tr>)}</tbody></table></div> : <p className="section-pad muted">No provider usage recorded. Fixture executions make no billable calls.</p>}<p className="section-pad muted">Estimates use configured model rates. Provider billing and external tool charges are unavailable in this sandbox.</p></Panel>{data.settings.role==='admin' && <UsageReport/>}</div>}
-        {page!=='overview'&&<footer><span>Acuity AI · {data.organization??'Personal workspace'}</span><span><i/> {mode}</span></footer>}
+          </div><Panel title="Usage ledger">{totals.length ? <div className="scroll"><table><thead><tr><th>Execution</th><th>Provider model</th><th>Input</th><th>Output</th><th>Cached</th><th>Rate date</th><th>Estimate</th></tr></thead><tbody>{metered.map(({item,run},index) => <tr key={run.id+'-'+index}><td><button className="task-link" type="button" onClick={() => openRun(run)}>{run.id.slice(0,8)}</button><small>{run.mode==='fixture'?'Preview':'Provider'} · {run.tenant ?? 'Local'}</small></td><td>{item.model}</td><td>{item.input}</td><td>{item.output}</td><td>{item.cached ?? '—'}</td><td>{item.rateDate}</td><td>{money(item.estimate)}</td></tr>)}</tbody></table></div> : <p className="section-pad muted">No provider usage recorded. Preview executions make no provider calls.</p>}<p className="section-pad muted">Estimates use configured model rates. Provider billing and external tool charges are not included.</p></Panel>{data.settings.role==='admin' && <UsageReport/>}</div>}
+        <footer><span>Acuity AI · {data.organization??'Personal workspace'}</span><span><i/> {mode}</span></footer>
+        </>}
+        {!canDisplay && <p className="error" role="alert">This page requires an authorized role.</p>}
+        </section>}
       </>}
-      {!canOpen && <p className="error" role="alert">This page requires an authorized role.</p>}
       </main>
-    </div>
     <CommandPalette open={commandOpen} items={commandItems} onClose={()=>setCommandOpen(false)}/>
   </div>;
 }
 
 function Metric({ icon, label, value, note }: { icon: ReactNode; label: string; value: string; note: string }) {
   return <div className="metric"><span className="metric-label">{icon}{label}</span><strong>{value}</strong><small>{note}</small></div>;
+}
+
+function DomainsWorkspace({data,initialDomain,onManage}:{data:Data;initialDomain?:string;onManage?:()=>void}){
+  const [query,setQuery]=useState('');
+  const [selected,setSelected]=useState(initialDomain??'');
+  const [tab,setTab]=useState<'functions'|'positions'|'assistants'|'skills'>('functions');
+  useEffect(()=>{if(initialDomain)setSelected(initialDomain);},[initialDomain]);
+  const records=(data.framework?.domains??[]).filter(domain=>data.domains.includes(domain.name));
+  const visible=data.domains.filter(domain=>{
+    const record=records.find(item=>item.name===domain);
+    return !query.trim()||[domain,...(record?.framework.functions??[]).flatMap(fn=>[fn.department,fn.capability,fn.example])]
+      .some(value=>value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  });
+  const active=visible.includes(selected)?selected:visible[0]??'';
+  const record=records.find(item=>item.name===active);
+  const assigned=record?.framework.positions??null;
+  const functions=record?.framework.functions??[];
+  const domainAssistants=(data.assistants??[]).filter(item=>item.domain===active);
+  const domainSkills=data.skills.filter(item=>item.metadata.domain===active);
+  const assignments=Object.entries(data.framework?.organization.frameworkAssignments??{})
+    .flatMap(([key,value])=>{
+      const prefix=`${active}:position:`;
+      if(!key.startsWith(prefix))return [];
+      const slot=Number(key.slice(prefix.length));
+      if(!Number.isInteger(slot)||slot<1)return [];
+      const assistant=domainAssistants.find(item=>item.id===value.assistant);
+      return [{slot,user:value.user,assistant:assistant?.name??(value.assistant?'Assigned assistant':'Unassigned')}];
+    }).sort((left,right)=>left.slot-right.slot);
+  const tabs=[['functions','Functions'],['positions','Positions'],['assistants','Assistants'],['skills','Skills']] as const;
+  const activateTab=(key:(typeof tabs)[number][0])=>setTab(key);
+  return <div className="domain-workspace">
+    <section className="domains-optical-window optical-window" aria-label="Institutional domain explorer">
+    <div className="domain-directory-bar"><label className="domain-workspace-search"><Search size={15}/><span className="visually-hidden">Search domains and defined functions</span><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search domains and functions"/></label>{onManage&&<button className="secondary" type="button" onClick={onManage}>Manage domain access</button>}</div>
+    <div className="domain-workspace-grid"><nav className="domain-workspace-list" aria-label="Institutional domains">{visible.map(domain=><button type="button" key={domain} aria-current={active===domain?'true':undefined} onClick={()=>setSelected(domain)}><span>{domain}</span><small>{records.find(item=>item.name===domain)?.framework.functions.length??'—'} functions</small></button>)}{!visible.length&&<p className="muted section-pad">No matching domains.</p>}</nav>
+      {active&&<section className="domain-workspace-detail" aria-label={`${active} domain details`}><div className="domain-workspace-title"><div><span className="eyebrow">Institutional domain</span><h2>{active}</h2></div>{record&&<span className="domain-configured">Framework configured</span>}</div>
+        <div className="domain-config-metrics"><div><small>Defined functions</small><strong>{record?functions.length:'Unavailable'}</strong></div><div><small>Allocated positions</small><strong>{record?assigned:'Unavailable'}</strong></div><div><small>Configured assistants</small><strong>{data.assistants?.filter(item=>item.domain===active).length??0}</strong></div><div><small>Available skills</small><strong>{data.skills.filter(item=>item.metadata.domain===active).length}</strong></div></div>
+        {!record&&<p className="framework-unavailable">Framework definitions are unavailable for this identity. Domain access, functions and position quantities are not inferred from skill counts.</p>}
+        <div className="domain-tabs" role="tablist" aria-label={`${active} domain information`} onKeyDown={event=>{
+          if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+          event.preventDefault();
+          const current=tabs.findIndex(([key])=>key===tab);
+          const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+          const key=tabs[next][0]; activateTab(key); event.currentTarget.querySelector<HTMLElement>(`[data-domain-tab="${key}"]`)?.focus();
+        }}>{tabs.map(([key,label])=><button key={key} id={`domain-tab-${key}`} data-domain-tab={key} type="button" role="tab" aria-selected={tab===key} aria-controls="domain-tabpanel" tabIndex={tab===key?0:-1} onClick={()=>activateTab(key)}>{label}</button>)}</div>
+        <div className="domain-tabpanel" id="domain-tabpanel" role="tabpanel" aria-labelledby={`domain-tab-${tab}`}>
+          {tab==='functions'&&<section className="defined-function-list"><div className="defined-function-heading"><h3>Defined functions</h3><span>{record?functions.length:'Unavailable'}</span></div>{record&&functions.map((fn,index)=><details key={`${fn.department}-${index}`}><summary><span>{fn.department}</span><small>{fn.capability}</small></summary><p>{fn.example}</p></details>)}{record&&!functions.length&&<p className="muted">No functions are defined for this domain.</p>}{!record&&<p className="muted">Function definitions are not available for this identity.</p>}</section>}
+          {tab==='positions'&&<section className="domain-data-list"><div className="defined-function-heading"><h3>Workforce allocations</h3><span>{assigned??'Unavailable'}</span></div>{record&&<p className="domain-position-note"><strong>{record.framework.managerRole}</strong><span>{assigned} allocated position slots</span></p>}{record&&assignments.length>0?<div className="scroll"><table><thead><tr><th>Slot</th><th>Assigned to</th><th>Status</th></tr></thead><tbody>{assignments.map(item=><tr key={item.slot}><td>{item.slot}</td><td>{item.user??item.assistant}</td><td>{item.user||item.assistant?'Assigned':'Unassigned'}</td></tr>)}</tbody></table></div>:<p className="muted">{record?'The registry provides an aggregate allocation count; it has no individual assignment records to display.':'Position details are not available for this identity.'}</p>}</section>}
+          {tab==='assistants'&&<section className="domain-data-list"><div className="defined-function-heading"><h3>Configured assistants</h3><span>{domainAssistants.length}</span></div>{domainAssistants.length?<ul>{domainAssistants.map(item=><li key={item.id}><strong>{item.name}</strong><span>v{item.version} · {item.approval?'Approval required':'Available'}</span></li>)}</ul>:<p className="muted">No assistants are configured for this domain.</p>}</section>}
+          {tab==='skills'&&<section className="domain-data-list"><div className="defined-function-heading"><h3>Available skills</h3><span>{domainSkills.length}</span></div>{domainSkills.length?<ul>{domainSkills.map(item=><li key={item.name}><strong>{item.metadata.title||item.name}</strong><span>v{item.metadata.version}</span></li>)}</ul>:<p className="muted">No skills are available for this domain.</p>}</section>}
+        </div>
+      </section>}
+    </div>
+    </section>
+    {record&&<p className="framework-readonly-note">Function definitions and workforce position quantities are currently read-only: the existing persistent registry exposes no supported create, edit, archive or quantity mutation endpoint.</p>}
+  </div>;
 }
 
 createRoot(document.getElementById('root')!).render(clerkHostedAuth

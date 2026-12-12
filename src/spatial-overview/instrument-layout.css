@@ -56,7 +56,7 @@
   padding: 0;
   gap: 2px 10px;
   background: linear-gradient(105deg,#202c38,#111922 48%);
-  box-shadow: 0 14px 36px #0008;
+  box-shadow: 0 14px 36px var(--ui-shadow-strong);
 }
 .concept-photonic .composer-context {
   display: grid;
@@ -69,7 +69,7 @@
 }
 .concept-photonic .dock-context-label {
   color: #aebfca;
-  font-size: 10px;
+  font-size: var(--ui-type-label);
   padding-inline: 4px;
 }
 .concept-photonic .composer-context select { min-height: 26px; }
@@ -106,7 +106,7 @@
     padding-inline: 13px;
     border-radius: 0;
   }
-  .concept-photonic .acuity-brand { font-size: 17px; }
+  .concept-photonic .acuity-brand { font-size: var(--ui-type-heading-sm); }
   .spatial-os.concept-photonic[data-treatment] .orientation-note,
   .spatial-os.concept-photonic[data-treatment] .domain-directory { left: var(--instrument-gutter); }
 }
@@ -118,4 +118,7 @@
 @media (max-width: 550px) {
   .spatial-os.concept-photonic[data-treatment] .task-composer textarea { padding-inline: 12px; }
   .concept-photonic .composer-context { border-top: 1px solid var(--instrument-edge); }
+}
+@media (min-width: 1051px) and (max-height: 780px) {
+  .spatial-os.concept-photonic[data-treatment] .domain-directory { top: 46%; bottom: auto; }
 }

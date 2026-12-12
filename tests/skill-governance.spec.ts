@@ -35,12 +35,13 @@ test('import a governed draft and archive an approved reference from the UI',asy
   await page.getByLabel('Reference text').fill('A synthetic source for archive verification.');
   await page.getByRole('button',{name:'Save reference draft'}).click();
   await expect(page.getByText(/Reference draft saved/)).toBeVisible();
-  await page.locator('summary').filter({hasText:'Archived support fixture'}).click();
+  await page.getByRole('button',{name:/Archived support fixture/}).click();
   await page.getByRole('button',{name:'Approve reference'}).click();
   await expect(page.getByText('Reference version approved.')).toBeVisible();
   await page.getByRole('button',{name:'Archive reference'}).click();
   await expect(page.getByText('Reference archived.')).toBeVisible();
   const bootstrap = await (await page.request.get('/api/bootstrap')).json();
   expect(bootstrap.knowledge.some((reference:{title:string}) => reference.title === 'Archived support fixture')).toBe(false);
-  await expect(page.locator('summary').filter({hasText:'Archived support fixture'})).toHaveCount(2);
+  await expect(page.getByRole('button',{name:/Archived support fixture/})).toHaveCount(1);
+  await expect(page.getByRole('button',{name:/Archived support fixture/})).toContainText('Archived');
 });

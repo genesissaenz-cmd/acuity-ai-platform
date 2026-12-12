@@ -9,5 +9,5 @@
 
 .spatial-os.concept-photonic .nucleus-canvas {
   mix-blend-mode: screen;
-  mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, var(--ui-black) 5%, var(--ui-black) 95%, transparent);
 }

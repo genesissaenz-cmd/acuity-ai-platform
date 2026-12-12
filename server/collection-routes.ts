@@ -103,7 +103,7 @@ export class CollectionPages {
       if (search) {
         conditions.push(`LOWER(COALESCE(json_extract(value,'$.title'),title) || ' ' ||
           COALESCE(json_extract(value,'$.body'),body) || ' ' ||
-          COALESCE(json_extract(value,'$.provenance'),'Repository synthetic seed')) LIKE ? ESCAPE '!'`);
+          COALESCE(json_extract(value,'$.provenance'),'Sample institutional dataset')) LIKE ? ESCAPE '!'`);
         parameters.push(searchPattern(search));
       }
       if (anchor) { conditions.push('(id>? OR (id=? AND version<?))');parameters.push(anchor[0],anchor[0],Number(anchor[1])); }
@@ -117,9 +117,14 @@ export class CollectionPages {
         SELECT id,version,value,title,body,kind,published FROM candidates WHERE ${conditions.join(' AND ')}
         ORDER BY id ASC, version DESC LIMIT ?`).all(...parameters,limit);
     },row=>[String(row.id),String(row.version)],async row=>{
+      const id=String(row.id);
+      const sampleCopy:Record<string,string>={
+        'demo-policy':'Example policy: verify institutional claims, use consent-based outreach, and route drafts to a human reviewer before sharing.',
+        'demo-territory':'Sample institutional profile: A public library and a community association are potential information-session partners in this example.'
+      };
       const reference=row.value===null ? {
-        id:String(row.id),title:String(row.title),body:String(row.body),kind:String(row.kind),version:1,domain:'Marketing',
-        provenance:'Repository synthetic seed',status:'approved' as const
+        id,title:String(row.title),body:sampleCopy[id] ?? String(row.body),kind:id.startsWith('demo-')?'Example · Approved':String(row.kind),version:1,domain:'Marketing',
+        provenance:'Sample institutional dataset',status:'approved' as const
       } : object<Reference>(row.value);
       if (history) return {...reference,currentPublished:reference.status!=='draft' && ['1','true'].includes(String(row.published))};
       if ('roles' in reference && reference.roles && !reference.roles.includes(role)) return null;

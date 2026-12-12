@@ -11,13 +11,27 @@ if(!['all','--postgres-only'].includes(mode))throw new Error('Use no arguments f
 rejectExternalTestDatabaseConfiguration(process.env);
 
 const browserTitles=[
+  'spatial overview uses authorized capabilities and opens the existing workspace',
+  'spatial overview respects reduced motion and the workspace command search opens a skill',
+  'overview task composer hands off its draft and domain without starting an execution',
+  'spatial framework summary and domain directory use the authorized framework response',
+  'personal dashboard shows only returned authorized domains and capabilities',
+  'empty authorized scope exposes no domains in the overview or task composer and blocks direct administration navigation',
+  'persistent navigation exposes all management destinations at 1440',
+  'persistent navigation exposes all management destinations at 1221',
+  'persistent navigation exposes all management destinations at 1220',
+  'persistent navigation exposes all management destinations at 1024',
+  'persistent navigation exposes all management destinations at 1000',
+  'persistent navigation exposes all management destinations at 821',
+  'persistent navigation exposes all management destinations at 820',
+  'persistent navigation exposes all management destinations at 390',
+  'persistent navigation exposes all management destinations at 360',
+  'search follows visible result order and restores focus when closed',
+  'small mobile fallback preserves the heading and directory details',
   'institution and assistant management are connected to Workspace execution',
   'workspace deletion requires a typed identifier and the institution can export approved data',
   'all release modules at 1920px','all release modules at 1440px','all release modules at 1280px',
   'all release modules at 820px','all release modules at 390px',
-  'domain network and directory navigate authorized assistants and skills',
-  'keyboard command search opens a skill and the network honors reduced motion',
-  'personal dashboard shows only returned authorized domains and capabilities',
   'desktop workflow from overview to persisted results and usage',
   'mobile navigation, keyboard focus, and API error feedback',
   'create, validate, test, activate, invoke, revise and roll back a governed skill',
@@ -25,10 +39,14 @@ const browserTitles=[
   'retries a lost execution response without creating a duplicate',
   'import a governed draft and archive an approved reference from the UI',
   'synthetic marketing campaign reaches referral attribution through its configured assistant'
+  ,'the spatial shell and renderer persist across workspace transitions'
+  ,'spatial scenes choreograph entry, return, operational navigation and interrupted routes'
+  ,'assistant discovery is data-backed and prepares the selected assistant without starting inference'
+  ,'persistent ambient lights and compact operational compositions render across route changes'
 ];
 const requiredApplicationTests=['async-security','collection-limits','governance','hosted-postgres','hosted-readiness','lifecycle',
   'observability','postgres-compatibility','postgres-resilience','postgres-security','postgres','provider-security','release',
-  'runtime','skill-governance','strict-verification','workflow'].map(name=>`tests/${name}.test.ts`);
+  'runtime','skill-governance','strict-verification','workflow','institutional-data'].map(name=>`tests/${name}.test.ts`);
 const requiredPostgresTests=['postgres-compatibility','postgres-resilience','postgres-security','postgres'].map(name=>`tests/${name}.test.ts`);
 
 const cluster=await startOwnedPostgresTestCluster();

@@ -235,7 +235,7 @@ function createFocusMarkerGeometry(records: readonly DomainVisualizationRecord[]
   records.forEach((domain, index) => positions.set(new THREE.Vector3(...domain.anchor).normalize().multiplyScalar(1.015).toArray(), index * 3));
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('aRegionIndex', new THREE.Float32BufferAttribute(records.map(domainAnchorIndex), 1));
+  geometry.setAttribute('aRegionIndex', new THREE.Float32BufferAttribute(records.map(record => domainAnchorIndex(record)), 1));
   return geometry;
 }
 let focusMarkerGeometry = createFocusMarkerGeometry(authorizedDomains);
@@ -261,7 +261,8 @@ function renderDomainPreview(domain: DomainVisualizationRecord | null) {
     const full = authorizedDomains.length === fullDomainFixture.length;
     contextName.textContent = 'Shared intelligence';
     contextDescription.textContent = full ? 'Select an authorized domain to inspect its framework allocation.' : 'Select an authorized domain to inspect its supplied configuration.';
-    contextFunctionCount.innerHTML = full ? '82 <small>ACROSS FRAMEWORK</small>' : `${authorizedDomains.reduce((sum, item) => sum + item.definedFunctionCount, 0)} <small>AUTHORIZED FRAMEWORK</small>`;
+    const knownFunctions = authorizedDomains.every(item => item.definedFunctionCount !== undefined);
+    contextFunctionCount.innerHTML = full ? '82 <small>ACROSS FRAMEWORK</small>' : `${knownFunctions ? authorizedDomains.reduce((sum, item) => sum + (item.definedFunctionCount ?? 0), 0) : '—'} <small>AUTHORIZED FRAMEWORK</small>`;
     contextPositionCount.innerHTML = full ? '30 <small>FRAMEWORK TOTAL</small>' : `${authorizedDomains.reduce((sum, item) => sum + (item.allocatedPositions ?? 0), 0)} <small>AUTHORIZED POSITIONS</small>`;
     contextAssistants.textContent = 'No assistant configuration supplied.';
     contextExecution.textContent = 'No execution information supplied; ambient motion is decorative.';
@@ -273,7 +274,7 @@ function renderDomainPreview(domain: DomainVisualizationRecord | null) {
   }
   contextName.textContent = domain.label;
   contextDescription.textContent = domain.description ?? 'No domain-specific description supplied by the framework.';
-  contextFunctionCount.innerHTML = `${domain.definedFunctionCount} <small>DEFINED FUNCTIONS</small>`;
+  contextFunctionCount.innerHTML = `${domain.definedFunctionCount ?? '—'} <small>DEFINED FUNCTIONS</small>`;
   contextPositionCount.innerHTML = domain.allocatedPositions === undefined ? 'Not supplied' : `${domain.allocatedPositions} <small>ALLOCATED POSITIONS</small>`;
   contextAssistants.textContent = domain.availableAssistants?.length ? domain.availableAssistants.map(item => item.label).join(' · ') : domain.availability === 'unknown' ? 'Configuration availability not supplied.' : 'No assistant configuration supplied.';
   contextSkills.textContent = domain.approvedSkills?.length ? domain.approvedSkills.map(item => item.label).join(' · ') : 'No approved skills supplied.';
@@ -1577,7 +1578,7 @@ window.setInterval(() => {
     spatialMode: spatial.mode,
     rotation: [Number(particleRoot.rotation.x.toFixed(3)), Number(particleRoot.rotation.y.toFixed(3))],
     selectedRegion: spatial.selectedRegion === null ? null : regionName(spatial.selectedRegion),
-    selectedDomainId, annotationComposition: annotations.compositionName(), annotationPerformance: annotations.performance, authorizedDomainCount: authorizedDomains.length, authorizedFunctionCount: authorizedDomains.reduce((sum, domain) => sum + domain.definedFunctionCount, 0), authorizedPositionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0),
+    selectedDomainId, annotationComposition: annotations.compositionName(), annotationPerformance: annotations.performance, authorizedDomainCount: authorizedDomains.length, authorizedFunctionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.definedFunctionCount ?? 0), 0), authorizedPositionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0),
     authorizedAnchorMarkers: authorizedDomains.length,
     inspectionDepth: Number(spatial.inspection.toFixed(3)),
     transitionProgress: Number(spatial.transitionProgress.toFixed(3)),
@@ -1675,7 +1676,7 @@ Object.assign(window, {
     setDomainInput(input: DomainVisualizationInput) {
       const ids = new Set<string>();
       for (const domain of input.authorizedDomains) {
-        if (!domain.id || !domain.label || ids.has(domain.id) || !Number.isFinite(domain.definedFunctionCount) || domain.definedFunctionCount < 0 || domain.anchor.length !== 3 || domain.anchor.some(value => !Number.isFinite(value))) {
+        if (!domain.id || !domain.label || ids.has(domain.id) || (domain.definedFunctionCount !== undefined && (!Number.isFinite(domain.definedFunctionCount) || domain.definedFunctionCount < 0)) || domain.anchor.length !== 3 || domain.anchor.some(value => !Number.isFinite(value))) {
           throw new Error('Invalid authorized domain visualization input.');
         }
         ids.add(domain.id);
@@ -1745,7 +1746,7 @@ Object.assign(window, {
         adaptiveScale,
         spatialMode: spatial.mode,
         selectedRegion: spatial.selectedRegion === null ? null : regionName(spatial.selectedRegion),
-    selectedDomainId, annotationComposition: annotations.compositionName(), annotationPerformance: annotations.performance, authorizedDomainCount: authorizedDomains.length, authorizedFunctionCount: authorizedDomains.reduce((sum, domain) => sum + domain.definedFunctionCount, 0), authorizedPositionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0),
+    selectedDomainId, annotationComposition: annotations.compositionName(), annotationPerformance: annotations.performance, authorizedDomainCount: authorizedDomains.length, authorizedFunctionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.definedFunctionCount ?? 0), 0), authorizedPositionCount: authorizedDomains.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0),
         inspectionDepth: spatial.inspection,
         transitionProgress: Number(spatial.transitionProgress.toFixed(3)),
         cameraPosition: camera.position.toArray().map((value) => Number(value.toFixed(3))),

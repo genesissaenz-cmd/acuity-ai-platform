@@ -37,10 +37,10 @@ export class Store {
     if (tombstone) return;
     (await this.db.prepare("INSERT OR IGNORE INTO institutions(id,value) VALUES (?,?)").run(tenant,JSON.stringify({id:tenant,fixtureSeedPlaceholder:true})));
     const statement = this.db.prepare('INSERT OR IGNORE INTO knowledge VALUES (?, ?, ?, ?, ?)');
-    (await statement.run(tenant, 'demo-policy', 'Enrollment messaging guidelines', 'Synthetic · Approved',
-      'Example policy for this sandbox: verify all institutional claims, use consent-based outreach, and route drafts to a human reviewer before external use.'));
-    (await statement.run(tenant, 'demo-territory', 'Northbridge territory profile', 'Synthetic · Approved',
-      'Northbridge is fictional. In this sample scenario, a public library and a community association are potential information-session partners.'));
+    (await statement.run(tenant, 'demo-policy', 'Enrollment messaging guidelines', 'Example · Approved',
+      'Example policy: verify institutional claims, use consent-based outreach, and route drafts to a human reviewer before sharing.'));
+    (await statement.run(tenant, 'demo-territory', 'Northbridge territory profile', 'Example · Approved',
+      'Sample institutional profile: A public library and a community association are potential information-session partners in this example.'));
     },{tenant}));
   }
 

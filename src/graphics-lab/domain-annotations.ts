@@ -11,7 +11,7 @@ export class DomainAnnotations {
   private selectedId: string | null = null;
   private composition: AnnotationComposition = 'observatory';
   private maxVisible: number | null = null;
-  private readonly nodes = new Map<string, { button: HTMLButtonElement; directory: HTMLButtonElement; leader: SVGPathElement; x: number; y: number; width: number; height: number }>();
+  private readonly nodes = new Map<string, { button: HTMLButtonElement; directory: HTMLButtonElement; leader: SVGPathElement; x: number; y: number; width: number; height: number; markerStart: number; markerEnd: number }>();
   private readonly world = new THREE.Vector3();
   private readonly projected = new THREE.Vector3();
   private readonly cameraPosition = new THREE.Vector3();
@@ -26,7 +26,8 @@ export class DomainAnnotations {
   private observer: ResizeObserver;
 
   constructor(private readonly root: THREE.Group, private readonly camera: THREE.PerspectiveCamera,
-    private readonly host: HTMLElement, private readonly onSelect: (id: string) => void) {
+    private readonly host: HTMLElement, private readonly onSelect: (id: string) => void,
+    private readonly focusRegions: readonly THREE.Vector3[] = FOCUS_REGIONS) {
     this.layer = host.querySelector<HTMLElement>('[data-annotations]')!;
     this.svg = host.querySelector<SVGSVGElement>('[data-leaders]')!;
     this.observer = new ResizeObserver(entries => {
@@ -53,10 +54,11 @@ export class DomainAnnotations {
     for (const record of records) {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'domain-annotation'; button.dataset.domainId = record.id;
-      button.setAttribute('aria-label', `${record.label}, ${record.definedFunctionCount} defined functions, ${record.availability}`);
+      const functionCount = record.definedFunctionCount === undefined ? 'Function count unavailable' : `${record.definedFunctionCount} defined functions`;
+      button.setAttribute('aria-label', `${record.label}, ${functionCount}, ${record.availability}`);
       button.innerHTML = `<span class="annotation-marker" aria-hidden="true"></span><span class="annotation-copy"><span class="annotation-name"></span><span class="annotation-count"></span></span>`;
       button.querySelector('.annotation-name')!.textContent = record.label;
-      button.querySelector('.annotation-count')!.textContent = `${record.definedFunctionCount} functions`;
+      button.querySelector('.annotation-count')!.textContent = record.definedFunctionCount === undefined ? 'Functions unavailable' : `${record.definedFunctionCount} functions`;
       button.addEventListener('click', () => this.onSelect(record.id));
       this.layer.append(button);
       const leader = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -66,11 +68,11 @@ export class DomainAnnotations {
       const index = String(records.indexOf(record) + 1).padStart(2, '0');
       row.innerHTML = `<span class="directory-index">${index}</span><span class="directory-label"></span><span class="directory-count"></span><span aria-hidden="true">↗</span>`;
       row.querySelector('.directory-label')!.textContent = record.label;
-      row.querySelector('.directory-count')!.textContent = `${record.definedFunctionCount} functions`;
-      row.setAttribute('aria-label', `Explore ${record.label}, ${record.definedFunctionCount} defined functions`);
+      row.querySelector('.directory-count')!.textContent = record.definedFunctionCount === undefined ? '—' : String(record.definedFunctionCount);
+      row.setAttribute('aria-label', `Explore ${record.label}, ${functionCount}`);
       row.addEventListener('click', () => this.onSelect(record.id));
       directory.append(row);
-      this.nodes.set(record.id, { button, directory: row, leader, x: 0, y: 0, width: 150, height: 38 });
+      this.nodes.set(record.id, { button, directory: row, leader, x: 0, y: 0, width: 150, height: 38, markerStart: 9, markerEnd: 9 });
     }
     this.measureLabels();
     this.syncSelection();
@@ -100,7 +102,7 @@ export class DomainAnnotations {
     this.camera.getWorldPosition(this.cameraPosition);
     const candidates: Array<{ id: string; x: number; y: number; width: number; height: number; priority: number; depth: number; facing: number; visible: boolean }> = [];
     for (const record of this.records) {
-      const index = domainAnchorIndex(record);
+      const index = domainAnchorIndex(record, this.focusRegions);
       const node = this.nodes.get(record.id)!;
       const anchor = new THREE.Vector3(...record.anchor);
       this.world.copy(anchor).applyMatrix4(this.root.matrixWorld);
@@ -126,7 +128,13 @@ export class DomainAnnotations {
       if (this.frameWidth < 680 && record.id === this.selectedId) { tx = (this.frameWidth - node.width) / 2; ty = 238; }
       const leftReserved = tx < this.reserved.left && ty < this.frameHeight - this.reserved.bottom && ty + node.height > 70;
       const rightReserved = tx + node.width > this.frameWidth - this.reserved.right && ty < Math.min(480, this.frameHeight - this.reserved.bottom - 70);
-      if (this.frameWidth >= 680 && (leftReserved || rightReserved)) tx = tx < this.frameWidth / 2 ? this.frameWidth - node.width - this.reserved.right - 8 : this.reserved.left + 8;
+      if (this.frameWidth >= 680 && (leftReserved || rightReserved)) {
+        // Keep annotations near their anchor. Moving a collision to the opposite
+        // edge creates long, misleading leaders across the nucleus.
+        const minSafeX = this.reserved.left + 8;
+        const maxSafeX = this.frameWidth - this.reserved.right - node.width - 8;
+        tx = THREE.MathUtils.clamp(tx, minSafeX, Math.max(minSafeX, maxSafeX));
+      }
       candidates.push({ id: record.id, x: tx, y: ty, width: node.width, height: node.height,
         priority: record.id === this.selectedId ? 100 : 10, depth: this.projected.z, facing, visible });
     }
@@ -135,7 +143,7 @@ export class DomainAnnotations {
       .sort((left, right) => right.facing - left.facing || left.y - right.y)
       .slice(0, this.maxVisible ?? candidates.length);
     const packed = packAnnotationTargets(visibleDomains,
-      { width: this.frameWidth, height: this.frameHeight, top: mobile ? 66 : 82, bottom: mobile ? 150 : 110 }, mobile ? 8 : 14);
+      { width: this.frameWidth, height: this.frameHeight, top: mobile ? 42 : 82, bottom: mobile ? 50 : 110 }, mobile ? 8 : 14);
     const byId = new Map(packed.map(item => [item.id, item]));
 
     for (const record of this.records) {
@@ -153,11 +161,16 @@ export class DomainAnnotations {
       this.world.set(...record.anchor).applyMatrix4(this.root.matrixWorld).project(this.camera);
       const ax = (this.world.x * 0.5 + 0.5) * this.frameWidth;
       const ay = (-this.world.y * 0.5 + 0.5) * this.frameHeight;
-      const left = place.placedX + place.width / 2 > ax;
-      const ex = left ? place.placedX : place.placedX + place.width;
-      const ey = place.placedY + place.height / 2;
-      const mid = (ax + ex) / 2;
-      node.leader.setAttribute('d', `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${mid.toFixed(1)} ${ay.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+      // Labels ease toward their packed targets. Route to their rendered position,
+      // not the future target, so the leader stays visually attached during rotation.
+      const labelX = node.x;
+      const labelY = node.y;
+      const labelCenterX = labelX + node.width / 2;
+      const attachLeft = labelCenterX >= ax;
+      node.button.classList.toggle('is-anchor-right', !attachLeft);
+      const ex = attachLeft ? labelX + node.markerStart : labelX + node.markerEnd;
+      const ey = labelY + node.height / 2;
+      node.leader.setAttribute('d', `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`);
     }
     this.svg.setAttribute('viewBox', `0 0 ${this.frameWidth} ${this.frameHeight}`);
     for (const [id, node] of this.nodes) node.directory.setAttribute('aria-pressed', String(id === this.selectedId));
@@ -168,7 +181,14 @@ export class DomainAnnotations {
     for (const node of this.nodes.values()) {
       this.measuredLabels++;
       const rect = node.button.getBoundingClientRect();
-      if (rect.width > 0) { node.width = rect.width; node.height = rect.height; }
+      if (rect.width > 0) {
+        node.width = rect.width; node.height = rect.height;
+        const marker = node.button.querySelector<HTMLElement>('.annotation-marker')?.getBoundingClientRect();
+        if (marker) {
+          node.markerStart = marker.left + marker.width / 2 - rect.left;
+          node.markerEnd = rect.right - marker.left - marker.width / 2;
+        }
+      }
     }
   }
   private syncSelection() {
@@ -179,9 +199,9 @@ export class DomainAnnotations {
   }
 }
 
-export const domainAnchorIndex = (record: DomainVisualizationRecord) => {
+export const domainAnchorIndex = (record: DomainVisualizationRecord, regions: readonly THREE.Vector3[] = FOCUS_REGIONS) => {
   const vector = new THREE.Vector3(...record.anchor).normalize();
   let match = -1, score = -Infinity;
-  FOCUS_REGIONS.forEach((region, index) => { const dot = vector.dot(region); if (dot > score) { score = dot; match = index; } });
+  regions.forEach((region, index) => { const dot = vector.dot(region); if (dot > score) { score = dot; match = index; } });
   return match;
 };

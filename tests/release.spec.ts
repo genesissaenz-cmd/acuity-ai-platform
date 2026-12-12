@@ -7,9 +7,9 @@ const pages = [
   ['evaluations','Evaluation Lab'],['marketing-workflows','Marketing Workflow'],['tools','Tools & Integrations'],
   ['providers','AI Providers'],['history','Execution History'],['usage','Usage & Costs']
 ] as const;
-const ready=['Framework at a glance','Institutions','Institution memberships','Institutional framework','Assistant profiles',
-  'Skill registry','Reference materials','Conversations','Evaluation scenarios','Synthetic campaigns',
-  'Local tool registry','OpenAI','Execution log','Usage ledger'];
+const ready=['At a glance','Cedar Valley Learning Center','Institution memberships','Defined functions','Administrative Assistant',
+  'Skill registry','Reference materials','Conversations','Evaluation scenarios','Campaigns',
+  'Available tools','Disconnected · authorization required','Execution log','Usage ledger'];
 for (const [width,height] of [[1920,1080],[1440,1000],[1280,900],[820,1024],[390,844]]) {
   test('all release modules at '+width+'px',async ({page})=>{
     await page.setViewportSize({width,height});
@@ -18,10 +18,14 @@ for (const [width,height] of [[1920,1080],[1440,1000],[1280,900],[820,1024],[390
     for (const [[route,title],loaded] of pages.map((entry,index)=>[entry,ready[index]] as const)) {
       await page.goto('/#'+route);
       await expect(page.getByRole('heading',{level:1,name:title})).toBeVisible();
-      await expect(page.getByRole('heading',{level:2,name:loaded,exact:true})).toBeVisible();
+      await expect(page.getByText(loaded,{exact:false}).filter({visible:true}).first()).toBeVisible();
+      if(route!=='overview'){
+        await expect(page.locator('.acuity-shell-header')).toBeVisible();
+        await expect(page.locator('.spatial-workspace-view')).toBeVisible();
+      }
       expect(await page.evaluate(()=>document.documentElement.scrollWidth),route+' at '+width).toBeLessThanOrEqual(width);
-      if (process.env.ACUITY_SCREENSHOTS) {
-        await page.screenshot({path:join(process.env.ACUITY_SCREENSHOTS,'acuity-rc',width+'-'+route+'.png'),fullPage:true});
+      if (process.env.ACUITY_SCREENSHOTS && [1440,390].includes(width)) {
+        await page.screenshot({path:join(process.env.ACUITY_SCREENSHOTS,'acuity-shell',width+'-'+route+'.png'),fullPage:true});
       }
     }
     expect(errors).toEqual([]);

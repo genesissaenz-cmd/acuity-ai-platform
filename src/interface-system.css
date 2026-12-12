@@ -1,0 +1,652 @@
+.acuity-app .spatial-os.shared-shell { font-family: var(--ui-font); }
+.spatial-os.shared-shell .orientation-copy h1 { letter-spacing: -.043em; }
+.spatial-os.shared-shell .context-inspector :is(h2,strong),
+.spatial-workspace-view :is(.metric strong,td) { font-variant-numeric: tabular-nums; }
+
+.acuity-app :focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+.acuity-app :is(.primary,.secondary,.icon-button,.shell-search,.shell-mobile-toggle,.spatial-primary-nav > a,.spatial-manage > summary,.spatial-management > div a,.profile-menu > summary) {
+  min-height: 44px;
+}
+.acuity-app :is(.icon-button,.shell-search,.shell-mobile-toggle) { min-width: 44px; }
+.acuity-shell-header :is(.shell-search,.shell-mobile-toggle),
+.spatial-primary-nav > a,
+.spatial-manage > summary { border-radius: var(--ui-control-radius); }
+.spatial-primary-nav > a.is-current {
+  background-color: var(--ui-teal-active);
+  border-color: var(--ui-teal-active-edge);
+  box-shadow: none;
+}
+
+.spatial-workspace-view { --line: var(--ui-rule); --muted: var(--ui-secondary); color: var(--ui-text); }
+.workspace-page-head { margin-block-end: clamp(24px, 3vw, 40px); }
+.workspace-page-head h1 {
+  font-size: clamp(26px, 2.7vw, 38px);
+  line-height: 1.16;
+  letter-spacing: -.033em;
+  font-weight: 570;
+  overflow-wrap: anywhere;
+}
+.workspace-page-head p { color: var(--ui-secondary); font-size: var(--ui-type-body-large); line-height: 1.6; }
+.spatial-workspace-view :is(.stack,.assistant-discovery-grid,.domain-workspace-grid) { gap: var(--ui-gap); }
+
+.spatial-workspace-view :is(.panel,.metric) {
+  background: var(--ui-graphite);
+  border-color: var(--ui-rule);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.spatial-workspace-view .panel::before { content: none; }
+.spatial-workspace-view .panel-head {
+  min-height: 54px;
+  padding-inline: clamp(14px, 2vw, 24px);
+  flex-wrap: wrap;
+}
+.spatial-workspace-view .panel-head h2 { font-size: var(--ui-type-section); line-height: 1.4; font-weight: 600; letter-spacing: -.014em; }
+.spatial-workspace-view :is(.section-pad,.form,.filter-bar) { padding-inline: clamp(14px, 2vw, 24px); }
+.spatial-workspace-view :is(.panel,.form-grid,.scroll,.stack) { min-width: 0; }
+.spatial-workspace-view .scroll { overflow-x: auto; }
+.spatial-workspace-view table th {
+  background: #a4c8d808;
+  color: var(--ui-secondary);
+  font-size: var(--ui-type-body);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.spatial-workspace-view table :is(td,th) { padding: 12px 16px; border-color: var(--ui-rule); }
+.spatial-workspace-view tbody tr:hover { background: #b7dce709; }
+.spatial-workspace-view .metric strong { font-family: var(--ui-font); font-weight: 570; }
+
+.spatial-workspace-view :is(.workspace-task-panel,.assistant-detail,.domain-workspace-detail) {
+  background: var(--ui-glass);
+  border-color: var(--ui-edge);
+  border-radius: var(--ui-radius-focal);
+  box-shadow: var(--ui-reflection), var(--ui-shadow);
+  backdrop-filter: none;
+}
+.spatial-workspace-view .workspace-context-surface {
+  background: linear-gradient(145deg, #263d496e, var(--ui-graphite));
+  border-color: var(--ui-rule);
+  border-radius: var(--ui-radius);
+  box-shadow: inset 0 1px #e1f5ff12;
+  backdrop-filter: none;
+}
+.spatial-workspace-view :is(.assistant-results,.domain-workspace-list,.conversation-sidebar .panel) {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  border-color: transparent;
+}
+.spatial-workspace-view .conversation-sidebar .panel-head { padding-inline: 0; }
+.spatial-workspace-view .conversation-sidebar .panel { border-radius: 0; }
+.spatial-workspace-view .assistant-results { border-top: 1px solid var(--ui-rule); }
+.spatial-workspace-view .domain-workspace-list { border-inline-end: 1px solid var(--ui-rule); border-radius: 0; }
+.spatial-workspace-view[data-workspace='usage'] .metric { border: 0; border-inline-start: 1px solid var(--ui-rule); background: transparent; }
+.spatial-workspace-view[data-workspace='knowledge'] .library-item { border-radius: 0; border-width: 0 0 1px; background: transparent; }
+.spatial-workspace-view[data-workspace='marketing-workflows'] > .stack { max-width: 1050px; }
+.spatial-workspace-view[data-workspace='history'] table { white-space: nowrap; }
+
+.spatial-workspace-view :is(.primary,.secondary,.icon-button),
+.spatial-workspace-view :is(input,select,textarea):not([type=checkbox],[type=radio]) {
+  min-height: var(--ui-control-height);
+  border-radius: var(--ui-control-radius);
+  transition: background-color var(--ui-fast), border-color var(--ui-fast);
+}
+.spatial-workspace-view .primary {
+  background: var(--ui-accent);
+  color: #102431;
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: none;
+}
+.spatial-workspace-view .primary:hover:not(:disabled) { background: #dbedf5; }
+.spatial-workspace-view .secondary { background: #b8d9e50b; color: var(--ui-text); border-color: var(--ui-edge); backdrop-filter: none; }
+.spatial-workspace-view .secondary:hover:not(:disabled) { background: #b8d9e51b; }
+.spatial-workspace-view :is(input,select,textarea):not([type=checkbox],[type=radio]) {
+  background: var(--ui-inset);
+  border-color: var(--ui-edge);
+  color: var(--ui-text);
+}
+.spatial-workspace-view :is(input,textarea)::placeholder { color: var(--ui-meta); }
+.spatial-workspace-view :is(input[type=checkbox],input[type=radio]) { accent-color: var(--ui-accent); }
+.spatial-workspace-view .workspace-task-panel textarea { font-size: var(--ui-type-section); line-height: 1.6; }
+.spatial-workspace-view :is(.muted,.empty p,.workspace-context-surface dt) { color: var(--ui-secondary); }
+
+.acuity-app :is(.command-dialog,.spatial-manage-menu) {
+  background: linear-gradient(155deg,rgba(38,91,105,.91),rgba(13,40,51,.94) 55%,rgba(8,27,37,.96));
+  border-color: rgba(183,224,239,.27);
+  border-radius: 16px;
+  box-shadow: var(--ui-reflection), 0 24px 64px #02091080;
+  backdrop-filter: blur(28px) saturate(145%);
+}
+.acuity-app .command-dialog::backdrop { background: rgba(2,13,19,.48); backdrop-filter: blur(8px); }
+
+@media (max-width: 820px) {
+  .spatial-workspace-view { --ui-gap: var(--ui-space-4); }
+  .spatial-workspace-view .domain-workspace-list { border-inline-end: 0; }
+}
+@media (pointer: coarse) {
+  .acuity-app { --ui-control-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acuity-app { --ui-fast: 0ms; }
+}
+
+/* Workspace layout and operational controls */
+.spatial-manage-group { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.spatial-manage-group > span { display: block; color: var(--ui-meta); }
+.spatial-manage-group > a svg { flex: 0 0 15px; }
+.spatial-workspace-view { display: flex; flex-direction: column; }
+.spatial-workspace-view > footer { margin-top: auto; padding-top: 20px; }
+.spatial-workspace-view > :nth-last-child(2) { margin-bottom: 32px; }
+
+.spatial-workspace-view .reference-directory {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.spatial-workspace-view .knowledge-browser {
+  display: grid;
+  grid-template-columns: minmax(245px, .8fr) minmax(0, 1.55fr);
+  min-height: clamp(390px, 58vh, 680px);
+}
+.spatial-workspace-view .knowledge-results {
+  min-width: 0;
+  overflow: auto;
+  padding: 12px;
+}
+.knowledge-results-count {
+  margin: 0;
+  padding: 4px 8px 10px;
+  color: var(--ui-meta);
+  font-size: var(--ui-type-sm);
+}
+.spatial-workspace-view .knowledge-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  text-align: start;
+  cursor: pointer;
+}
+.knowledge-result strong { overflow: hidden; font-size: var(--ui-type-body); font-weight: 580; text-overflow: ellipsis; white-space: nowrap; }
+.knowledge-result span,.knowledge-result small { color: var(--ui-secondary); font-size: var(--ui-type-sm); }
+.knowledge-result span { grid-column: 1; }
+.knowledge-result small { grid-column: 2; grid-row: 1 / span 2; text-transform: capitalize; }
+.spatial-workspace-view .knowledge-result[aria-current="true"] {
+  border-color: var(--ui-teal-active-edge);
+  background: var(--ui-teal-active);
+}
+.spatial-workspace-view .knowledge-inspector {
+  min-width: 0;
+  padding: clamp(20px, 3vw, 34px);
+  background: linear-gradient(145deg, rgba(37, 74, 88, .58), rgba(11, 30, 39, .76));
+}
+.knowledge-inspector > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--ui-meta); font-size: var(--ui-type-xs); letter-spacing: .1em; }
+.knowledge-status { padding: 0; border: 0; border-radius: 0; color: var(--ui-secondary); letter-spacing: 0; text-transform: capitalize; }
+.knowledge-status.is-approved { color: var(--ui-success); }
+.knowledge-status.is-draft { color: var(--ui-warning); }
+.knowledge-inspector h2 { margin: 20px 0 8px; color: var(--ui-text); font-size: clamp(21px, 2vw, 28px); line-height: 1.2; letter-spacing: -.025em; }
+.knowledge-provenance { color: var(--ui-secondary); line-height: 1.55; }
+.knowledge-inspector dl { display: flex; flex-wrap: wrap; gap: 24px; margin: 22px 0; padding: 14px 0; border-block: 0; }
+.knowledge-inspector dl div { display: grid; gap: 4px; }
+.knowledge-inspector dt { color: var(--ui-meta); font-size: var(--ui-type-sm); }
+.knowledge-inspector dd { margin: 0; color: var(--ui-text); font-size: var(--ui-type-body); }
+.knowledge-body { max-height: 36vh; overflow: auto; color: var(--ui-text); font-size: var(--ui-type-body-plus); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.knowledge-inspector .actions { margin-top: 24px; }
+.spatial-workspace-view .knowledge-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 440px) minmax(145px, 215px) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 12px;
+  padding: 0 0 16px;
+}
+.reference-directory .library-item[open] { background: var(--ui-graphite); }
+.reference-directory .library-item p { max-width: 80ch; }
+
+.spatial-workspace-view .campaign-editor {
+  max-width: 720px;
+  margin: 16px clamp(14px, 2vw, 24px);
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid var(--ui-edge);
+  border-radius: var(--ui-radius);
+  background: var(--ui-inset);
+}
+.campaign-editor > label { max-width: 350px; }
+.campaign-editor > button { justify-self: start; }
+.spatial-workspace-view .lifecycle-controls { border-inline-start: 3px solid var(--ui-ice); }
+.lifecycle-controls > .form { max-width: 760px; }
+.lifecycle-controls > .form > label { max-width: 420px; }
+
+.spatial-workspace-view[data-workspace='members'] input[type='search'] { max-width: 440px; }
+.spatial-workspace-view:is([data-workspace='providers'],[data-workspace='tools'],[data-workspace='evaluations']) .form { max-width: 880px; }
+.spatial-workspace-view[data-workspace='skills'] .filter-bar { align-items: end; }
+.spatial-workspace-view[data-workspace='usage'] td:nth-child(n+3):nth-child(-n+5),
+.spatial-workspace-view[data-workspace='usage'] th:nth-child(n+3):nth-child(-n+5) { text-align: end; }
+
+@media (max-width: 1000px) {
+  .acuity-app .spatial-manage-menu { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .acuity-app .spatial-manage-menu,
+  .spatial-workspace-view .knowledge-filters,
+  .spatial-workspace-view .knowledge-browser { grid-template-columns: minmax(0, 1fr); }
+  .spatial-workspace-view .knowledge-results { max-height: 260px; }
+  .knowledge-filters > button { justify-self: start; }
+}
+
+/* Shared interaction motion: small, quiet transitions for menus and controls. */
+:root {
+  --ui-motion-ease: var(--ease-standard);
+  --ui-motion-menu: var(--motion-control);
+  --ui-motion-short: var(--motion-fast);
+  --ui-motion-response: 90ms;
+}
+.acuity-app :is(button,a,summary,[role="button"]) {
+  transition: color var(--ui-motion-short) ease,
+    background-color var(--ui-motion-short) ease,
+    border-color var(--ui-motion-short) ease,
+    box-shadow var(--ui-motion-menu) var(--ui-motion-ease),
+    opacity var(--ui-motion-short) ease,
+    transform var(--ui-motion-menu) var(--ui-motion-ease);
+}
+.acuity-app :is(button,a,[role="button"]):active:not(:disabled) { transform: scale(.985); }
+.acuity-app :is(button,a,summary,[role="button"]) { min-block-size: 44px; }
+.acuity-app .command-close { min-inline-size: 44px; min-block-size: 44px; }
+.acuity-app :is(button,a,[role="button"]):active:not(:disabled) {
+  transition-duration: var(--ui-motion-response);
+}
+.acuity-app .spatial-primary-nav > a.is-current { transform: translateY(-1px); }
+.acuity-app .spatial-manage > summary svg,
+.acuity-app .profile-menu > summary > svg,
+.acuity-app .spatial-management > summary svg { transition: transform var(--ui-motion-menu) var(--ui-motion-ease); }
+.acuity-app .spatial-manage[open] > summary svg,
+.acuity-app .profile-menu[open] > summary > svg,
+.acuity-app .spatial-management[open] > summary svg { transform: rotate(180deg); }
+
+.acuity-app :is(.spatial-manage-menu,.profile-popover,.spatial-management > div) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-7px) scale(.985);
+  clip-path: inset(0 0 100% 0 round var(--ui-radius-card));
+  transform-origin: top right;
+  transition: opacity var(--ui-motion-short) ease,
+    transform var(--ui-motion-menu) var(--ui-motion-ease),
+    clip-path var(--ui-motion-menu) var(--ui-motion-ease),
+    visibility 0s linear var(--ui-motion-menu);
+}
+.acuity-app .spatial-manage:not([open]) > .spatial-manage-menu,
+.acuity-app .profile-menu:not([open]) > .profile-popover,
+.acuity-app .spatial-management:not([open]) > div { display: grid; }
+.acuity-app .spatial-manage[open] > .spatial-manage-menu,
+.acuity-app .profile-menu[open] > .profile-popover,
+.acuity-app .spatial-management[open] > div {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  clip-path: inset(0 0 0 0 round var(--ui-radius-card));
+  transition-delay: 0s;
+}
+.acuity-app .spatial-manage[open] > .spatial-manage-menu > *,
+.acuity-app .profile-menu[open] > .profile-popover > *,
+.acuity-app .spatial-management[open] > div > * { animation: menu-item-arrive 240ms var(--ui-motion-ease) both; }
+.acuity-app .spatial-manage[open] > .spatial-manage-menu > :nth-child(2),
+.acuity-app .spatial-management[open] > div > :nth-child(2) { animation-delay: 25ms; }
+.acuity-app .spatial-manage[open] > .spatial-manage-menu > :nth-child(3),
+.acuity-app .spatial-management[open] > div > :nth-child(3) { animation-delay: 45ms; }
+@keyframes menu-item-arrive { from { opacity: .72; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+
+.acuity-app .command-dialog {
+  opacity: 0;
+  transform: translateY(-9px) scale(.99);
+  transition: opacity 180ms ease, transform var(--ui-motion-menu) var(--ui-motion-ease),
+    display var(--ui-motion-menu) allow-discrete, overlay var(--ui-motion-menu) allow-discrete;
+}
+.acuity-app .command-dialog[open] { opacity: 1; transform: translateY(0) scale(1); }
+@starting-style {
+  .acuity-app .command-dialog[open] { opacity: 0; transform: translateY(-9px) scale(.99); }
+}
+.acuity-app .command-dialog::backdrop { transition: background-color 180ms ease, backdrop-filter 180ms ease; }
+@starting-style {
+  .acuity-app .command-dialog[open]::backdrop { background-color: transparent; backdrop-filter: blur(0); }
+}
+
+.acuity-app .spatial-workspace-view .panel,
+.acuity-app .spatial-workspace-view .metric,
+.acuity-app .spatial-workspace-view .workspace-context-surface {
+  transition: opacity 220ms ease, transform 260ms var(--ui-motion-ease),
+    border-color var(--ui-motion-short) ease, background-color var(--ui-motion-short) ease,
+    box-shadow var(--ui-motion-menu) var(--ui-motion-ease);
+}
+.acuity-app .spatial-workspace-view .panel details > summary { transition: color var(--ui-motion-short) ease, background-color var(--ui-motion-short) ease; }
+.acuity-app .spatial-workspace-view .panel details[open] > :not(summary) { animation: disclosure-arrive 240ms var(--ui-motion-ease) both; }
+@keyframes disclosure-arrive { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Apply the same quiet response to controls and in-page disclosures everywhere. */
+.acuity-app :is(input,select,textarea,[role="combobox"],[role="listbox"],[role="menu"],[role="dialog"],.filter-bar,.assistant-results,.assistant-detail,.domain-workspace-list,.domain-workspace-detail) {
+  transition: color var(--ui-motion-short) ease, background-color var(--ui-motion-short) ease,
+    border-color var(--ui-motion-menu) var(--ui-motion-ease), box-shadow var(--ui-motion-menu) var(--ui-motion-ease),
+    opacity var(--ui-motion-menu) var(--ui-motion-ease), transform var(--ui-motion-menu) var(--ui-motion-ease);
+}
+.acuity-app :is(input,select,textarea):focus { box-shadow: 0 0 0 3px rgba(110,204,229,.12), inset 0 1px var(--ui-white-soft); }
+.acuity-app details > summary { transition: color var(--ui-motion-short) ease, background-color var(--ui-motion-short) ease, border-color var(--ui-motion-short) ease; }
+.acuity-app details > summary svg { transition: transform var(--ui-motion-menu) var(--ui-motion-ease); }
+.acuity-app details[open] > summary svg { transform: rotate(90deg); }
+.acuity-app :is(.spatial-workspace-view,.spatial-overview-layer) details[open] > :not(summary) { animation: disclosure-arrive 300ms var(--ui-motion-ease) both; }
+.acuity-app .assistant-result,.acuity-app .example,.acuity-app .domain-workspace-list > *,
+.acuity-app .defined-function-list details,.acuity-app .panel table tbody tr {
+  transition: background-color var(--ui-motion-menu) var(--ui-motion-ease), border-color var(--ui-motion-menu) var(--ui-motion-ease),
+    color var(--ui-motion-short) ease, opacity var(--ui-motion-short) ease, transform var(--ui-motion-menu) var(--ui-motion-ease);
+}
+.acuity-app :is(.assistant-result,.example,.defined-function-list details):hover { transform: translateY(-1px); }
+
+/* Consistent glass treatment for page menus, disclosures, and native selects. */
+.acuity-app select {
+  appearance: none;
+  padding-inline-end: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='m3 4.5 3 3 3-3' stroke='%23bfd7e2' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.acuity-app select option { color: var(--ui-ink); background: #10232e; }
+
+/* One optical surface recipe for the few focal work areas that need depth. */
+.acuity-app .optical-window,
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  border: 1px solid rgba(182, 219, 237, 0.19);
+  border-radius: var(--radius-window);
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(180, 222, 239, 0.095), transparent 58%),
+    linear-gradient(155deg, rgba(38, 65, 79, 0.66) 0%, rgba(17, 34, 45, 0.76) 46%, rgba(13, 29, 40, 0.88) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(221, 239, 248, 0.15),
+    inset 1px 0 0 rgba(188, 224, 240, 0.045),
+    inset 0 -1px 0 rgba(160, 209, 231, 0.055),
+    0 18px 48px rgba(0, 6, 12, 0.26),
+    0 3px 10px rgba(0, 8, 14, 0.16);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  backdrop-filter: blur(20px) saturate(125%);
+}
+.acuity-app .optical-window::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(125deg, rgba(215, 237, 247, 0.055), transparent 34%, transparent 78%, rgba(150, 205, 227, 0.035));
+}
+.acuity-app .optical-window > * { position: relative; z-index: 1; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .acuity-app .optical-window,
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel { background: linear-gradient(155deg, #263f4d, #11232e 52%, #0d1d28); }
+}
+
+/* Desktop controls use compact native proportions; coarse pointers retain 44px targets. */
+.acuity-app .spatial-workspace-view :is(.primary,.secondary,.icon-button),
+.acuity-app .spatial-workspace-view :is(input,select,textarea):not([type=checkbox],[type=radio]) {
+  min-height: 36px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 500;
+}
+.acuity-app .spatial-workspace-view :is(input,select,textarea):not([type=checkbox],[type=radio]) {
+  padding-inline: 12px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.acuity-app .spatial-workspace-view :is(.primary,.secondary) { padding-inline: 12px; }
+.acuity-app .spatial-workspace-view .primary {
+  color: var(--accent-text);
+  background: linear-gradient(180deg, #d0e8f2, #afd0e1);
+  border: 1px solid rgba(232, 246, 252, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 2px 5px rgba(0,10,20,.12);
+}
+.acuity-app .spatial-workspace-view .primary:hover:not(:disabled) { background: var(--accent-hover); }
+.acuity-app .spatial-workspace-view .secondary {
+  background: rgba(190, 220, 235, 0.06);
+  border-color: var(--border-control);
+  color: var(--text-primary);
+}
+.acuity-app .spatial-workspace-view .secondary:hover:not(:disabled) { background: rgba(190, 220, 235, 0.11); }
+.acuity-app :focus-visible { outline: 2px solid rgba(181,224,246,.85); outline-offset: 3px; }
+.acuity-app .spatial-workspace-view table { border-collapse: collapse; }
+.acuity-app .spatial-workspace-view table th { height: 36px; font-size: 12px; font-weight: 500; }
+.acuity-app .spatial-workspace-view table :is(td,th) { border-inline: 0; }
+.acuity-app .spatial-workspace-view .assistant-result,
+.acuity-app .spatial-workspace-view .domain-workspace-list > button,
+.acuity-app .spatial-workspace-view .library-item > summary,
+.acuity-app .spatial-workspace-view .example {
+  min-height: 42px;
+  border-radius: var(--radius-selection);
+  transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-fast) ease, transform var(--motion-control) var(--ease-standard);
+}
+.acuity-app .spatial-workspace-view :is(.assistant-result:hover,.domain-workspace-list > button:hover,.library-item > summary:hover,.example:hover) {
+  background: var(--surface-hover);
+}
+.acuity-app .spatial-workspace-view :is(.assistant-result.is-selected,.domain-workspace-list > button[aria-current="true"],.knowledge-result[aria-current="true"]) {
+  background: var(--surface-selected);
+}
+@media (pointer: coarse) {
+  .acuity-app .spatial-workspace-view :is(.primary,.secondary,.icon-button),
+  .acuity-app .spatial-workspace-view :is(input,select,textarea):not([type=checkbox],[type=radio]) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acuity-app :is(.optical-window,.assistant-result,.domain-workspace-list > button,.library-item > summary,.example) { transition-duration: 1ms !important; }
+}
+
+/* The global Manage surface sits in the document overlay layer above the WebGL scene. */
+.spatial-manage-menu--overlay {
+  position: fixed !important;
+  z-index: 10000 !important;
+  display: grid !important;
+  grid-template-columns: repeat(3,minmax(155px,1fr));
+  gap: 14px 18px;
+  padding: 19px;
+  overflow-y: auto;
+  border: 1px solid var(--border-selected);
+  border-radius: var(--radius-popover);
+  background: linear-gradient(155deg,rgba(38,65,79,.97),rgba(17,34,45,.98) 50%,rgba(8,23,32,.99));
+  box-shadow: inset 0 1px rgba(239,250,255,.14),0 22px 58px rgba(0,8,14,.48);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-7px) scale(.985);
+  clip-path: inset(0 0 100% 0 round var(--radius-popover));
+  transition: opacity var(--motion-fast) ease, transform var(--motion-control) var(--ease-standard),
+    clip-path var(--motion-control) var(--ease-standard), visibility 0s linear var(--motion-control);
+}
+.spatial-manage-menu--overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  clip-path: inset(0 0 0 0 round var(--radius-popover));
+  transition-delay: 0s;
+}
+@media (max-width: 1000px) {
+  .spatial-manage-menu--overlay { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 520px) {
+  .spatial-manage-menu--overlay { grid-template-columns: minmax(0,1fr); padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spatial-manage-menu--overlay { transition-duration: 1ms; }
+}
+.acuity-app details > summary { cursor: pointer; border-radius: var(--ui-radius-control); }
+.acuity-app details > summary:hover { color: #f0f8fb; background-color: rgba(168,216,234,.055); }
+.acuity-app details[open] > summary { color: #d9edf5; }
+.acuity-app details[open]::details-content { clip-path: inset(0 0 0 0 round var(--ui-radius-control)); }
+.acuity-app details:not([open])::details-content { clip-path: inset(0 0 100% 0 round var(--ui-radius-control)); }
+.acuity-app :is(button,[role="button"])[aria-expanded="true"] > svg {
+  animation: expanded-icon-arrive 260ms var(--ui-motion-ease) both;
+}
+@keyframes expanded-icon-arrive {
+  from { opacity: .45; filter: blur(3px); transform: scale(.84) rotate(-10deg); }
+  to { opacity: 1; filter: blur(0); transform: scale(1) rotate(0); }
+}
+.acuity-app :is(form,.form,.stack):focus-within > label:not(:focus-within) {
+  color: var(--ui-meta);
+  transition: color var(--ui-motion-short) ease, opacity var(--ui-motion-short) ease;
+}
+.acuity-app :is(form,.form,.stack):focus-within > label:not(:focus-within) { opacity: .74; }
+.acuity-app :is(form,.form,.stack) > label:focus-within { color: var(--ui-text); opacity: 1; }
+.acuity-app :is(.notice,[role="status"]):not(:empty) { animation: confirmation-pulse 520ms var(--ui-motion-ease) both; }
+@keyframes confirmation-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(139,216,222,0); }
+  38% { box-shadow: 0 0 0 4px rgba(139,216,222,.12); }
+  100% { box-shadow: 0 0 0 0 rgba(139,216,222,0); }
+}
+.acuity-app .spatial-management > div,
+.acuity-app .inspector-capabilities .inspector-section {
+  border: 1px solid rgba(174,220,235,.16);
+  border-radius: var(--ui-radius-card);
+  background: linear-gradient(145deg,rgba(30,70,83,.92),rgba(8,26,36,.97));
+  box-shadow: inset 0 1px rgba(239,250,255,.08), 0 14px 36px rgba(0,8,14,.30);
+  backdrop-filter: blur(22px) saturate(138%);
+}
+.acuity-app .spatial-management > div { padding: 7px; }
+.acuity-app .spatial-management > div a { min-height: 44px; align-items: center; padding: 7px 10px; border-radius: var(--ui-radius-control); transition: color var(--ui-motion-short) ease, background-color var(--ui-motion-short) ease, transform var(--ui-motion-menu) var(--ui-motion-ease); }
+.acuity-app .spatial-management > div a:hover { color: #f3fbff; background: rgba(155,213,235,.11); transform: translateX(2px); }
+.acuity-app .profile-popover { border-radius: 13px; }
+.acuity-app .spatial-os .inspector-capabilities .inspector-section { padding: 10px 12px; }
+
+@media (max-width: 1000px) {
+  .acuity-app .spatial-primary-nav {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    max-height: 0;
+    overflow: hidden;
+    padding-block: 0;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-8px) scale(.99);
+    transform-origin: top center;
+    transition: max-height 260ms var(--ui-motion-ease), opacity 180ms ease,
+      transform var(--ui-motion-menu) var(--ui-motion-ease), visibility 0s linear 260ms,
+      padding 220ms ease, border-color 180ms ease;
+  }
+  .acuity-app .spatial-primary-nav.is-open {
+    max-height: calc(100dvh - var(--shell-height) - 12px);
+    overflow-y: auto;
+    overscroll-behavior-y: auto;
+    padding-block: 10px;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    transition-delay: 0s;
+  }
+}
+
+@supports selector(details::details-content) {
+  .acuity-app details::details-content {
+    block-size: 0;
+    overflow: clip;
+    content-visibility: hidden;
+    transition: block-size 300ms var(--ui-motion-ease), content-visibility 300ms allow-discrete;
+  }
+  .acuity-app details[open]::details-content { block-size: auto; content-visibility: visible; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acuity-app { --ui-motion-menu: 0ms; --ui-motion-short: 0ms; --ui-motion-response: 0ms; --ui-fast: 0ms; }
+  .acuity-app :is(*,::before,::after) { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .acuity-app :is(.notice,[role="status"]):not(:empty) { animation: none; }
+  .acuity-app :is(button,[role="button"])[aria-expanded="true"] > svg { animation: none; }
+  .acuity-app :is(.spatial-manage-menu,.profile-popover,.spatial-management > div) { transform: none; }
+  .acuity-app :is(.spatial-primary-nav,.spatial-primary-nav.is-open) { transform: none; }
+  .acuity-app .command-dialog,.acuity-app .command-dialog[open] { transform: none; }
+  .acuity-app :is(button,a,[role="button"]):active:not(:disabled) { transform: none; }
+  .acuity-app .spatial-workspace-view .panel details[open] > :not(summary) { animation: none; transform: none; }
+  .acuity-app :is(.spatial-workspace-view,.spatial-overview-layer) details[open] > :not(summary) { animation: none; transform: none; }
+  .acuity-app :is(.spatial-management > div a,.assistant-result,.example,.defined-function-list details):hover { transform: none; }
+  .acuity-atmosphere::before,.acuity-atmosphere::after,.acuity-atmosphere .atmosphere-volume,.acuity-atmosphere .atmosphere-field,.acuity-atmosphere .atmosphere-wave { animation: none !important; }
+}
+
+/* Keep native edge elasticity in scrollable menus and search results. */
+.acuity-app :is(.command-results,.spatial-primary-nav.is-open) { overscroll-behavior-y: auto; }
+
+/* The resource preview is the right pane of the directory, not a second framed card. */
+.spatial-workspace-view .reference-directory .knowledge-browser .knowledge-inspector {
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  backdrop-filter:none;
+}
+
+@media (min-width: 761px) {
+  .spatial-workspace-view .reference-directory {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2.7fr) auto;
+    column-gap: 16px;
+    padding-inline: clamp(18px, 2vw, 26px);
+  }
+  .spatial-workspace-view .reference-directory > * {
+    grid-column: 1 / -1;
+  }
+  .spatial-workspace-view .reference-directory :is(.knowledge-filters, .knowledge-browser) {
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+    padding-inline: 0;
+  }
+  .spatial-workspace-view .reference-directory .knowledge-inspector {
+    grid-column: 2 / -1;
+    padding-inline-start: 14px;
+  }
+}
+
+
+/* Management panels use the same inset rhythm as the main workspaces. */
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) {
+  --manage-panel-inset: clamp(16px, 2vw, 26px);
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel {
+  overflow: clip;
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel-head {
+  padding: 16px var(--manage-panel-inset) 10px;
+  border-bottom: 0;
+  flex-wrap: wrap;
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel > :is(.filter-bar, .scroll) {
+  margin-inline: var(--manage-panel-inset);
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel > .filter-bar {
+  padding-inline: 0;
+  border-bottom: 0;
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel > .scroll {
+  margin-block-end: var(--manage-panel-inset);
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel table th {
+  background: transparent;
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel table tr:last-child td {
+  border-bottom: 0;
+}
+.acuity-app .spatial-workspace-view:is([data-workspace="institutions"], [data-workspace="members"], [data-workspace="skills"], [data-workspace="tools"], [data-workspace="providers"], [data-workspace="marketing-workflows"], [data-workspace="history"], [data-workspace="usage"], [data-workspace="evaluations"]) .panel .mode {
+  background: var(--surface-hover);
+  border-color: var(--border-control);
+  color: var(--text-primary);
+}

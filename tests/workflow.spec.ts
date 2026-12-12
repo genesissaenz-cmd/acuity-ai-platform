@@ -7,14 +7,14 @@ test('synthetic marketing campaign reaches referral attribution through its conf
   await page.getByRole('button',{name:'New campaign'}).click();
   await page.getByLabel('Campaign title').fill('Northbridge spring campaign');
   await page.getByLabel('Marketing assistant').selectOption({label:'Marketing Assistant'});
-  await page.getByRole('button',{name:'Create synthetic campaign'}).click();
-  await page.getByRole('button',{name:'Run fixture drafting'}).click();
+  await page.getByRole('button',{name:'Create campaign'}).click();
+  await page.getByRole('button',{name:'Draft in preview'}).click();
   await expect(page.getByText('Stage: needs review.',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'Approve draft'}).click();
-  await page.getByRole('button',{name:'Issue synthetic referral'}).click();
+  await page.getByRole('button',{name:'Issue referral'}).click();
   await page.getByRole('button',{name:'Record mock inquiry'}).click();
   await page.getByRole('button',{name:'Record mock enrollment'}).click();
-  await expect(page.getByText('Synthetic match for',{exact:false})).toBeVisible();
+  await expect(page.getByText('Preview match for',{exact:false})).toBeVisible();
   await page.reload();
   await expect(page.getByText('Stage: attributed.',{exact:false})).toBeVisible();
   if (process.env.ACUITY_SCREENSHOTS) await page.screenshot({

@@ -5,7 +5,7 @@ import { packAnnotationTargets } from '../src/graphics-lab/domain-contract.ts';
 
 test('development fixture maps canonical domains to 82 framework functions and 30 positions', () => {
   assert.equal(fullDomainFixture.length, 7);
-  assert.equal(fullDomainFixture.reduce((sum, domain) => sum + domain.definedFunctionCount, 0), 82);
+  assert.equal(fullDomainFixture.reduce((sum, domain) => sum + (domain.definedFunctionCount ?? 0), 0), 82);
   assert.equal(fullDomainFixture.reduce((sum, domain) => sum + (domain.allocatedPositions ?? 0), 0), 30);
   assert.deepEqual(fullDomainFixture.map(domain => domain.label), ['Administrative', 'Teacher & Staff', 'Student', 'Operational', 'Marketing', 'Parent', 'Stakeholder']);
   assert.equal(fullDomainFixture.filter(domain => domain.availability === 'configured').length, 3);
@@ -23,7 +23,7 @@ test('partial access fixture contains only supplied records and exposes no exclu
     assert.equal(serialized.includes(JSON.stringify(domain)), false);
   }
   assert.equal(limitedDomainFixture.length, 3);
-  assert.equal(limitedDomainFixture.reduce((sum, domain) => sum + domain.definedFunctionCount, 0), 32);
+  assert.equal(limitedDomainFixture.reduce((sum, domain) => sum + (domain.definedFunctionCount ?? 0), 0), 32);
 });
 
 test('annotation packing is repeatable, bounded and separates labels', () => {

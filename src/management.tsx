@@ -200,10 +200,10 @@ export function Studio({ domains, tools, initialSkill, refresh }: {
         {markdown && <div><pre className="code-view">{markdown}</pre><button className="secondary" type="button" onClick={() => download('SKILL.md',markdown)}><Download size={15}/> Export SKILL.md</button> <a className="secondary" href={'/api/studio/'+id+'/'+chosen.version+'/export.zip'}><Download size={15}/> Export ZIP</a></div>}
         {chosen.status !== 'retired' && <form className="fixture-test" onSubmit={event => { event.preventDefault(); void perform(async () => {
           setResult(await post('/api/studio/'+id+'/'+chosen.version+'/test',{ task:fixtureTask })); }); }}>
-          <label>Fixture test task<input required maxLength={2400} value={fixtureTask} onChange={e => setFixtureTask(e.target.value)} placeholder="Try one representative task"/></label>
+          <label>Sample task<input required maxLength={2400} value={fixtureTask} onChange={e => setFixtureTask(e.target.value)} placeholder="Try one representative task"/></label>
           <button type="submit" disabled={busy} className="secondary"><FlaskConical size={16}/> Test version</button>
         </form>}
-        {result?.section && <div className="result" role="status"><h3>Fixture test result</h3><p>{result.section.body}</p><small>Tools: {result.tools.join(', ') || 'None'}. This test exercises the configured workflow.</small></div>}
+        {result?.section && <div className="result" role="status"><h3>Test result</h3><p>{result.section.body}</p><small>Tools: {result.tools.join(', ') || 'None'}. This test exercises the configured workflow.</small></div>}
       </div>
     </section>}
     {data && (displayedAudit.length>0 || !auditPage.firstPage) && <details className="panel library-item"><summary><strong>Recent governance activity</strong></summary><div className="scroll">
@@ -221,6 +221,7 @@ export function Knowledge({ domains, initial, admin, refresh }: {
   const [domain,setDomain] = useState('');
   const [editing,setEditing] = useState(false);
   const [sourceId,setSourceId] = useState<string|null>(null);
+  const [selectedReference,setSelectedReference] = useState('');
   const [form,setForm] = useState(blankReference);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
@@ -229,6 +230,11 @@ export function Knowledge({ domains, initial, admin, refresh }: {
   if (domain) filters.set('domain',domain);
   const page=useCollectionPage<Reference & {currentPublished?:boolean}>('/api/references?'+filters,true,150);
   const matched:(Reference & {currentPublished?:boolean})[]=page.items ?? (!admin && page.firstPage && !query && !domain ? initial : []);
+  const selected=matched.find(row=>row.id+'@'+row.version===selectedReference)
+    ?? matched.find(row=>row.status==='approved'&&row.currentPublished)
+    ?? matched.find(row=>row.status!=='archived')
+    ?? matched[0]
+    ?? null;
 
   async function perform(work:()=>Promise<void>) {
     setError(''); setNotice(''); setBusy(true);
@@ -244,30 +250,42 @@ export function Knowledge({ domains, initial, admin, refresh }: {
   return <div className="stack">
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
-    <section className="panel"><div className="panel-head"><h2>Reference materials</h2>
-      {admin && <button type="button" className="primary" onClick={() => edit()}><Plus size={16}/> Add reference</button>}</div>
-      <div className="filter-bar knowledge-filters"><label>Search references<input type="search" value={query} onChange={e => setQuery(e.target.value)}/></label>
-        <label>Filter by domain<select aria-label="Filter by domain" value={domain} onChange={e => setDomain(e.target.value)}><option value="">All domains</option>{domains.map(item => <option key={item}>{item}</option>)}</select></label></div>
-      {matched.map(row => <details key={row.id+'@'+row.version} className="library-item">
-        <summary><span><strong>{row.title}</strong><small>{row.domain} · v{row.version} · {row.status}</small></span></summary>
-        <p><strong>Provenance</strong> {row.provenance}</p><p><strong>Access roles</strong> {(row.roles ?? roles).join(', ')}</p>
-        {row.status !== 'archived' && <p>{row.body}</p>}
-        {admin && <div className="actions">
-          {row.status === 'draft' && <button className="primary" type="button" disabled={busy} onClick={() => void perform(async () => {
-            await post('/api/references/'+row.id+'/'+row.version+'/approve'); setNotice('Reference version approved.');
-          })}>Approve reference</button>}
-          <button type="button" className="secondary" onClick={() => edit(row)}>{row.status === 'archived' ? 'Restore as draft' : 'Create reference revision'}</button>
-          {row.status === 'approved' && row.currentPublished &&
-            <button type="button" className="secondary" disabled={busy} onClick={() => void perform(async () => {
-              await post('/api/references/'+row.id+'/archive'); setNotice('Reference archived.');
+    <section className="panel optical-window reference-directory" aria-labelledby="reference-directory-title">
+      <h2 id="reference-directory-title" className="visually-hidden">Reference materials</h2>
+      <div className="filter-bar knowledge-filters">
+        <label>Search references<input type="search" value={query} onChange={e => setQuery(e.target.value)}/></label>
+        <label>Filter by domain<select aria-label="Filter by domain" value={domain} onChange={e => setDomain(e.target.value)}><option value="">All domains</option>{domains.map(item => <option key={item}>{item}</option>)}</select></label>
+        {admin && <button type="button" className="primary" onClick={() => edit()}><Plus size={16} aria-hidden="true"/> Add reference</button>}
+      </div>
+      {matched.length ? <div className="knowledge-browser">
+        <nav className="knowledge-results" aria-label="Reference materials">
+          <p className="knowledge-results-count">{matched.length} {matched.length===1?'reference':'references'}</p>
+          {matched.map(row => <button key={row.id+'@'+row.version} type="button" className="knowledge-result"
+            aria-current={selected?.id===row.id&&selected.version===row.version?'true':undefined}
+            onClick={()=>setSelectedReference(row.id+'@'+row.version)}>
+            <strong>{row.title}</strong><span>{row.domain} · v{row.version}</span><small>{row.status}</small>
+          </button>)}
+          <CollectionNavigation {...page}/>
+        </nav>
+        {selected&&<article className="knowledge-inspector" aria-label={`${selected.title} details`}>
+          <header><span>{selected.domain}</span></header>
+          <h2>{selected.title}</h2><p className="knowledge-provenance">{selected.provenance}</p>
+          <dl><div><dt>Version</dt><dd>{selected.version}</dd></div><div><dt>Access roles</dt><dd>{(selected.roles ?? roles).join(', ')}</dd></div></dl>
+          {selected.status!=='archived'&&<div className="knowledge-body">{selected.body}</div>}
+          {admin&&<div className="actions">
+            {selected.status==='draft'&&<button className="primary" type="button" disabled={busy} onClick={()=>void perform(async()=>{
+              await post('/api/references/'+selected.id+'/'+selected.version+'/approve');setNotice('Reference version approved.');
+            })}>Approve reference</button>}
+            <button type="button" className="secondary" onClick={()=>edit(selected)}>{selected.status==='archived'?'Restore as draft':'Create reference revision'}</button>
+            {selected.status==='approved'&&selected.currentPublished&&<button type="button" className="secondary" disabled={busy} onClick={()=>void perform(async()=>{
+              await post('/api/references/'+selected.id+'/archive');setNotice('Reference archived.');
             })}>Archive reference</button>}
-          {row.status==='archived' && row.currentPublished && /^[0-9a-f-]{36}$/i.test(row.id) &&
-            <ConfirmDeletion label="Delete reference" id={row.id} path={'/references/'+row.id+'/delete'} disabled={busy}
-              onDone={()=>perform(async()=>{setNotice('Reference permanently deleted.');})}/>}
-        </div>}
-      </details>)}
-      {!matched.length && <p className="section-pad muted">{page.pending?'Loading references…':'No references match your search.'}</p>}
-      <CollectionNavigation {...page}/>
+            {selected.status==='archived'&&selected.currentPublished&&/^[0-9a-f-]{36}$/i.test(selected.id)&&
+              <ConfirmDeletion label="Delete reference" id={selected.id} path={'/references/'+selected.id+'/delete'} disabled={busy}
+                onDone={()=>perform(async()=>{setNotice('Reference permanently deleted.');})}/>}
+          </div>}
+        </article>}
+      </div> : <p className="section-pad muted">{page.pending?'Loading references…':'No references match your search.'}</p>}
     </section>
     {editing && <section className="panel"><div className="panel-head"><h2>{sourceId ? 'New reference revision' : 'New reference'}</h2>
       <button type="button" className="secondary" onClick={() => setEditing(false)}>Close editor</button></div>
@@ -301,8 +319,8 @@ export function Knowledge({ domains, initial, admin, refresh }: {
 }
 
 export function Tools({ tools, integrations }: { tools:RegistryTool[]; integrations:{ name:string; status:string }[] }) {
-  return <div className="stack"><section className="panel"><div className="panel-head"><h2>Local tool registry</h2></div>
-    {tools.map(tool => <details className="library-item" key={tool.id}><summary><span><strong>{tool.name}</strong><small>{tool.id} · {tool.access} · {tool.status}</small></span></summary>
+  return <div className="stack"><section className="panel"><div className="panel-head"><h2>Available tools</h2></div>
+    {tools.map(tool => <details className="library-item" key={tool.id}><summary><span><strong>{tool.name}</strong><small>{tool.access} · {tool.status}</small></span></summary>
       <p>{tool.description}</p><dl className="audit"><dt>Input schema</dt><dd>{JSON.stringify(tool.input)}</dd><dt>Output schema</dt><dd>{JSON.stringify(tool.output)}</dd>
       <dt>Permissions</dt><dd>{tool.permissions.join(', ')}</dd><dt>Integration</dt><dd>{tool.integration}</dd><dt>Restrictions</dt><dd>{tool.restrictions}</dd><dt>Approval</dt><dd>{tool.approval}</dd><dt>Scope</dt><dd>{tool.scope}</dd><dt>Limits</dt><dd>{tool.limits}</dd>
       <dt>Audit</dt><dd>{tool.audit}</dd><dt>Errors</dt><dd>{tool.failures}</dd></dl>
@@ -317,9 +335,9 @@ export function Providers() {
   useEffect(() => { void api<typeof data>('/api/providers').then(setData).catch(failure => setError(message(failure))); }, []);
   if (error) return <p role="alert" className="error">{error}</p>;
   if (!data) return <p role="status">Loading provider readiness…</p>;
-  return <section className="panel"><div className="panel-head"><h2>{data.name}</h2><span className="mode">{data.mode}</span></div>
+  return <section className="panel"><div className="panel-head"><h2>{data.name}</h2></div>
     <div className="section-pad"><dl className="audit">
-      <dt>Readiness</dt><dd>{data.readiness}</dd><dt>Configured model</dt><dd>{data.model}</dd><dt>Credential present</dt><dd>{data.credentialsPresent?'Yes':'No'}</dd>
+      <dt>Execution</dt><dd>{data.mode==='fixture'?'Preview':'Connected'}</dd><dt>Readiness</dt><dd>{data.readiness}</dd><dt>Configured model</dt><dd>{data.model==='sandbox-fixture'?'Preview':data.model}</dd><dt>Credential present</dt><dd>{data.credentialsPresent?'Yes':'No'}</dd>
       <dt>Adapter capabilities</dt><dd>{data.capabilities.join(', ')}</dd><dt>Spending limit</dt><dd>USD {data.spendingLimit.toFixed(2)}</dd><dt>Last connection test</dt><dd>{data.connectionTest}</dd>
     </dl>{data.error && <p className="notice">{data.error}</p>}</div></section>;
 }

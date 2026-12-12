@@ -14,8 +14,8 @@ function field(data:FormData,name:string) { return String(data.get(name) ?? '');
 function Input({label,name,value,type='text',required=true}: {label:string;name:string;value?:string|number;type?:string;required?:boolean}) {
   return <label>{label}<input name={name} defaultValue={value} type={type} min={type==='number'?0:undefined} step={type==='number'?'any':undefined} required={required}/></label>;
 }
-function Panel({title,children}: {title:string;children:ReactNode}) {
-  return <section className="panel"><div className="panel-head"><h2>{title}</h2></div>{children}</section>;
+function Panel({title,children,action}: {title:string;children:ReactNode;action?:ReactNode}) {
+  return <section className="panel"><div className="panel-head"><h2>{title}</h2>{action}</div>{children}</section>;
 }
 export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'|'assistants'|'domains';refresh:()=>Promise<void>}) {
   const [slot,setSlot]=useState('');
@@ -75,16 +75,16 @@ export function GovernanceConsole({page,refresh}: {page:'institutions'|'members'
         <td>{data.members.filter(member=>member.domains.includes(domain.name)&&member.status==='active').length}</td>
         <td>{data.profiles.filter(profile=>profile.versions.at(-1)?.domain===domain.name).length}</td>
         <td>{data.organization.domains.includes(domain.name)?'Enabled':'Inactive'}</td></tr>)}</tbody></table></div>
-      <div className="section-pad"><a className="secondary" href="#institutions">Configure enabled domains</a></div></Panel> : <Panel title={page==='institutions'?'Institutions':page==='members'?'Institution memberships':'Assistant profiles'}>
+      <div className="section-pad"><a className="secondary" href="#institutions">Configure enabled domains</a></div></Panel> : <Panel title={page==='institutions'?'Institution registry':page==='members'?'Institution memberships':'Assistant profiles'} action={<button className="primary" type="button" onClick={()=>{setEdit('');setCandidate(null);}}>New {page==='institutions'?'institution':page==='members'?'membership':'assistant'}</button>}>
       {page==='members' && data.organizations.length>1 && <div className="section-pad"><label>Institution for membership administration<select aria-label="Institution for membership administration"
         value={data.organization.id} onChange={event=>{const target=event.target.value;setTenant(target);setEdit(null);void load(target).catch(failure=>setError(message(failure)));}}>
         {data.organizations.filter(item=>item.active).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label></div>}
       {page==='members'&&<div className="section-pad"><label>Search memberships<input type="search" value={memberSearch}
         onChange={event=>{setMemberSearch(event.target.value);setEdit(null);}}/></label></div>}
-      <div className="section-pad"><button className="primary" type="button" onClick={()=>{setEdit('');setCandidate(null);}}>New {page==='institutions'?'institution':page==='members'?'membership':'assistant'}</button></div>
+
       <div className={'scroll'+(page==='members'?' member-table':'')}><table><thead><tr><th>Name</th><th>Identifier</th><th>Status</th>{page==='assistants' && <th>Versions</th>}</tr></thead><tbody>
-      {page==='institutions'&&data.organizations.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>setEdit(row.id)}>{row.name}</button></td><td>{row.id}</td><td>{row.active?'Active':'Inactive'}</td></tr>)}
+      {page==='institutions'&&data.organizations.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>setEdit(row.id)}>{row.name}</button></td><td>{row.id.replace(/^demo-/, '')}</td><td>{row.active?'Active':'Inactive'}</td></tr>)}
       {page==='members'&&shownMembers.map(row=><tr key={row.user}><td><button className="task-link" onClick={()=>setEdit(row.user)}>{row.name}</button><small>{permissionsLabel(data,row.role)}</small></td><td>{row.user}</td><td>{row.status}</td></tr>)}
       {page==='assistants'&&data.profiles.map(row=><tr key={row.id}><td><button className="task-link" onClick={()=>{setEdit(row.id);setCandidate(null);}}>{row.versions.at(-1)?.name}</button></td><td>{row.id}</td><td>{row.active?'Active v'+row.active:'Inactive'}</td><td>{row.versions.length}</td></tr>)}
       </tbody></table></div>{page==='members'&&<CollectionNavigation {...memberPage}/>}</Panel>}

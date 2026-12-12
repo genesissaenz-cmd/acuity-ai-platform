@@ -14,11 +14,11 @@ export const tools = [
     permissions:['admin','marketer','viewer'], access:'Read', integration:'Local knowledge', status:'Local', restrictions:'Approved references only', approval:'Approved reference and active skill',
     scope:'Current institution and authorized role', limits:'Up to four excerpts per skill step',
     audit:'Execution trace, source ID and revision', failures:'Deny access if authorization fails; return no matches when no records qualify' },
-  { id:'synthetic.lookup', name:'Synthetic data lookup', description:'Return the fictional Northbridge outreach profile when requested.',
+  { id:'synthetic.lookup', name:'Sample data lookup', description:'Return the sample Northbridge outreach profile when requested.',
     input:{ query:'string' }, output:{ references:'Source[]' }, permissions:['admin','marketer','viewer'], access:'Read',
-    integration:'Sandbox fixtures', status:'Local', restrictions:'Fixed fictional records only', approval:'Active skill',
-    scope:'Local fixture available by policy to the current institution', limits:'Up to one fixture record per skill step',
-    audit:'Execution trace and synthetic source ID', failures:'Deny access if authorization fails; return no matches for other territories' }
+    integration:'Sample dataset', status:'Preview', restrictions:'Sample records only', approval:'Active skill',
+    scope:'Sample data available by policy to the current institution', limits:'Up to one sample record per skill step',
+    audit:'Execution trace and source ID', failures:'Deny access if authorization fails; return no matches for other territories' }
 ] as const;
 export const integrations = ['Enrollment Atlas','Acuity SIS','HubSpot','Commission Academy','Acuity Learn','Acuity Butler','Acuity Data Systems','Acuity Courses','Circle','Stripe'].map(name => ({ name, status:'Disconnected' }));
 export type Reference = { id: string; version:number; title:string; body:string; domain:string; provenance:string; status:'draft'|'approved'|'archived'; kind:string; archivedAt?:string; roles?:Identity['role'][] };
@@ -217,8 +217,13 @@ export class Catalog {
   }
 
   private baseline(row:{ id?:unknown; title?:unknown; kind?:unknown; body?:unknown }):Reference {
-    return {id:String(row.id),title:String(row.title),kind:String(row.kind),body:String(row.body),
-      version:1,domain:'Marketing',provenance:'Repository synthetic seed',status:'approved'};
+    const id=String(row.id);
+    const sampleCopy:Record<string,string>={
+      'demo-policy':'Example policy: verify institutional claims, use consent-based outreach, and route drafts to a human reviewer before sharing.',
+      'demo-territory':'Sample institutional profile: A public library and a community association are potential information-session partners in this example.'
+    };
+    return {id,title:String(row.title),kind:id.startsWith('demo-')?'Example · Approved':String(row.kind),body:sampleCopy[id] ?? String(row.body),
+      version:1,domain:'Marketing',provenance:'Sample institutional dataset',status:'approved'};
   }
 
   async references(identity:Identity):Promise<Reference[]> {
