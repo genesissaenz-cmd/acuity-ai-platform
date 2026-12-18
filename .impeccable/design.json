@@ -1,63 +1,208 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-08T00:00:00Z",
+  "generatedAt": "2026-12-11T18:13:11-08:00",
   "title": "Design System: Acuity AI",
   "extensions": {
     "colorMeta": {
-      "obsidian": { "role": "background", "displayName": "Obsidian Navy" },
-      "midnight": { "role": "surface", "displayName": "Midnight Blue" },
-      "deep-blue": { "role": "depth", "displayName": "Deep Blue" },
-      "steel-blue": { "role": "structure", "displayName": "Steel Blue" },
-      "electric": { "role": "accent", "displayName": "Electric Blue" },
-      "action-blue": { "role": "action", "displayName": "Action Blue" },
-      "ice": { "role": "highlight", "displayName": "Ice Blue" },
-      "frost": { "role": "text-primary", "displayName": "Frost" },
-      "muted": { "role": "text-secondary", "displayName": "Muted Blue" },
-      "border": { "role": "divider", "displayName": "Border Blue" },
-      "success": { "role": "status-success", "displayName": "Soft Teal" },
-      "warning": { "role": "status-warning", "displayName": "Warm Sand" },
-      "danger": { "role": "status-danger", "displayName": "Soft Red" }
+      "canvas": {
+        "role": "background",
+        "displayName": "Deep Teal Canvas",
+        "canonical": "#071923"
+      },
+      "canvas-deep": {
+        "role": "background-depth",
+        "displayName": "Deep Canvas",
+        "canonical": "#030e17"
+      },
+      "ink": {
+        "role": "text-primary",
+        "displayName": "Cool White",
+        "canonical": "#e7edf3"
+      },
+      "ink-soft": {
+        "role": "text-secondary",
+        "displayName": "Soft Ice",
+        "canonical": "#b7c8d3"
+      },
+      "ink-muted": {
+        "role": "text-muted",
+        "displayName": "Muted Blue Gray",
+        "canonical": "#a0b5c2"
+      },
+      "ice": {
+        "role": "highlight",
+        "displayName": "Ice Blue",
+        "canonical": "#c1deed"
+      },
+      "teal-active": {
+        "role": "selection",
+        "displayName": "Active Teal Glass",
+        "canonical": "rgba(38,112,129,.54)"
+      },
+      "line-subtle": {
+        "role": "divider",
+        "displayName": "Subtle Glass Line",
+        "canonical": "#a4c4d41b"
+      },
+      "menu-surface": {
+        "role": "menu-surface",
+        "displayName": "Dark Glass Menu",
+        "canonical": "rgba(7,19,27,.97)"
+      },
+      "surface-graphite": {
+        "role": "surface",
+        "displayName": "Graphite Surface",
+        "canonical": "#0d222bd9"
+      },
+      "accent-bright": {
+        "role": "focus",
+        "displayName": "Bright Ice Accent",
+        "canonical": "#86c8ff"
+      },
+      "success": {
+        "role": "status-success",
+        "displayName": "Soft Teal",
+        "canonical": "#78d9bd"
+      },
+      "warning": {
+        "role": "status-warning",
+        "displayName": "Warm Sand",
+        "canonical": "#f2ca7d"
+      },
+      "danger": {
+        "role": "status-danger",
+        "displayName": "Soft Red",
+        "canonical": "#ff8b98"
+      }
     },
     "shadows": [
-      { "name": "network-panel", "value": "0 16px 38px rgba(0,0,0,.13)", "purpose": "Subtle panel separation over the dark page." },
-      { "name": "command-dialog", "value": "0 26px 80px rgba(0,0,0,.73)", "purpose": "Separate the keyboard command dialog from its backdrop." }
+      {
+        "name": "glass-panel",
+        "value": "0 16px 48px rgba(0,0,0,.29)",
+        "purpose": "Quiet separation for glass panels over the deep canvas."
+      },
+      {
+        "name": "command-dialog",
+        "value": "0 28px 80px var(--ui-shadow-maximum)",
+        "purpose": "Separate modal command surfaces from the backdrop."
+      }
     ],
     "motion": [
-      { "name": "control-transition", "value": "150–160ms ease", "purpose": "Quiet color and border feedback on controls." },
-      { "name": "network-ambient", "value": "requestAnimationFrame, approximately 30fps", "purpose": "Slow orbital movement; paused offscreen and under reduced motion." }
+      {
+        "name": "menu-transition",
+        "value": "220ms cubic-bezier(.2,.75,.25,1)",
+        "purpose": "Smooth position, opacity, and surface transitions for menus."
+      },
+      {
+        "name": "control-transition",
+        "value": "160ms",
+        "purpose": "Quiet color and border feedback for controls."
+      },
+      {
+        "name": "overview-transition",
+        "value": "240\u2013350ms",
+        "purpose": "Ease overview content transitions while preserving direct manipulation."
+      }
     ],
     "breakpoints": [
-      { "name": "network-stack", "value": "900px" },
-      { "name": "sidebar-collapse", "value": "780px" },
-      { "name": "phone-layout", "value": "560px" },
-      { "name": "compact-controls", "value": "380px" }
-    ]
+      {
+        "name": "network-stack",
+        "value": "900px"
+      },
+      {
+        "name": "sidebar-collapse",
+        "value": "780px"
+      },
+      {
+        "name": "phone-layout",
+        "value": "560px"
+      },
+      {
+        "name": "compact-controls",
+        "value": "380px"
+      }
+    ],
+    "typographyMeta": {
+      "font-family": {
+        "displayName": "Inter with system fallbacks",
+        "purpose": "Shared app and workspace interface text."
+      },
+      "scale": {
+        "displayName": "Shared interface scale",
+        "purpose": "Type sizes are tokenized in src/interface-tokens.css."
+      },
+      "body": {
+        "displayName": "Body copy",
+        "purpose": "Readable workspace descriptions and operational content."
+      }
+    }
   },
   "components": [
     {
       "name": "Primary Button",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "Primary action on dark command surfaces.",
-      "html": "<button class=\"primary\">New task</button>",
-      "css": ".primary{min-height:42px;padding:0 14px;border:1px solid #3d89c7;border-radius:7px;background:#2478b8;color:#f7fbff;font-size:12px;font-weight:650}.primary:hover:not(:disabled){background:#368fd1;border-color:#6db9f3}.primary:focus-visible{outline:2px solid #65b5ff;outline-offset:3px}"
+      "refersTo": "shared primary action styles",
+      "description": "Lightweight high-contrast action on dark glass surfaces.",
+      "html": "<button class=\"primary\">Continue</button>",
+      "css": ".primary{border-radius:var(--ui-radius-button);color:var(--ui-ink);transition:background-color var(--ui-motion-short) ease,border-color var(--ui-motion-short) ease,transform var(--ui-motion-menu) var(--ui-motion-ease)}"
+    },
+    {
+      "name": "Glass Menu",
+      "kind": "custom",
+      "refersTo": "shared navigation and dropdown menu surface",
+      "description": "Dark translucent menu with clear selected and focus states.",
+      "html": "<div class=\"menu-surface\" role=\"menu\">\u2026</div>",
+      "css": ".menu-surface{background:var(--ui-menu-surface);color:var(--ui-ink);border-color:var(--ui-line-glass);border-radius:var(--ui-radius-card);backdrop-filter:blur(22px)}"
     },
     {
       "name": "Selected Domain",
       "kind": "custom",
-      "description": "Domain node state in the intelligence network and directory.",
+      "refersTo": "domain node state in the intelligence network and directory",
+      "description": "Selected domain uses the shared active teal and ice accent tokens.",
       "html": "<button class=\"domain-node selected\" aria-pressed=\"true\">Marketing</button>",
-      "css": ".domain-node.selected{border-color:#65b5ff;background:#153d5f;color:#e2efff}"
+      "css": ".domain-node.selected{border-color:var(--ui-teal-active-edge);background:var(--ui-teal-active);color:var(--ui-ink)}"
+    },
+    {
+      "name": "Global Search",
+      "kind": "button",
+      "refersTo": "shell search action",
+      "description": "A consistent trailing toolbar action for app-wide navigation and search.",
+      "html": "<button class=\"ds-shell-search\" type=\"button\" aria-label=\"Search Acuity\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m16 16 4 4\"/></svg><span>Search</span><kbd>\u2318 K</kbd></button>",
+      "css": ".ds-shell-search{min-height:44px;padding:0 12px;border:1px solid var(--ui-line-glass);border-radius:var(--ui-radius-control);background:var(--ui-surface-input);color:var(--ui-ink);display:inline-flex;align-items:center;gap:8px}.ds-shell-search svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}.ds-shell-search:hover{background:var(--ui-highlight-wash)}.ds-shell-search:focus-visible{outline:2px solid var(--ui-ice);outline-offset:3px}.ds-shell-search:active{transform:scale(.985)}"
+    },
+    {
+      "name": "Knowledge Reference Row",
+      "kind": "custom",
+      "refersTo": "selectable reference list item",
+      "description": "A keyboard-selectable source row that keeps the selected reference visible in a companion inspector.",
+      "html": "<button class=\"ds-knowledge-result\" type=\"button\" aria-current=\"true\"><strong>Enrollment messaging guidelines</strong><span>Marketing \u00b7 v2</span><small>Approved</small></button>",
+      "css": ".ds-knowledge-result{width:100%;min-height:60px;padding:10px;border:1px solid transparent;border-radius:var(--ui-radius-control);background:transparent;color:var(--ui-ink);text-align:start;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.ds-knowledge-result:hover{background:var(--ui-highlight-wash)}.ds-knowledge-result[aria-current=\"true\"]{border-color:var(--ui-teal-active-edge);background:var(--ui-teal-active)}.ds-knowledge-result:focus-visible{outline:2px solid var(--ui-ice);outline-offset:2px}"
     }
   ],
   "narrative": {
-    "northStar": "Acuity Intelligence OS",
-    "overview": "A midnight-blue institutional command surface centered on one governed intelligence network, with real domain capabilities, readable operational detail, and clear human oversight.",
-    "keyCharacteristics": ["Midnight surfaces", "Electric-blue focus", "Real capability data", "Restrained motion", "Accessible status text"],
-    "rules": [
-      { "name": "The Evidence Rule", "body": "Counts, availability and execution state come from authorized application data; decoration never implies a live capability.", "section": "colors" }
+    "northStar": "A calm, dark teal-blue workspace for governed institutional intelligence.",
+    "overview": "The interface presents one governed institutional runtime through a navigable intelligence network. Dark teal surfaces, thin cool edges, readable labels, and clear fixture status keep the spatial view grounded in real application data.",
+    "keyCharacteristics": [
+      "Deep teal canvas",
+      "Minimal glass controls",
+      "Shared semantic tokens",
+      "Smooth purposeful motion",
+      "Permission-aware data"
     ],
-    "dos": ["Use the approved Acuity gears mark.", "Keep domain and capability data permission-aware.", "Honor reduced-motion preferences."],
-    "donts": ["Do not imply disconnected integrations or fixture adapters are live.", "Do not communicate execution state through color or motion alone."]
+    "rules": [
+      {
+        "name": "The Evidence Rule",
+        "body": "Counts, permissions, and execution state reflect authorized application data; visual treatment never suggests a disconnected capability is live.",
+        "section": "overview"
+      }
+    ],
+    "dos": [
+      "Preserve permission-aware data, the approved Acuity gears mark, and reduced-motion support.",
+      "Keep each page's purpose and next action easy to recognize."
+    ],
+    "donts": [
+      "Don't imply fixture adapters or disconnected integrations are live.",
+      "Don't use motion or color alone to communicate state."
+    ]
   }
 }

@@ -1,0 +1,65 @@
+.ops {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ops button,
+.ops article,
+.ops form,
+.ops > details {
+  background: #102935;
+  border: 1px solid #81bacc42;
+  border-radius: 12px;
+  color: inherit;
+  padding: 14px;
+}
+.ops button {
+  cursor: pointer;
+  padding: 9px 13px;
+  margin: 3px;
+  font: inherit;
+}
+.ops button:is(:hover, [aria-pressed="true"]),
+.ops form button:first-of-type {
+  background: #12647a;
+  border-color: #59cedb;
+}
+.ops summary {
+  cursor: pointer;
+  color: #84deda;
+  padding: 8px 0;
+}
+.ops .opgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.ops :is(input, select, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  background: #081d28;
+  color: inherit;
+  border: 1px solid #59808d;
+  padding: 9px;
+  border-radius: 7px;
+  margin-top: 6px;
+}
+.ops label {
+  text-transform: capitalize;
+}
+.ops pre {
+  white-space: pre-wrap;
+  max-height: 330px;
+  overflow: auto;
+}
+.ops [role="alert"] {
+  color: #ffbe97;
+}
+.ops article {
+  margin-bottom: 10px;
+  min-width: 0;
+}

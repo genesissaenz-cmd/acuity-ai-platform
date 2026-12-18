@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { packAnnotationTargets, type DomainVisualizationRecord } from './domain-contract.ts';
+import { type DomainVisualizationRecord } from './domain-contract.ts';
 import { FOCUS_REGIONS } from './spatial-interaction.ts';
 
 export type AnnotationComposition = 'constellation' | 'surface' | 'observatory';
@@ -11,7 +11,7 @@ export class DomainAnnotations {
   private selectedId: string | null = null;
   private composition: AnnotationComposition = 'observatory';
   private maxVisible: number | null = null;
-  private readonly nodes = new Map<string, { button: HTMLButtonElement; directory: HTMLButtonElement; leader: SVGPathElement; x: number; y: number; width: number; height: number; markerStart: number; markerEnd: number }>();
+  private readonly nodes = new Map<string, { button: HTMLButtonElement; directory: HTMLButtonElement; leader: SVGPathElement; marker: HTMLElement; x: number; y: number; width: number; height: number }>();
   private readonly world = new THREE.Vector3();
   private readonly projected = new THREE.Vector3();
   private readonly cameraPosition = new THREE.Vector3();
@@ -22,8 +22,9 @@ export class DomainAnnotations {
   private projectionMsTotal = 0;
   private projectionUpdates = 0;
   private measuredLabels = 0;
-  private reserved = { left: 258, right: 292, bottom: 110 };
+  private reserved = { left: 258, right: 292, bottom: 88 };
   private observer: ResizeObserver;
+  private labelObserver: ResizeObserver;
 
   constructor(private readonly root: THREE.Group, private readonly camera: THREE.PerspectiveCamera,
     private readonly host: HTMLElement, private readonly onSelect: (id: string) => void,
@@ -31,13 +32,17 @@ export class DomainAnnotations {
     this.layer = host.querySelector<HTMLElement>('[data-annotations]')!;
     this.svg = host.querySelector<SVGSVGElement>('[data-leaders]')!;
     this.observer = new ResizeObserver(entries => {
-      const box = entries[0]?.contentRect;
+      const box = entries.find(entry => entry.target === host)?.contentRect;
       if (!box) return;
       this.frameWidth = box.width; this.frameHeight = box.height;
       this.measureLabels();
       this.update();
     });
     this.observer.observe(host);
+    this.labelObserver = new ResizeObserver(() => {
+      this.measureLabels();
+      this.update();
+    });
     host.querySelectorAll<HTMLButtonElement>('[data-composition]').forEach(button => button.addEventListener('click', () => {
       this.setComposition(button.dataset.composition as AnnotationComposition);
     }));
@@ -48,6 +53,7 @@ export class DomainAnnotations {
     this.selectedId = records.some(record => record.id === selectedId) ? selectedId : null;
     this.layer.replaceChildren();
     this.svg.replaceChildren();
+    this.labelObserver.disconnect();
     this.nodes.clear();
     const directory = this.host.querySelector<HTMLElement>('[data-domain-directory]')!;
     directory.replaceChildren();
@@ -61,6 +67,7 @@ export class DomainAnnotations {
       button.querySelector('.annotation-count')!.textContent = record.definedFunctionCount === undefined ? 'Functions unavailable' : `${record.definedFunctionCount} functions`;
       button.addEventListener('click', () => this.onSelect(record.id));
       this.layer.append(button);
+      this.labelObserver.observe(button);
       const leader = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       leader.classList.add('leader'); leader.setAttribute('aria-hidden', 'true'); this.svg.append(leader);
       const row = document.createElement('button');
@@ -72,7 +79,7 @@ export class DomainAnnotations {
       row.setAttribute('aria-label', `Explore ${record.label}, ${functionCount}`);
       row.addEventListener('click', () => this.onSelect(record.id));
       directory.append(row);
-      this.nodes.set(record.id, { button, directory: row, leader, x: 0, y: 0, width: 150, height: 38, markerStart: 9, markerEnd: 9 });
+      this.nodes.set(record.id, { button, directory: row, leader, marker: button.querySelector<HTMLElement>('.annotation-marker')!, x: 0, y: 0, width: 150, height: 38 });
     }
     this.measureLabels();
     this.syncSelection();
@@ -93,16 +100,18 @@ export class DomainAnnotations {
   setMaxVisible(count: number | null) { this.maxVisible = count; this.update(); }
   compositionName() { return compositions[this.composition]; }
   get performance() { return { projectionUpdates: this.projectionUpdates, averageProjectionMs: this.projectionUpdates ? this.projectionMsTotal / this.projectionUpdates : 0, layoutMeasurements: this.measuredLabels }; }
-  dispose() { this.observer.disconnect(); this.nodes.clear(); }
+  dispose() { this.observer.disconnect(); this.labelObserver.disconnect(); this.nodes.clear(); }
 
   update(reducedMotion = false) {
     const start = performance.now();
     if (!this.records.length || !this.host.isConnected) return;
     this.root.updateMatrixWorld(true); this.camera.updateMatrixWorld(true);
     this.camera.getWorldPosition(this.cameraPosition);
-    const candidates: Array<{ id: string; x: number; y: number; width: number; height: number; priority: number; depth: number; facing: number; visible: boolean }> = [];
+    const nucleusCenter = new THREE.Vector3().applyMatrix4(this.root.matrixWorld).project(this.camera);
+    const centerX = (nucleusCenter.x * 0.5 + 0.5) * this.frameWidth;
+    const centerY = (-nucleusCenter.y * 0.5 + 0.5) * this.frameHeight;
+    const candidates: Array<{ id: string; x: number; y: number; width: number; height: number; priority: number; depth: number; facing: number; visible: boolean; ux: number; uy: number }> = [];
     for (const record of this.records) {
-      const index = domainAnchorIndex(record, this.focusRegions);
       const node = this.nodes.get(record.id)!;
       const anchor = new THREE.Vector3(...record.anchor);
       this.world.copy(anchor).applyMatrix4(this.root.matrixWorld);
@@ -112,39 +121,108 @@ export class DomainAnnotations {
       const x = (this.projected.x * 0.5 + 0.5) * this.frameWidth;
       const y = (-this.projected.y * 0.5 + 0.5) * this.frameHeight;
       const visible = this.projected.z > -1 && this.projected.z < 1 && x > -25 && x < this.frameWidth + 25 && y > -25 && y < this.frameHeight + 25;
-      let tx = x + 36, ty = y - node.height / 2;
-      if (this.composition === 'constellation') {
-        const direction = (index % 2 === 0 ? 1 : -1);
-        tx = x + direction * (node.width * 0.45 + 36); ty = y + (index % 3 - 1) * 25 - node.height / 2;
-      } else if (this.composition === 'surface') {
-        const side = x > this.frameWidth * 0.55 ? -1 : 1;
-        tx = x + side * (node.width * 0.44 + 16); ty = y - node.height / 2 + (index % 2 ? 16 : -16);
-      } else {
-        const side = index === 0 || index === 3 || index === 5 ? -1 : 1;
-        const spread = index;
-        tx = x + side * (node.width * 0.44 + 40);
-        ty = y + ([ -76, -34, 54, 86, 10, -16, 64 ][spread]) - node.height / 2;
-      }
+      // Leave a deliberate leader run between the particle node and title.
+      // A tiny gap made the annotations read as if they were touching nodes.
+      const labelGap = 122;
+      const radialX = x - centerX;
+      const radialY = y - centerY;
+      const radialLength = Math.hypot(radialX, radialY) || 1;
+      const ux = radialX / radialLength;
+      const uy = radialY / radialLength;
+      const halfW = node.width / 2;
+      const halfH = node.height / 2;
+      const radialReach = Math.abs(ux) * halfW + Math.abs(uy) * halfH + labelGap;
+      const radialTarget = { x: x + ux * radialReach - halfW, y: y + uy * radialReach - halfH };
+      // The domain list and hero heading occupy only part of the left rail.
+      // A full-width reserved inset was pushing left-side cards back across
+      // their anchor even when there was clear space above the directory.
+      // The left rail contains the domain directory. Reserve enough of it to
+      // keep outward-facing labels from landing on top of the directory, while
+      // scaling the rail down on narrower screens.
+      const leftBound = this.frameWidth < 680 ? 18 : Math.max(18, Math.min(this.reserved.left, this.frameWidth * 0.255));
+      const rightBound = this.frameWidth >= 680 ? this.frameWidth - this.reserved.right - node.width - 8 : this.frameWidth - node.width - 8;
+      const topBound = this.frameWidth < 680 ? 42 : 24;
+      const bottomBound = this.frameHeight - (this.frameWidth < 680 ? 50 : this.reserved.bottom) - node.height;
+      const horizontal = ux < 0
+        ? { x: x - node.width - labelGap, y: y - halfH }
+        : { x: x + labelGap, y: y - halfH };
+      const vertical = uy < 0
+        ? { x: x - halfW, y: y - node.height - labelGap }
+        : { x: x - halfW, y: y + labelGap };
+      // When the nearest edge is blocked by the header, directory, or task
+      // composer, fan out along nearby outward diagonals. This keeps a useful
+      // leader length without placing the title card back across the node.
+      const diagonal = [Math.PI / 6, -Math.PI / 6, Math.PI / 4, -Math.PI / 4, Math.PI / 3, -Math.PI / 3]
+        .map(angle => {
+          const directionX = ux * Math.cos(angle) - uy * Math.sin(angle);
+          const directionY = ux * Math.sin(angle) + uy * Math.cos(angle);
+          const reach = Math.abs(directionX) * halfW + Math.abs(directionY) * halfH + labelGap;
+          return { x: x + directionX * reach - halfW, y: y + directionY * reach - halfH };
+        });
+      const outwardCandidates = [...(Math.abs(ux) >= Math.abs(uy) ? [horizontal, vertical] : [vertical, horizontal]), ...diagonal]
+        .map(target => ({
+          // Clamp within the viewport, then verify that the rendered card still
+          // lies outward of this point. Never let a reserved panel reverse it.
+          x: THREE.MathUtils.clamp(target.x, leftBound, Math.max(leftBound, rightBound)),
+          y: THREE.MathUtils.clamp(target.y, topBound, Math.max(topBound, bottomBound)),
+        }))
+        .map(target => {
+          const dx = target.x + halfW - x;
+          const dy = target.y + halfH - y;
+          const centerDistance = Math.hypot(dx, dy);
+          const edgeScale = Math.min(
+            Math.abs(dx) > 0.001 ? halfW / Math.abs(dx) : Infinity,
+            Math.abs(dy) > 0.001 ? halfH / Math.abs(dy) : Infinity,
+          );
+          return { ...target,
+            outward: dx * ux + dy * uy,
+            leaderLength: centerDistance * (1 - edgeScale),
+          };
+        })
+        // If an edge clamp squeezes a card back against its node, reject that
+        // side and try the next outward edge. Positive alone allowed labels to
+        // technically face outward while leaving almost no visible leader.
+        .filter(target => target.outward > 0 && target.leaderLength >= 64);
+      // The node's dominant screen axis determines the card side. If a panel
+      // blocks that side, use its perpendicular outer side instead.
+      const bestAvailable = outwardCandidates[0];
+      let tx = bestAvailable?.x ?? THREE.MathUtils.clamp(radialTarget.x, leftBound, Math.max(leftBound, rightBound));
+      let ty = bestAvailable?.y ?? THREE.MathUtils.clamp(radialTarget.y, topBound, Math.max(topBound, bottomBound));
       if (this.frameWidth < 680 && record.id === this.selectedId) { tx = (this.frameWidth - node.width) / 2; ty = 238; }
-      const leftReserved = tx < this.reserved.left && ty < this.frameHeight - this.reserved.bottom && ty + node.height > 70;
-      const rightReserved = tx + node.width > this.frameWidth - this.reserved.right && ty < Math.min(480, this.frameHeight - this.reserved.bottom - 70);
-      if (this.frameWidth >= 680 && (leftReserved || rightReserved)) {
-        // Keep annotations near their anchor. Moving a collision to the opposite
-        // edge creates long, misleading leaders across the nucleus.
-        const minSafeX = this.reserved.left + 8;
-        const maxSafeX = this.frameWidth - this.reserved.right - node.width - 8;
-        tx = THREE.MathUtils.clamp(tx, minSafeX, Math.max(minSafeX, maxSafeX));
-      }
       candidates.push({ id: record.id, x: tx, y: ty, width: node.width, height: node.height,
-        priority: record.id === this.selectedId ? 100 : 10, depth: this.projected.z, facing, visible });
+        priority: record.id === this.selectedId ? 100 : 10, depth: this.projected.z, facing, visible, ux, uy });
     }
     const mobile = this.frameWidth < 680;
     const visibleDomains = candidates.filter(item => item.visible)
       .sort((left, right) => right.facing - left.facing || left.y - right.y)
       .slice(0, this.maxVisible ?? candidates.length);
-    const packed = packAnnotationTargets(visibleDomains,
-      { width: this.frameWidth, height: this.frameHeight, top: mobile ? 42 : 82, bottom: mobile ? 50 : 110 }, mobile ? 8 : 14);
-    const byId = new Map(packed.map(item => [item.id, item]));
+    // Resolve collisions by moving each card farther along its own outward
+    // vector. Generic vertical packing can push a bottom-facing card above its
+    // node (or a left-facing card to the node's right), reversing the intended
+    // spatial relationship. Keep every adjustment on the same radial side.
+    const bounds = {
+      left: this.frameWidth < 680 ? 18 : Math.max(18, Math.min(this.reserved.left, this.frameWidth * 0.255)),
+      right: this.frameWidth >= 680 ? this.frameWidth - this.reserved.right - 8 : this.frameWidth - 8,
+      top: mobile ? 42 : 82,
+      bottom: this.frameHeight - (mobile ? 50 : 110),
+    };
+    const placed: Array<{ id: string; x: number; y: number; width: number; height: number }> = [];
+    for (const item of [...visibleDomains].sort((a, b) => b.priority - a.priority || a.y - b.y || a.x - b.x)) {
+      let x = THREE.MathUtils.clamp(item.x, bounds.left, Math.max(bounds.left, bounds.right - item.width));
+      let y = THREE.MathUtils.clamp(item.y, bounds.top, Math.max(bounds.top, bounds.bottom - item.height));
+      const step = mobile ? 10 : 14;
+      for (let attempt = 0; attempt < visibleDomains.length * 8; attempt++) {
+        const collision = placed.some(other => x < other.x + other.width + step && x + item.width + step > other.x &&
+          y < other.y + other.height + step && y + item.height + step > other.y);
+        if (!collision) break;
+        const nextX = THREE.MathUtils.clamp(x + item.ux * step, bounds.left, Math.max(bounds.left, bounds.right - item.width));
+        const nextY = THREE.MathUtils.clamp(y + item.uy * step, bounds.top, Math.max(bounds.top, bounds.bottom - item.height));
+        if (Math.abs(nextX - x) < 0.1 && Math.abs(nextY - y) < 0.1) break;
+        x = nextX; y = nextY;
+      }
+      placed.push({ id: item.id, x, y, width: item.width, height: item.height });
+    }
+    const byId = new Map(placed.map(item => [item.id, { placedX: item.x, placedY: item.y }]));
 
     for (const record of this.records) {
       const node = this.nodes.get(record.id)!;
@@ -153,7 +231,8 @@ export class DomainAnnotations {
       node.button.classList.toggle('is-selected', record.id === this.selectedId);
       node.leader.classList.toggle('leader-selected', record.id === this.selectedId);
       if (place) {
-        const easing = reducedMotion ? 1 : 0.22;
+        const lag = Math.hypot(place.placedX - node.x, place.placedY - node.y);
+        const easing = reducedMotion ? 1 : Math.min(0.82, 0.38 + lag / 400);
         node.x += (place.placedX - node.x) * easing; node.y += (place.placedY - node.y) * easing;
         node.button.style.transform = `translate3d(${node.x.toFixed(2)}px, ${node.y.toFixed(2)}px, 0)`;
       } else node.button.style.transform = 'translate3d(-10000px, -10000px, 0)';
@@ -165,11 +244,23 @@ export class DomainAnnotations {
       // not the future target, so the leader stays visually attached during rotation.
       const labelX = node.x;
       const labelY = node.y;
-      const labelCenterX = labelX + node.width / 2;
-      const attachLeft = labelCenterX >= ax;
-      node.button.classList.toggle('is-anchor-right', !attachLeft);
-      const ex = attachLeft ? labelX + node.markerStart : labelX + node.markerEnd;
-      const ey = labelY + node.height / 2;
+      const labelRight = labelX + node.width;
+      const labelBottom = labelY + node.height;
+      const cx = labelX + node.width / 2;
+      const cy = labelY + node.height / 2;
+      const dx = ax - cx;
+      const dy = ay - cy;
+      // Place the marker at the exact rectangle intersection along the ray
+      // from label center to anchor. The SVG leader uses this same point, so
+      // diagonal labels cannot end on the wrong side during rotation.
+      const edgeScale = Math.min(
+        Math.abs(dx) > 0.001 ? node.width / 2 / Math.abs(dx) : Infinity,
+        Math.abs(dy) > 0.001 ? node.height / 2 / Math.abs(dy) : Infinity,
+      );
+      const ex = cx + dx * edgeScale;
+      const ey = cy + dy * edgeScale;
+      node.marker.style.left = `${(ex - labelX).toFixed(2)}px`;
+      node.marker.style.top = `${(ey - labelY).toFixed(2)}px`;
       node.leader.setAttribute('d', `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`);
     }
     this.svg.setAttribute('viewBox', `0 0 ${this.frameWidth} ${this.frameHeight}`);
@@ -183,11 +274,6 @@ export class DomainAnnotations {
       const rect = node.button.getBoundingClientRect();
       if (rect.width > 0) {
         node.width = rect.width; node.height = rect.height;
-        const marker = node.button.querySelector<HTMLElement>('.annotation-marker')?.getBoundingClientRect();
-        if (marker) {
-          node.markerStart = marker.left + marker.width / 2 - rect.left;
-          node.markerEnd = rect.right - marker.left - marker.width / 2;
-        }
       }
     }
   }

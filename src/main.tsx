@@ -1,3 +1,5 @@
+import { Operations } from './operations.js';
+import { Research } from './research.js';
 import { useOpticalRelighting } from './optical-relighting.js';
 import { CapabilityRelationships, RelationshipMode } from './capability-relationships.js';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
@@ -33,7 +35,7 @@ const pages = [
   ['institutions','Institutions',Building2], ['members','Users & Roles',Users], ['assistants','Assistants',Bot], ['domains', 'Domains', Network],
   ['knowledge', 'Knowledge Base', BookOpen], ['tools', 'Tools & Integrations', Plug], ['providers', 'AI Providers', Settings2],
   ['history', 'Execution History', Activity], ['usage', 'Usage & Costs', CircleDollarSign], ['evaluations', 'Evaluation Lab', FlaskConical],
-  ['skills', 'Skills Studio', Layers3],
+  ['skills', 'Skills Studio', Layers3], ['research','Research',Search], ['operations','Operations',Activity],
 ] as const;
 type Page = typeof pages[number][0];
 type CatalogSkill = Omit<Skill, 'instructions'>;
@@ -453,7 +455,7 @@ function App() {
         if(event.key!=='Escape')return;
         if(manageOpen){closeManage();manageTrigger.current?.focus();}
       }}>
-        {visiblePages.filter(([key])=>['overview','workspace','assistants','domains','knowledge'].includes(key)).map(([key,label,Icon])=><a key={key} href={'#'+key} aria-current={menuPage===key?'page':undefined} className={menuPage===key?'is-current':''}><Icon size={15}/><span>{label}</span></a>)}
+        {visiblePages.filter(([key])=>['overview','workspace','assistants','domains','knowledge','research'].includes(key)).map(([key,label,Icon])=><a key={key} href={'#'+key} aria-current={menuPage===key?'page':undefined} className={menuPage===key?'is-current':''}><Icon size={15}/><span>{label}</span></a>)}
         <details ref={manageDetails} className="spatial-manage" onToggle={event=>setManageOpen(event.currentTarget.open)}><summary ref={manageTrigger} onKeyDown={event=>{
           if(event.key!=='Enter'&&event.key!==' ')return;
           event.preventDefault();
@@ -471,7 +473,7 @@ function App() {
           {([
             ['Institution', ['institutions', 'members']],
             ['Capabilities', ['skills', 'tools', 'providers']],
-            ['Operations', ['marketing-workflows', 'history', 'usage', 'evaluations']],
+            ['Operations', ['operations','marketing-workflows', 'history', 'usage', 'evaluations']],
           ] as const).map(([group, destinations]) => {
             const links = destinations.flatMap(destination => visiblePages.filter(([key]) => key === destination));
             if (!links.length) return null;
@@ -601,6 +603,8 @@ function App() {
         {workspaceScenePage === 'tools' && <Tools tools={[...data.tools]} integrations={data.integrations}/>}
         {workspaceScenePage === 'providers' && <Providers/>}
         {workspaceScenePage==='marketing-workflows' && <MarketingWorkflow role={data.settings.role} assistants={data.assistants?.filter(item=>item.domain==='Marketing')}/> }
+        {workspaceScenePage === 'operations' && <Operations/>}
+        {workspaceScenePage === 'research' && <Research admin={admin}/>}
         {workspaceScenePage === 'evaluations' && <EvaluationLab onRun={load} assistants={data.assistants}/>}
         {workspaceScenePage==='assistants' && data.organization && data.settings.role==='admin' && manageAssistants
           ? <><button className="secondary discovery-back" type="button" onClick={()=>setManageAssistants(false)}>Back to assistant discovery</button><GovernanceConsole page="assistants" refresh={load}/></> : workspaceScenePage==='assistants' && <AssistantDiscovery assistants={data.assistants??[]} domains={data.domains} framework={data.framework}

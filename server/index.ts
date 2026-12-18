@@ -1,3 +1,5 @@
+import {operations} from './operations.ts';
+import { researchRouter } from './research/routes.ts';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createApp, demoIdentity } from './app.ts';
@@ -41,6 +43,8 @@ if (backend==='postgres') {
 const identity={...demoIdentity,tenant:process.env.ACUITY_FIXTURE_TENANT ?? demoIdentity.tenant,
   user:process.env.ACUITY_FIXTURE_USER ?? demoIdentity.user};
 const app=createApp(store,loadSkills(),fixture,identity,process.env,true,undefined,stdoutDiagnostics,reportingDatabase);
+app.locals.researchRouter=researchRouter(undefined, host === '0.0.0.0' ? undefined : {path:path+'.research.sqlite',identity});
+if(host!=='0.0.0.0' && backend==='sqlite')app.locals.operations=operations(path+'.research.sqlite');
 await app.locals.initialize();
 await store.recover(true);
 const server=app.listen(port,host,()=>log.emit('info','server_listening',{backend}));
@@ -66,6 +70,8 @@ async function shutdown() {
   const deadline=setTimeout(()=>server.closeAllConnections(),5_000).unref();
   await closed;
   clearTimeout(deadline);
+  app.locals.operations?.close();
+  app.locals.researchRouter.stop();
   await app.locals.stopJobs();
   await recovery;
   await reportingDatabase?.close();

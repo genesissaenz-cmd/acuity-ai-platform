@@ -689,3 +689,20 @@
   }
 }
 .acuity-app .optical-window:focus-within { border-color: var(--optical-edge); }
+
+/* Keep room for Research in the primary navigation without overlapping account controls. */
+@media (max-width: 1600px) { .acuity-app .shell-institution { display: none; } }
+@media (min-width: 1001px) and (max-width: 1360px) {
+  .acuity-app .acuity-shell-header { gap: 12px; padding-inline: 16px; }
+  .acuity-app .spatial-primary-nav > a,.acuity-app .spatial-manage > summary { padding-inline: 7px; gap: 5px; }
+}
+@media (min-width: 1001px) and (max-width: 1280px) { .acuity-app .profile-copy { display: none; } }
+@media (min-width: 1001px) and (max-width: 1100px) {
+  .acuity-app .shell-search span,.acuity-app .shell-search kbd { display: none; }
+  .acuity-app .shell-search { width: 44px; padding-inline: 0; justify-content: center; }
+}
+
+@media (min-width: 1001px) and (max-width: 1100px) {
+  .acuity-app .acuity-shell-brand small { display: none; }
+  .acuity-app .spatial-primary-nav > a,.acuity-app .spatial-manage > summary { font-size: 12px; padding-inline: 5px; }
+}

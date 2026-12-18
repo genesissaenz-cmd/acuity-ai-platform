@@ -135,6 +135,12 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
         });
       });
     });
+    app.all('/api/operations',async(req,res)=>{
+      if(!app.locals.operations||!['GET','POST'].includes(req.method))return res.status(404).json({error:'Requires local SQLite preview.'});
+      const members=identity.role==='admin'?(await governance.overview(identity)).members.filter(m=>m.status==='active').map(m=>m.user):[identity.user];
+      try{res.json(app.locals.operations.run(identity,members,req.method==='POST'?req.body:undefined))}
+      catch(e){const error=e instanceof Error?e.message:'Invalid record';res.status(error==='Access denied'?403:400).json({error})}
+    });
     app.get('/api/diagnostics',async (_req,res)=>{
       await catalog.requireAdmin(identity);
       res.json({database:store.db.metrics()});
@@ -155,6 +161,7 @@ export function createApp(store: Store, skills: Skill[], provider: Provider, ini
   if (!governance) app.use('/api',async(req,res,next)=>{
     if (await admitRequest(req,res,store.db,limits,identity)) next();
   });
+  app.use('/api/research',(req,res,next)=>app.locals.researchRouter ? app.locals.researchRouter(req,res,next) : next());
   app.use('/api',collectionRouter(pages,identity,canReadRun,projectRun,governance));
   app.use('/api/marketing-workflows',marketingWorkflowRouter(jobs));
   app.get('/api/bootstrap',async (_req,res) => {

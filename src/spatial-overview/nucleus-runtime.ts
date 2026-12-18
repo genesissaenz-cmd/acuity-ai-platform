@@ -53,7 +53,7 @@ declare global {
 const baseSettings: SpatialSettings = {
   interactionEnabled: true, pointerParallaxEnabled: true, particleResponseEnabled: true, focusLightingEnabled: true,
   ambientRotationEnabled: true, manualRotationEnabled: true, pointerParallaxIntensity: 0.045, pointerSmoothing: 8,
-  rotationSensitivity: 0.0042, inertia: 0.88, damping: 6.5, ambientRotationSpeed: 0.008,
+  rotationSensitivity: 0.0065, inertia: 0.88, damping: 6.5, ambientRotationSpeed: 0.008,
   zoomMinimum: 2.7, zoomMaximum: 4.1, cameraFocusDistance: 3.08, transitionDuration: 680,
   focusIlluminationStrength: 0.38, unfocusedRegionAttenuation: 0.76, particleResponseIntensity: 0.3,
   inspectionDepth: 0.4, shadowDetail: 0.26,
@@ -163,10 +163,12 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
 
   let selectedDomainId: string | null = null;
   const annotations = new DomainAnnotations(root, camera, host, id => selectDomain(id), focusRegions);
-  annotations.setSafeInsets(concept === 'photonic' ? { left: 400, right: 316, bottom: 152 }
-    : concept === 'observatory' ? { left: 460, right: 400, bottom: 144 }
-      : { left: 420, right: 340, bottom: 156 });
+  annotations.setSafeInsets(concept === 'photonic' ? { left: 400, right: 316, bottom: 38 }
+    : concept === 'observatory' ? { left: 460, right: 400, bottom: 38 }
+      : { left: 420, right: 340, bottom: 38 });
   annotations.setComposition(concept === 'photonic' ? 'constellation' : concept === 'observatory' ? 'observatory' : 'surface');
+  // Keep the spatial field clear: show the three domains facing the camera,
+  // then replace them with the next domains as the user rotates the nucleus.
   annotations.setMaxVisible(3);
   annotations.setData(authorizedDomains, null);
 
@@ -231,9 +233,9 @@ export function mountSpatialNucleus(canvas: HTMLCanvasElement, host: HTMLElement
     }
     renderer.setSize(width, height, false);
     composer.setPixelRatio(ratio); composer.setSize(width, height);
-    annotations.setSafeInsets(concept === 'photonic' ? { left: width < 700 ? 18 : 400, right: width < 700 ? 18 : 316, bottom: width < 700 ? 206 : 152 }
-      : concept === 'observatory' ? { left: width < 700 ? 18 : 460, right: width < 700 ? 18 : 400, bottom: width < 700 ? 206 : 144 }
-        : { left: width < 700 ? 18 : 420, right: width < 700 ? 18 : 340, bottom: width < 700 ? 206 : 156 });
+    annotations.setSafeInsets(concept === 'photonic' ? { left: width < 700 ? 18 : 400, right: width < 700 ? 18 : 316, bottom: width < 700 ? 206 : 38 }
+      : concept === 'observatory' ? { left: width < 700 ? 18 : 460, right: width < 700 ? 18 : 400, bottom: width < 700 ? 206 : 38 }
+        : { left: width < 700 ? 18 : 420, right: width < 700 ? 18 : 340, bottom: width < 700 ? 206 : 38 });
     const nextFactor = qualityFactor();
     if (nextFactor !== currentQualityFactor) rebuildParticles();
   };

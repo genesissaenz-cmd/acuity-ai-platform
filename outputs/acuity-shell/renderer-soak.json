@@ -1,0 +1,1159 @@
+{
+  "startedAt": "2026-12-10T23:31:55.438Z",
+  "finishedAt": "2026-12-10T23:41:55.451Z",
+  "durationMs": 600014,
+  "url": "http://127.0.0.1:4190",
+  "baseline": {
+    "instanceId": "spatial-mxi6yrqi-p1snpg",
+    "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderedFrames": 5,
+    "contextLost": false,
+    "canvasConnected": true,
+    "lastRenderedAt": 4521.4,
+    "drawingBuffer": [
+      1440,
+      834
+    ],
+    "postTarget": [
+      1440,
+      834
+    ],
+    "bloomTarget": [
+      720,
+      417
+    ],
+    "particles": 22000,
+    "geometries": 3,
+    "textures": 15,
+    "averageFrameIntervalMs": 59.99520000000007,
+    "averageCpuSubmitMs": 9.639999961853027,
+    "lastGpuRenderMs": 838.795
+  },
+  "final": {
+    "instanceId": "spatial-mxi6yrqi-p1snpg",
+    "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderedFrames": 5255,
+    "contextLost": false,
+    "canvasConnected": true,
+    "lastRenderedAt": 598681,
+    "drawingBuffer": [
+      1152,
+      667
+    ],
+    "postTarget": [
+      1152,
+      667.2
+    ],
+    "bloomTarget": [
+      576,
+      334
+    ],
+    "particles": 18000,
+    "geometries": 3,
+    "textures": 15,
+    "averageFrameIntervalMs": 83.33333333333333,
+    "averageCpuSubmitMs": 0.19999999470180935,
+    "lastGpuRenderMs": 71.437
+  },
+  "transitionChecks": [
+    {
+      "elapsedMs": 70640,
+      "sameRenderer": true,
+      "hiddenCanvasConnected": true,
+      "hiddenFramesStable": true,
+      "hiddenSampleStable": true,
+      "resumedFramesAdvanced": true,
+      "contextLost": false,
+      "geometries": 3,
+      "textures": 15,
+      "drawingBuffer": [
+        1152,
+        667
+      ]
+    },
+    {
+      "elapsedMs": 190503,
+      "sameRenderer": true,
+      "hiddenCanvasConnected": true,
+      "hiddenFramesStable": true,
+      "hiddenSampleStable": true,
+      "resumedFramesAdvanced": true,
+      "contextLost": false,
+      "geometries": 3,
+      "textures": 15,
+      "drawingBuffer": [
+        1152,
+        667
+      ]
+    },
+    {
+      "elapsedMs": 310480,
+      "sameRenderer": true,
+      "hiddenCanvasConnected": true,
+      "hiddenFramesStable": true,
+      "hiddenSampleStable": true,
+      "resumedFramesAdvanced": true,
+      "contextLost": false,
+      "geometries": 3,
+      "textures": 15,
+      "drawingBuffer": [
+        1152,
+        667
+      ]
+    },
+    {
+      "elapsedMs": 430444,
+      "sameRenderer": true,
+      "hiddenCanvasConnected": true,
+      "hiddenFramesStable": true,
+      "hiddenSampleStable": true,
+      "resumedFramesAdvanced": true,
+      "contextLost": false,
+      "geometries": 3,
+      "textures": 15,
+      "drawingBuffer": [
+        1152,
+        667
+      ]
+    },
+    {
+      "elapsedMs": 550473,
+      "sameRenderer": true,
+      "hiddenCanvasConnected": true,
+      "hiddenFramesStable": true,
+      "hiddenSampleStable": true,
+      "resumedFramesAdvanced": true,
+      "contextLost": false,
+      "geometries": 3,
+      "textures": 15,
+      "drawingBuffer": [
+        1152,
+        667
+      ]
+    }
+  ],
+  "samples": [
+    {
+      "elapsedMs": 21060,
+      "intervalMs": 15148,
+      "frameDelta": 155,
+      "submittedFps": 10.232373910747294,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 160,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 19870.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 76.3750000000003,
+      "averageCpuSubmitMs": 0.1750000218550364,
+      "lastGpuRenderMs": 54.494
+    },
+    {
+      "elapsedMs": 36207,
+      "intervalMs": 15147,
+      "frameDelta": 165,
+      "submittedFps": 10.893246187363834,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 325,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 34786.9,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 79.15833333333346,
+      "averageCpuSubmitMs": 0.19166666269302368,
+      "lastGpuRenderMs": 55.765
+    },
+    {
+      "elapsedMs": 51369,
+      "intervalMs": 15162,
+      "frameDelta": 159,
+      "submittedFps": 10.486743173723783,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 484,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 49719.6,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.80909090909039,
+      "averageCpuSubmitMs": 0.1909090822393244,
+      "lastGpuRenderMs": 57.655
+    },
+    {
+      "elapsedMs": 85787,
+      "intervalMs": 15146,
+      "frameDelta": 321,
+      "submittedFps": 21.193714512082398,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 805,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 84418.2,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 80.27272727272727,
+      "averageCpuSubmitMs": 0.1636363701386885,
+      "lastGpuRenderMs": 60.354
+    },
+    {
+      "elapsedMs": 100924,
+      "intervalMs": 15137,
+      "frameDelta": 153,
+      "submittedFps": 10.107683160467728,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 958,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 99000.9,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 80.29999999999895,
+      "averageCpuSubmitMs": 0.11818181384693492,
+      "lastGpuRenderMs": 60.685
+    },
+    {
+      "elapsedMs": 116267,
+      "intervalMs": 15343,
+      "frameDelta": 149,
+      "submittedFps": 9.711268982597927,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1107,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 114817,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.66000000000058,
+      "averageCpuSubmitMs": 0.2399999976158142,
+      "lastGpuRenderMs": 61.167
+    },
+    {
+      "elapsedMs": 131370,
+      "intervalMs": 15103,
+      "frameDelta": 136,
+      "submittedFps": 9.00483347679269,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1243,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 129716.4,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 84.84545454545349,
+      "averageCpuSubmitMs": 0.2090908939188177,
+      "lastGpuRenderMs": 67.882
+    },
+    {
+      "elapsedMs": 146490,
+      "intervalMs": 15120,
+      "frameDelta": 148,
+      "submittedFps": 9.78835978835979,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1391,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 144482.5,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.33999999999942,
+      "averageCpuSubmitMs": 0.18000001907348634,
+      "lastGpuRenderMs": 62.135
+    },
+    {
+      "elapsedMs": 161813,
+      "intervalMs": 15323,
+      "frameDelta": 137,
+      "submittedFps": 8.94080793578281,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1528,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 160598.5,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 85,
+      "averageCpuSubmitMs": 0.22999998331069946,
+      "lastGpuRenderMs": 62.641
+    },
+    {
+      "elapsedMs": 177021,
+      "intervalMs": 15208,
+      "frameDelta": 132,
+      "submittedFps": 8.67964229352972,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1660,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 175714.6,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.48888888888824,
+      "averageCpuSubmitMs": 0.18888889418707955,
+      "lastGpuRenderMs": 63.13
+    },
+    {
+      "elapsedMs": 205687,
+      "intervalMs": 15184,
+      "frameDelta": 218,
+      "submittedFps": 14.357218124341413,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1878,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 204363.4,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.31999999999826,
+      "averageCpuSubmitMs": 0.1600000023841858,
+      "lastGpuRenderMs": 75.041
+    },
+    {
+      "elapsedMs": 220880,
+      "intervalMs": 15193,
+      "frameDelta": 119,
+      "submittedFps": 7.832554465872441,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 1997,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 219312.8,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 76.20000000000333,
+      "averageCpuSubmitMs": 0.17142857824053084,
+      "lastGpuRenderMs": 127.777
+    },
+    {
+      "elapsedMs": 236025,
+      "intervalMs": 15145,
+      "frameDelta": 133,
+      "submittedFps": 8.781776163750413,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2130,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 234095.5,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.31999999999826,
+      "averageCpuSubmitMs": 0.15999999046325683,
+      "lastGpuRenderMs": 65.515
+    },
+    {
+      "elapsedMs": 251146,
+      "intervalMs": 15121,
+      "frameDelta": 138,
+      "submittedFps": 9.126380530388202,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2268,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 249261.6,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 84.98999999999941,
+      "averageCpuSubmitMs": 0.19999998807907104,
+      "lastGpuRenderMs": 65.58
+    },
+    {
+      "elapsedMs": 266582,
+      "intervalMs": 15436,
+      "frameDelta": 141,
+      "submittedFps": 9.134490800725576,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2409,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 265377.6,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 78.57142857142857,
+      "averageCpuSubmitMs": 0.15714282648903982,
+      "lastGpuRenderMs": 67.379
+    },
+    {
+      "elapsedMs": 281711,
+      "intervalMs": 15129,
+      "frameDelta": 132,
+      "submittedFps": 8.724965298433473,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2541,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 280277,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.46666666666796,
+      "averageCpuSubmitMs": 0.21111108197106254,
+      "lastGpuRenderMs": 63.22
+    },
+    {
+      "elapsedMs": 296895,
+      "intervalMs": 15184,
+      "frameDelta": 103,
+      "submittedFps": 6.78345626975764,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2644,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 294593.1,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.31111111110334,
+      "averageCpuSubmitMs": 0.1888889339235094,
+      "lastGpuRenderMs": 77.282
+    },
+    {
+      "elapsedMs": 325607,
+      "intervalMs": 15127,
+      "frameDelta": 201,
+      "submittedFps": 13.287499173662987,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2845,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 324275.3,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.31999999999535,
+      "averageCpuSubmitMs": 0.18000000715255737,
+      "lastGpuRenderMs": 67.32
+    },
+    {
+      "elapsedMs": 340833,
+      "intervalMs": 15226,
+      "frameDelta": 114,
+      "submittedFps": 7.487192959411533,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 2959,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 339074.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.33333333333333,
+      "averageCpuSubmitMs": 0.21111106872558594,
+      "lastGpuRenderMs": 71.739
+    },
+    {
+      "elapsedMs": 356164,
+      "intervalMs": 15331,
+      "frameDelta": 137,
+      "submittedFps": 8.936142456460766,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 3096,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 354940.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 84.99000000000233,
+      "averageCpuSubmitMs": 0.15999996662139893,
+      "lastGpuRenderMs": 67.471
+    },
+    {
+      "elapsedMs": 371289,
+      "intervalMs": 15125,
+      "frameDelta": 131,
+      "submittedFps": 8.661157024793388,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 3227,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 369856.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.32999999999883,
+      "averageCpuSubmitMs": 0.1699999451637268,
+      "lastGpuRenderMs": 69.343
+    },
+    {
+      "elapsedMs": 386398,
+      "intervalMs": 15109,
+      "frameDelta": 138,
+      "submittedFps": 9.133628962869812,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 3365,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 384839.5,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.48888888889148,
+      "averageCpuSubmitMs": 0.1333333518770006,
+      "lastGpuRenderMs": 93.637
+    },
+    {
+      "elapsedMs": 401594,
+      "intervalMs": 15196,
+      "frameDelta": 131,
+      "submittedFps": 8.620689655172415,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 3496,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 399922.3,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 85,
+      "averageCpuSubmitMs": 0.20000002384185792,
+      "lastGpuRenderMs": 67.829
+    },
+    {
+      "elapsedMs": 416708,
+      "intervalMs": 15114,
+      "frameDelta": 133,
+      "submittedFps": 8.799788275770808,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 3629,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 415105,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.32000000000116,
+      "averageCpuSubmitMs": 0.16999999284744263,
+      "lastGpuRenderMs": 66.656
+    },
+    {
+      "elapsedMs": 445666,
+      "intervalMs": 15222,
+      "frameDelta": 238,
+      "submittedFps": 15.635264748390489,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 3867,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 444470.5,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.32999999999883,
+      "averageCpuSubmitMs": 0.17000001668930054,
+      "lastGpuRenderMs": 67.924
+    },
+    {
+      "elapsedMs": 460761,
+      "intervalMs": 15095,
+      "frameDelta": 140,
+      "submittedFps": 9.274594236502153,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4007,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 459403.2,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.32000000000116,
+      "averageCpuSubmitMs": 0.18000001907348634,
+      "lastGpuRenderMs": 67.391
+    },
+    {
+      "elapsedMs": 475886,
+      "intervalMs": 15125,
+      "frameDelta": 137,
+      "submittedFps": 9.057851239669422,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4144,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 474152.6,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.4666666666615,
+      "averageCpuSubmitMs": 0.18888890743255615,
+      "lastGpuRenderMs": 71.584
+    },
+    {
+      "elapsedMs": 491299,
+      "intervalMs": 15413,
+      "frameDelta": 143,
+      "submittedFps": 9.27788230714332,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4287,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 490102,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.33333333333333,
+      "averageCpuSubmitMs": 0.17777776718139648,
+      "lastGpuRenderMs": 71.629
+    },
+    {
+      "elapsedMs": 506445,
+      "intervalMs": 15146,
+      "frameDelta": 138,
+      "submittedFps": 9.111316519212993,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4425,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 505084.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 84.98000000000465,
+      "averageCpuSubmitMs": 0.16999998092651367,
+      "lastGpuRenderMs": 68.085
+    },
+    {
+      "elapsedMs": 521538,
+      "intervalMs": 15093,
+      "frameDelta": 139,
+      "submittedFps": 9.209567349102233,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4564,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 520050.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 81.47777777777648,
+      "averageCpuSubmitMs": 0.21111109521653917,
+      "lastGpuRenderMs": 74.679
+    },
+    {
+      "elapsedMs": 536653,
+      "intervalMs": 15115,
+      "frameDelta": 135,
+      "submittedFps": 8.931524975190209,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4699,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 534950.2,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.33000000000466,
+      "averageCpuSubmitMs": 0.21999998092651368,
+      "lastGpuRenderMs": 66.95
+    },
+    {
+      "elapsedMs": 565746,
+      "intervalMs": 15273,
+      "frameDelta": 245,
+      "submittedFps": 16.04138021344857,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 4944,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 564532.3,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 84.97000000000699,
+      "averageCpuSubmitMs": 0.18000001907348634,
+      "lastGpuRenderMs": 69.871
+    },
+    {
+      "elapsedMs": 580844,
+      "intervalMs": 15098,
+      "frameDelta": 138,
+      "submittedFps": 9.140283481255794,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 5082,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 579331.7,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 84.97999999999301,
+      "averageCpuSubmitMs": 0.1600000023841858,
+      "lastGpuRenderMs": 68.656
+    },
+    {
+      "elapsedMs": 595966,
+      "intervalMs": 15122,
+      "frameDelta": 138,
+      "submittedFps": 9.125777013622537,
+      "instanceId": "spatial-mxi6yrqi-p1snpg",
+      "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "renderedFrames": 5220,
+      "contextLost": false,
+      "canvasConnected": true,
+      "lastRenderedAt": 594281.1,
+      "drawingBuffer": [
+        1152,
+        667
+      ],
+      "postTarget": [
+        1152,
+        667.2
+      ],
+      "bloomTarget": [
+        576,
+        334
+      ],
+      "particles": 18000,
+      "geometries": 3,
+      "textures": 15,
+      "averageFrameIntervalMs": 83.32999999999302,
+      "averageCpuSubmitMs": 0.14000000953674316,
+      "lastGpuRenderMs": 75.664
+    }
+  ],
+  "errors": [],
+  "passed": true
+}
